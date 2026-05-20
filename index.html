@@ -1,553 +1,1449 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>الحوزة الذهبية</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a2e38">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>الحوزة الذهبية</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --t9:#0a2e38;--t8:#0d3b47;--t7:#10495a;--t6:#1a6577;--t4:#2a8fa6;--t2:#7ec8d8;
+  --g6:#a07818;--g5:#c9a227;--g4:#d9b84a;--g3:#e8cc70;--g1:#fdf5dc;
+  --iv:#faf7ef;--w:#fff;
+  --gray50:#f8fafc;--gray100:#f1f5f9;--gray200:#e2e8f0;--gray300:#cbd5e1;
+  --gray400:#94a3b8;--gray500:#64748b;--gray600:#475569;--gray700:#334155;--gray800:#1e293b;
+  --ok:#16a34a;--okbg:#dcfce7;--err:#dc2626;--errbg:#fee2e2;--warn:#d97706;--warnbg:#fef3c7;
+  --blue:#2563eb;--purple:#7c3aed;
+  --font:'Cairo',sans-serif;
+  --sh:0 4px 16px rgba(0,0,0,.1);--shsm:0 1px 3px rgba(0,0,0,.1);--shlg:0 10px 40px rgba(0,0,0,.15);
+  --r:16px;--rsm:8px;--rlg:24px;--rfull:9999px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-family:var(--font);font-size:16px}
+body{background:var(--iv);color:var(--gray800);min-height:100vh;overflow-x:hidden}
+input,textarea,select,button{font-family:var(--font)}
+button{cursor:pointer;border:none;outline:none}
+img{max-width:100%}
+.hidden{display:none!important}
+
+/* LOADING */
+#loading-overlay{
+  position:fixed;inset:0;background:var(--t9);
+  display:flex;align-items:center;justify-content:center;
+  z-index:9999;flex-direction:column;gap:16px
+}
+.loading-logo{font-size:2rem;color:var(--g3);font-weight:800}
+.loading-spinner{width:40px;height:40px;border:3px solid rgba(201,162,39,.2);border-top-color:var(--g4);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* TOAST */
+#toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);
+  background:var(--gray800);color:#fff;padding:12px 24px;
+  border-radius:var(--rfull);font-size:.9rem;font-weight:600;
+  z-index:9998;transition:transform .3s ease;white-space:nowrap;
+  max-width:calc(100vw - 40px);text-align:center;box-shadow:var(--shlg)
+}
+#toast.show{transform:translateX(-50%) translateY(0)}
+#toast.success{background:var(--ok)}
+#toast.error{background:var(--err)}
+#toast.warning{background:var(--warn)}
+
+/* ── LOGIN ── */
+#screen-login{
+  min-height:100vh;
+  background:linear-gradient(135deg,var(--t9) 0%,var(--t7) 60%,var(--t8) 100%);
+  display:flex;align-items:center;justify-content:center;
+  padding:20px;position:relative;overflow:hidden
+}
+#screen-login::before{
+  content:'';position:absolute;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/svg%3E")
+}
+.login-card{
+  background:rgba(255,255,255,.07);backdrop-filter:blur(20px);
+  border:1px solid rgba(201,162,39,.25);border-radius:var(--rlg);
+  padding:48px 32px;width:100%;max-width:400px;
+  box-shadow:0 25px 80px rgba(0,0,0,.4);position:relative;z-index:1
+}
+.login-logo{text-align:center;margin-bottom:36px}
+.login-logo-icon{font-size:3.5rem;display:block;margin-bottom:8px;filter:drop-shadow(0 0 20px rgba(201,162,39,.5))}
+.login-logo h1{font-size:1.9rem;font-weight:900;color:var(--g3);letter-spacing:-.5px}
+.login-logo p{color:var(--t2);font-size:.85rem;margin-top:4px}
+.login-form{display:flex;flex-direction:column;gap:16px}
+.form-group{display:flex;flex-direction:column;gap:6px}
+.form-label{color:var(--g3);font-size:.85rem;font-weight:700}
+.form-input{
+  background:rgba(255,255,255,.08);border:1px solid rgba(201,162,39,.25);
+  border-radius:var(--rsm);padding:14px 16px;
+  color:#fff;font-size:1rem;font-family:var(--font);
+  transition:border-color .2s,background .2s;text-align:right;width:100%
+}
+.form-input::placeholder{color:rgba(255,255,255,.3)}
+.form-input:focus{outline:none;border-color:var(--g4);background:rgba(255,255,255,.13)}
+.form-input-wrap{position:relative}
+.form-input-wrap .form-input{padding-left:44px}
+.input-eye{position:absolute;left:12px;top:50%;transform:translateY(-50%);background:none;color:rgba(255,255,255,.4);font-size:1.1rem;padding:4px}
+.btn-login{
+  background:linear-gradient(135deg,var(--g5),var(--g4));color:var(--t9);
+  font-weight:800;font-size:1.1rem;padding:16px;border-radius:var(--rsm);
+  margin-top:8px;transition:opacity .2s,transform .1s;
+  box-shadow:0 4px 20px rgba(201,162,39,.35)
+}
+.btn-login:hover{opacity:.9}
+.btn-login:active{transform:scale(.98)}
+.btn-login:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── COMMON ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border-radius:var(--rsm);font-weight:700;font-size:.9rem;transition:all .2s;font-family:var(--font);text-decoration:none}
+.btn-primary{background:var(--t7);color:#fff}
+.btn-primary:hover{background:var(--t6)}
+.btn-gold{background:var(--g5);color:var(--t9)}
+.btn-gold:hover{background:var(--g4)}
+.btn-danger{background:var(--err);color:#fff}
+.btn-danger:hover{background:#b91c1c}
+.btn-success{background:var(--ok);color:#fff}
+.btn-ghost{background:transparent;color:var(--gray600);border:1px solid var(--gray200)}
+.btn-ghost:hover{background:var(--gray100)}
+.btn-sm{padding:7px 14px;font-size:.8rem}
+.btn-lg{padding:14px 28px;font-size:1rem}
+.btn-block{width:100%}
+.btn-icon{width:40px;height:40px;padding:0;border-radius:var(--rfull)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+.card{background:#fff;border-radius:var(--r);padding:20px;box-shadow:var(--shsm);border:1px solid var(--gray100)}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.card-title{font-size:1rem;font-weight:700;color:var(--gray800)}
+
+.badge{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:var(--rfull);font-size:.75rem;font-weight:700}
+.badge-gold{background:var(--g1);color:var(--g6)}
+.badge-green{background:var(--okbg);color:var(--ok)}
+.badge-blue{background:#dbeafe;color:var(--blue)}
+.badge-purple{background:#ede9fe;color:var(--purple)}
+.badge-gray{background:var(--gray100);color:var(--gray500)}
+.badge-red{background:var(--errbg);color:var(--err)}
+.badge-teal{background:#ccfbf1;color:#0f766e}
+
+.input-field{width:100%;padding:12px 14px;border:1.5px solid var(--gray200);border-radius:var(--rsm);font-size:.95rem;font-family:var(--font);color:var(--gray800);background:#fff;transition:border-color .2s;text-align:right}
+.input-field:focus{outline:none;border-color:var(--t6)}
+.input-field::placeholder{color:var(--gray400)}
+.input-label{font-size:.85rem;font-weight:700;color:var(--gray600);margin-bottom:6px;display:block}
+.input-group{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.divider{height:1px;background:var(--gray200);margin:16px 0}
+.avatar{border-radius:50%;object-fit:cover;background:var(--gray100);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.avatar-xl{width:90px;height:90px}
+.avatar-lg{width:64px;height:64px}
+.avatar-md{width:48px;height:48px}
+.avatar-sm{width:36px;height:36px}
+
+.stat-card{background:#fff;border-radius:var(--r);padding:20px;text-align:center;box-shadow:var(--shsm);border:1px solid var(--gray100)}
+.stat-value{font-size:2rem;font-weight:900;color:var(--t8)}
+.stat-label{font-size:.78rem;color:var(--gray500);margin-top:4px;font-weight:600}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:1000;display:flex;align-items:flex-end;justify-content:center;animation:fadeIn .2s ease}
+.modal-overlay.center{align-items:center}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal-sheet{background:#fff;border-radius:24px 24px 0 0;width:100%;max-width:600px;max-height:93vh;overflow-y:auto;animation:slideUp .3s ease}
+.modal-overlay.center .modal-sheet{border-radius:var(--rlg);max-height:90vh;margin:20px;width:calc(100% - 40px);max-width:380px}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-header{position:sticky;top:0;background:#fff;z-index:1;padding:20px 20px 16px;border-bottom:1px solid var(--gray100);display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-size:1.1rem;font-weight:800;color:var(--gray800)}
+.modal-body{padding:20px}
+.modal-close{width:36px;height:36px;border-radius:50%;background:var(--gray100);display:flex;align-items:center;justify-content:center;color:var(--gray500);font-size:1.1rem;transition:background .2s}
+.modal-close:hover{background:var(--gray200)}
+.modal-footer{padding:16px 20px;border-top:1px solid var(--gray100);display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:#fff}
+
+/* ── SUPERVISOR ── */
+#screen-supervisor{min-height:100vh;background:var(--gray50);display:flex;flex-direction:column}
+.sup-header{
+  background:linear-gradient(135deg,var(--t9) 0%,var(--t8) 100%);
+  padding:16px 20px;display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;box-shadow:0 2px 20px rgba(0,0,0,.25)
+}
+.sup-header-brand{display:flex;align-items:center;gap:10px}
+.sup-header-icon{font-size:1.6rem}
+.sup-header-title{color:var(--g3);font-weight:900;font-size:1.1rem}
+.sup-header-sub{color:var(--t2);font-size:.75rem;margin-top:1px}
+.sup-nav{
+  background:#fff;border-top:1px solid var(--gray200);
+  display:flex;position:fixed;bottom:0;left:0;right:0;z-index:100;
+  box-shadow:0 -2px 20px rgba(0,0,0,.08)
+}
+.sup-nav-item{
+  flex:1;padding:10px 4px;display:flex;flex-direction:column;
+  align-items:center;gap:3px;color:var(--gray400);
+  font-size:.62rem;font-weight:700;background:none;
+  transition:color .2s;position:relative
+}
+.sup-nav-item.active{color:var(--t7)}
+.sup-nav-item.active::after{content:'';position:absolute;top:0;left:20%;right:20%;height:2.5px;background:var(--t7);border-radius:0 0 4px 4px}
+.sup-nav-icon{font-size:1.3rem}
+.sup-content{flex:1;padding:20px;padding-bottom:84px}
+.sup-section{display:none}
+.sup-section.active{display:block}
+.section-title{font-size:1.1rem;font-weight:800;color:var(--gray800);margin-bottom:16px}
+
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
+.student-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+
+.student-card-sup{
+  background:#fff;border-radius:var(--r);padding:16px;
+  box-shadow:var(--shsm);border:1px solid var(--gray100);
+  cursor:pointer;transition:all .2s;text-align:center
+}
+.student-card-sup:hover{box-shadow:var(--sh);transform:translateY(-2px)}
+.student-card-sup .sname{font-weight:700;font-size:.88rem;margin:8px 0 4px;color:var(--gray800)}
+.student-card-sup .sstreak{font-size:.72rem;color:var(--gray500);margin-top:4px}
+
+.search-wrap{position:relative;margin-bottom:16px}
+.search-icon{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--gray400);pointer-events:none;font-size:1rem}
+.search-input{padding-right:42px}
+
+.att-list{display:flex;flex-direction:column;gap:8px}
+.att-item{background:#fff;border-radius:var(--rsm);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;border:1px solid var(--gray100);box-shadow:var(--shsm)}
+.att-item-info{display:flex;align-items:center;gap:12px}
+.att-item-name{font-weight:700;font-size:.9rem}
+.att-btn{padding:8px 14px;border-radius:var(--rfull);font-size:.78rem;font-weight:700;font-family:var(--font);cursor:pointer;border:2px solid transparent;transition:all .15s}
+.att-btn.present{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
+.att-btn.absent{background:var(--errbg);color:var(--err);border-color:var(--err)}
+.att-btn.unset{background:var(--gray100);color:var(--gray400);border-color:var(--gray200)}
+
+.q-item{background:#fff;border-radius:var(--rsm);padding:16px;border:1px solid var(--gray100);box-shadow:var(--shsm);margin-bottom:10px;cursor:pointer;transition:all .2s}
+.q-item:hover{border-color:var(--t4)}
+.q-text-line{font-size:.92rem;color:var(--gray800);margin-bottom:6px;font-weight:500;line-height:1.5}
+.q-meta{font-size:.72rem;color:var(--gray400);display:flex;gap:12px;align-items:center}
+
+.fab{position:fixed;bottom:80px;left:20px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--t7),var(--t6));color:#fff;font-size:1.6rem;display:flex;align-items:center;justify-content:center;box-shadow:var(--shlg);z-index:90;transition:transform .2s}
+.fab:hover{transform:scale(1.1)}
+.fab:active{transform:scale(.95)}
+
+/* ── RANK BADGES ── */
+.rank-badge{display:inline-flex;align-items:center;gap:5px;padding:5px 14px;border-radius:var(--rfull);font-weight:700;font-size:.82rem}
+.rank-0{background:var(--gray100);color:var(--gray500)}
+.rank-1{background:var(--okbg);color:var(--ok)}
+.rank-2{background:#dbeafe;color:var(--blue)}
+.rank-3{background:#ede9fe;color:var(--purple)}
+.rank-4{background:var(--g1);color:var(--g6)}
+
+/* ── PROGRESS ── */
+.progress-bar{height:8px;background:var(--gray100);border-radius:var(--rfull);overflow:hidden}
+.progress-fill{height:100%;border-radius:var(--rfull);background:linear-gradient(90deg,var(--t6),var(--g5));transition:width .6s ease}
+
+/* ── ATT DOTS ── */
+.att-dots{display:flex;gap:5px;flex-wrap:wrap}
+.att-dot{width:13px;height:13px;border-radius:50%}
+.att-dot.present{background:var(--ok)}
+.att-dot.absent{background:var(--err)}
+.att-dot.empty{background:var(--gray200)}
+
+/* ── STUDENT SCREEN ── */
+#screen-student{
+  min-height:100vh;
+  background:linear-gradient(180deg,var(--t8) 0%,var(--t9) 38%,var(--gray50) 38%)
+}
+.std-top-bar{padding:16px 20px;display:flex;align-items:center;justify-content:space-between}
+.std-top-title{color:var(--g3);font-weight:900;font-size:1.1rem}
+.std-content{padding:0 16px 100px}
+.std-profile-card{background:#fff;border-radius:var(--rlg);padding:24px;margin-bottom:16px;box-shadow:var(--shlg);text-align:center}
+.std-name{font-size:1.4rem;font-weight:900;color:var(--gray800);margin:12px 0 6px}
+.streak-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px}
+.streak-num{font-size:1.15rem;font-weight:900;color:var(--warn)}
+.streak-label{font-size:.78rem;color:var(--gray500)}
+.progress-wrap{margin-top:14px}
+.progress-label{font-size:.75rem;color:var(--gray500);text-align:right;margin-bottom:5px}
+
+.q-card{background:#fff;border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--shsm);border:1px solid var(--gray100)}
+.q-card.active{border-color:var(--g4);background:linear-gradient(135deg,#fffef5,#fff)}
+.q-card-label{font-size:.73rem;color:var(--g6);font-weight:700;margin-bottom:8px}
+.q-card-text{font-size:1rem;font-weight:600;color:var(--gray800);line-height:1.6;margin-bottom:12px}
+.answer-textarea{width:100%;padding:12px;border:2px solid var(--gray200);border-radius:var(--rsm);font-family:var(--font);font-size:.95rem;resize:none;height:90px;transition:border-color .2s;text-align:right}
+.answer-textarea:focus{outline:none;border-color:var(--t6)}
+.answer-submitted{background:var(--okbg);border-radius:var(--rsm);padding:12px;text-align:center;color:var(--ok);font-weight:700;font-size:.9rem}
+
+/* ── PARENT SCREEN ── */
+#screen-parent{
+  min-height:100vh;
+  background:linear-gradient(180deg,#3d1f6e 0%,#2d1254 38%,var(--gray50) 38%)
+}
+.par-top-bar{padding:16px 20px;display:flex;align-items:center;justify-content:space-between}
+.par-top-title{color:#e9d5ff;font-weight:900;font-size:1.1rem}
+.par-content{padding:0 16px 100px}
+.par-child-card{background:#fff;border-radius:var(--rlg);padding:20px;margin-bottom:16px;box-shadow:var(--shlg);display:flex;align-items:center;gap:16px}
+.par-child-info .child-name{font-size:1.15rem;font-weight:900;color:var(--gray800)}
+.par-child-info .child-sub{font-size:.82rem;color:var(--gray500);margin-top:2px}
+
+/* ── STUDENT DETAIL ── */
+.detail-header{display:flex;gap:16px;align-items:flex-start;margin-bottom:16px}
+.detail-info{flex:1}
+.detail-name{font-size:1.2rem;font-weight:900;color:var(--gray800)}
+.detail-row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.85rem;color:var(--gray700)}
+.detail-row-label{font-weight:700;color:var(--gray400);min-width:90px;flex-shrink:0}
+.info-chip{background:var(--gray100);padding:4px 10px;border-radius:var(--rfull);font-size:.73rem;color:var(--gray600);font-weight:600}
+.info-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.credentials-box{background:var(--t9);border-radius:var(--rsm);padding:16px;margin-top:12px}
+.cred-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.cred-row:last-child{margin-bottom:0}
+.cred-label{color:var(--t2);font-size:.8rem}
+.cred-val{color:var(--g3);font-family:monospace;font-weight:700;font-size:.95rem}
+.parent-account-box{background:#f5f3ff;border:1px solid #ddd6fe;border-radius:var(--rsm);padding:16px;margin-top:16px}
+.parent-account-title{font-weight:800;color:var(--purple);font-size:.9rem;margin-bottom:12px}
+.acc-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.acc-key{font-size:.78rem;font-weight:700;color:var(--gray500);min-width:80px;flex-shrink:0}
+.acc-val{font-size:.85rem;color:var(--gray800);font-weight:600}
+.acc-val.pw{font-family:monospace;background:var(--gray100);padding:2px 8px;border-radius:4px;letter-spacing:.05em}
+
+/* ── SCHEDULE ── */
+.sched-display{background:#fff;border-radius:var(--r);padding:16px;box-shadow:var(--shsm)}
+.sched-content{font-size:.88rem;color:var(--gray700);line-height:1.9;white-space:pre-wrap}
+.sched-img{width:100%;border-radius:var(--rsm);margin-top:8px}
+.type-tabs{display:flex;gap:8px;margin-bottom:16px}
+.type-tab{flex:1;padding:10px;border-radius:var(--rsm);text-align:center;font-size:.85rem;font-weight:700;border:2px solid var(--gray200);background:#fff;color:var(--gray500);transition:all .2s;cursor:pointer;font-family:var(--font)}
+.type-tab.active{border-color:var(--t6);background:var(--t7);color:#fff}
+
+/* ── ANSWERS ── */
+.ans-item{background:var(--gray50);border-radius:var(--rsm);padding:12px;margin-bottom:8px}
+.ans-student{font-weight:700;font-size:.85rem;color:var(--gray800)}
+.ans-text{font-size:.88rem;color:var(--gray700);margin-top:4px;line-height:1.5}
+.ans-time{font-size:.7rem;color:var(--gray400);margin-top:4px}
+
+/* ── PHOTO ── */
+.photo-placeholder{width:100px;height:100px;border-radius:50%;background:var(--gray100);border:3px dashed var(--gray300);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:2.5rem;color:var(--gray300);cursor:pointer;transition:border-color .2s}
+.photo-placeholder:hover{border-color:var(--t4)}
+.photo-preview{width:100px;height:100px;border-radius:50%;object-fit:cover;border:3px solid var(--g4);display:block;margin:0 auto 12px}
+.photo-actions{display:flex;gap:8px;justify-content:center;margin-bottom:16px}
+
+/* ── EMPTY STATE ── */
+.empty-state{text-align:center;padding:40px 20px;color:var(--gray400)}
+.empty-icon{font-size:2.5rem;margin-bottom:10px}
+.empty-text{font-size:.88rem}
+
+/* ── ATT HISTORY ── */
+.att-hist-item{background:#fff;border-radius:var(--rsm);padding:12px 14px;margin-bottom:8px;border:1px solid var(--gray100)}
+.att-hist-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.att-hist-date{font-weight:700;font-size:.83rem;color:var(--gray700)}
+
+@media(min-width:480px){.student-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:360px){.stats-grid{grid-template-columns:1fr 1fr}.login-card{padding:36px 24px}}
+</style>
 </head>
 <body>
 
-<!-- ========== SPLASH SCREEN ========== -->
-<div id="splash" class="splash">
-  <div class="splash-inner">
-    <div class="splash-logo">
-      <div class="logo-ring"></div>
-      <span class="logo-icon">🕌</span>
-    </div>
-    <h1 class="splash-title">الحوزة الذهبية</h1>
-    <p class="splash-sub">نظام متابعة الطلاب</p>
-    <div class="splash-loader"><span></span><span></span><span></span></div>
-  </div>
-</div>
-
-<!-- ========== LOGIN SCREEN ========== -->
-<div id="loginScreen" class="screen hidden">
-  <div class="login-bg"></div>
-  <div class="login-card">
-    <div class="login-header">
-      <div class="login-logo">🕌</div>
-      <h2>الحوزة الذهبية</h2>
-      <p>تسجيل الدخول</p>
-    </div>
-    <div class="login-tabs">
-      <button class="tab-btn active" data-tab="admin">مشرف</button>
-      <button class="tab-btn" data-tab="student">طالب</button>
-      <button class="tab-btn" data-tab="parent">ولي الأمر</button>
-    </div>
-    <div class="login-form" id="loginForm">
-      <div class="form-group">
-        <label id="loginLabel">اسم المستخدم</label>
-        <input type="text" id="loginUser" placeholder="أدخل اسم المستخدم" autocomplete="off" />
-      </div>
-      <div class="form-group">
-        <label>كلمة المرور</label>
-        <div class="pass-wrap">
-          <input type="password" id="loginPass" placeholder="أدخل كلمة المرور" />
-          <button class="eye-btn" onclick="togglePass()">👁</button>
-        </div>
-      </div>
-      <div id="loginError" class="error-msg hidden"></div>
-      <button class="btn-primary" onclick="doLogin()">دخول</button>
-    </div>
-  </div>
-</div>
-
-<!-- ========== ADMIN DASHBOARD ========== -->
-<div id="adminDash" class="screen hidden">
-  <!-- Sidebar -->
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <div class="sidebar-logo">🕌</div>
-      <div>
-        <div class="sidebar-title">الحوزة الذهبية</div>
-        <div class="sidebar-role">لوحة المشرف</div>
-      </div>
-    </div>
-    <nav class="sidebar-nav">
-      <a class="nav-item active" data-page="dashboard" onclick="showPage('dashboard')">
-        <span class="nav-icon">📊</span> الرئيسية
-      </a>
-      <a class="nav-item" data-page="students" onclick="showPage('students')">
-        <span class="nav-icon">👨‍🎓</span> الطلاب
-      </a>
-      <a class="nav-item" data-page="attendance" onclick="showPage('attendance')">
-        <span class="nav-icon">✅</span> تسجيل الحضور
-      </a>
-      <a class="nav-item" data-page="questions" onclick="showPage('questions')">
-        <span class="nav-icon">❓</span> أسئلة اليوم
-      </a>
-      <a class="nav-item" data-page="schedule" onclick="showPage('schedule')">
-        <span class="nav-icon">📅</span> الجدول الدراسي
-      </a>
-      <a class="nav-item" data-page="leaderboard" onclick="showPage('leaderboard')">
-        <span class="nav-icon">🏆</span> لوحة الشرف
-      </a>
-      <a class="nav-item" data-page="parents" onclick="showPage('parents')">
-        <span class="nav-icon">👨‍👩‍👦</span> أولياء الأمور
-      </a>
-      <a class="nav-item" data-page="settings" onclick="showPage('settings')">
-        <span class="nav-icon">⚙️</span> الإعدادات
-      </a>
-    </nav>
-    <div class="sidebar-footer">
-      <div class="admin-info">
-        <span class="admin-avatar">👤</span>
-        <span id="adminName">مشرف</span>
-      </div>
-      <button class="logout-btn" onclick="logout()">خروج</button>
-    </div>
-  </aside>
-
-  <!-- Mobile topbar -->
-  <div class="mobile-topbar">
-    <button onclick="toggleSidebar()" class="menu-btn">☰</button>
-    <span class="mobile-title">الحوزة الذهبية</span>
-    <button onclick="logout()" class="mobile-logout">خروج</button>
-  </div>
-
-  <!-- Main Content -->
-  <main class="main-content">
-
-    <!-- Dashboard Page -->
-    <div id="page-dashboard" class="page active">
-      <div class="page-header">
-        <h2>لوحة التحكم الرئيسية</h2>
-        <span class="page-date" id="todayDate"></span>
-      </div>
-      <div class="stats-grid">
-        <div class="stat-card gold">
-          <div class="stat-icon">👨‍🎓</div>
-          <div class="stat-num" id="statStudents">0</div>
-          <div class="stat-label">إجمالي الطلاب</div>
-        </div>
-        <div class="stat-card green">
-          <div class="stat-icon">✅</div>
-          <div class="stat-num" id="statPresent">0</div>
-          <div class="stat-label">حضروا اليوم</div>
-        </div>
-        <div class="stat-card blue">
-          <div class="stat-icon">🏆</div>
-          <div class="stat-num" id="statTop">0</div>
-          <div class="stat-label">ملتزمون</div>
-        </div>
-        <div class="stat-card red">
-          <div class="stat-icon">❌</div>
-          <div class="stat-num" id="statAbsent">0</div>
-          <div class="stat-label">غائبون اليوم</div>
-        </div>
-      </div>
-      <div class="dash-grid">
-        <div class="dash-card">
-          <h3>📢 بث سؤال اليوم</h3>
-          <textarea id="broadcastQ" placeholder="اكتب سؤال الدرس السابق هنا..." rows="3"></textarea>
-          <div class="form-row">
-            <select id="broadcastLesson">
-              <option value="">اختر الدرس</option>
-            </select>
-            <button class="btn-gold" onclick="broadcastQuestion()">📡 إذاعة السؤال</button>
-          </div>
-        </div>
-        <div class="dash-card">
-          <h3>🕐 آخر الأنشطة</h3>
-          <div id="recentActivity" class="activity-list">
-            <div class="empty-state">لا توجد أنشطة بعد</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Students Page -->
-    <div id="page-students" class="page">
-      <div class="page-header">
-        <h2>إدارة الطلاب</h2>
-        <button class="btn-gold" onclick="openAddStudent()">+ إضافة طالب</button>
-      </div>
-      <div class="search-bar">
-        <input type="text" id="searchStudent" placeholder="🔍 بحث عن طالب..." oninput="filterStudents()" />
-        <select id="filterRank" onchange="filterStudents()">
-          <option value="">جميع المراتب</option>
-          <option value="مبتدئ">مبتدئ</option>
-          <option value="طالب جيد">طالب جيد</option>
-          <option value="طالب جيد جداً">طالب جيد جداً</option>
-          <option value="طالب ملتزم">طالب ملتزم</option>
-          <option value="طالب ملتزم ومجتهد">طالب ملتزم ومجتهد</option>
-        </select>
-      </div>
-      <div id="studentsList" class="students-grid"></div>
-    </div>
-
-    <!-- Attendance Page -->
-    <div id="page-attendance" class="page">
-      <div class="page-header">
-        <h2>تسجيل الحضور</h2>
-        <span class="page-date" id="attendDate"></span>
-      </div>
-      <div class="attendance-controls">
-        <input type="date" id="attendDatePicker" onchange="loadAttendance()" />
-        <button class="btn-gold" onclick="saveAttendance()">💾 حفظ الحضور</button>
-        <button class="btn-outline" onclick="markAllPresent()">✅ تحديد الكل حاضر</button>
-      </div>
-      <div id="attendanceList" class="attendance-list"></div>
-    </div>
-
-    <!-- Questions Page -->
-    <div id="page-questions" class="page">
-      <div class="page-header">
-        <h2>أسئلة اليوم</h2>
-        <button class="btn-gold" onclick="openAddQuestion()">+ إضافة سؤال</button>
-      </div>
-      <div id="questionsList" class="questions-list"></div>
-    </div>
-
-    <!-- Schedule Page -->
-    <div id="page-schedule" class="page">
-      <div class="page-header">
-        <h2>الجدول الدراسي</h2>
-        <div class="header-btns">
-          <button class="btn-gold" onclick="openAddLesson()">+ إضافة درس</button>
-          <button class="btn-outline" onclick="openScheduleImage()">🖼 رفع صورة جدول</button>
-        </div>
-      </div>
-      <div class="schedule-tabs">
-        <button class="stab active" onclick="setScheduleView('weekly')">أسبوعي</button>
-        <button class="stab" onclick="setScheduleView('monthly')">شهري</button>
-        <button class="stab" onclick="setScheduleView('fixed')">ثابت</button>
-        <button class="stab" onclick="setScheduleView('image')">صورة</button>
-      </div>
-      <div id="scheduleContent" class="schedule-content"></div>
-    </div>
-
-    <!-- Leaderboard Page -->
-    <div id="page-leaderboard" class="page">
-      <div class="page-header">
-        <h2>🏆 لوحة الشرف</h2>
-      </div>
-      <div id="leaderboardContent" class="leaderboard-wrap"></div>
-    </div>
-
-    <!-- Parents Page -->
-    <div id="page-parents" class="page">
-      <div class="page-header">
-        <h2>إدارة أولياء الأمور</h2>
-      </div>
-      <div id="parentsList" class="students-grid"></div>
-    </div>
-
-    <!-- Settings Page -->
-    <div id="page-settings" class="page">
-      <div class="page-header"><h2>الإعدادات</h2></div>
-      <div class="settings-grid">
-        <div class="setting-card">
-          <h3>🏫 معلومات الحوزة</h3>
-          <div class="form-group">
-            <label>اسم الحوزة</label>
-            <input type="text" id="settingName" value="الحوزة الذهبية" />
-          </div>
-          <div class="form-group">
-            <label>العنوان</label>
-            <input type="text" id="settingAddress" placeholder="عنوان الحوزة" />
-          </div>
-          <button class="btn-gold" onclick="saveSettings()">💾 حفظ</button>
-        </div>
-        <div class="setting-card">
-          <h3>👥 المشرفون</h3>
-          <div class="admins-list" id="adminsList"></div>
-        </div>
-      </div>
-    </div>
-
-  </main>
-</div>
-
-<!-- ========== STUDENT/PARENT DASHBOARD ========== -->
-<div id="studentDash" class="screen hidden">
-  <div class="student-topbar">
-    <div class="stu-logo">🕌 الحوزة الذهبية</div>
-    <button onclick="logout()" class="logout-btn-sm">خروج</button>
-  </div>
-  <div class="student-content">
-    <!-- Student Card -->
-    <div class="student-hero-card" id="studentCard">
-      <div class="hero-bg"></div>
-      <div class="hero-content">
-        <div class="hero-avatar" id="heroAvatar">👤</div>
-        <div class="hero-info">
-          <h2 id="heroName"></h2>
-          <div class="hero-rank" id="heroRank"></div>
-          <div class="hero-stars">
-            <span id="heroStars">⭐ 0 نجمة</span>
-            <span class="hero-streak" id="heroStreak">🔥 0 يوم</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Stats Row -->
-    <div class="stu-stats">
-      <div class="stu-stat">
-        <div class="stu-stat-num" id="stuPresent">0</div>
-        <div class="stu-stat-label">حضور</div>
-      </div>
-      <div class="stu-stat">
-        <div class="stu-stat-num" id="stuAbsent">0</div>
-        <div class="stu-stat-label">غياب</div>
-      </div>
-      <div class="stu-stat">
-        <div class="stu-stat-num" id="stuScore">0</div>
-        <div class="stu-stat-label">نقاط</div>
-      </div>
-      <div class="stu-stat">
-        <div class="stu-stat-num" id="stuRank">#-</div>
-        <div class="stu-stat-label">مرتبتك</div>
-      </div>
-    </div>
-
-    <!-- Daily Question -->
-    <div id="dailyQuestionCard" class="daily-q-card hidden">
-      <div class="dq-header">❓ سؤال اليوم</div>
-      <div class="dq-text" id="dqText"></div>
-      <div class="dq-options" id="dqOptions"></div>
-      <div id="dqResult" class="dq-result hidden"></div>
-    </div>
-
-    <!-- Schedule -->
-    <div class="stu-schedule-card">
-      <h3>📅 الجدول الدراسي</h3>
-      <div id="stuScheduleContent"></div>
-    </div>
-
-    <!-- Leaderboard Mini -->
-    <div class="stu-leader-card">
-      <h3>🏆 لوحة الشرف الأسبوعية</h3>
-      <div id="stuLeaderboard"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ========== MODALS ========== -->
-<div id="modalOverlay" class="modal-overlay hidden" onclick="closeModal(event)">
-
-  <!-- Add Student Modal -->
-  <div id="modalAddStudent" class="modal hidden">
-    <div class="modal-header">
-      <h3 id="modalStudentTitle">إضافة طالب جديد</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="photo-section">
-        <div class="photo-preview" id="studentPhotoPreview">
-          <span>📷</span>
-          <p>انقر لالتقاط صورة</p>
-        </div>
-        <input type="file" id="studentPhotoInput" accept="image/*" capture="environment" onchange="previewPhoto(this,'studentPhotoPreview','studentPhotoData')" class="hidden" />
-        <button class="btn-outline" onclick="document.getElementById('studentPhotoInput').click()">📷 التقاط صورة</button>
-        <input type="hidden" id="studentPhotoData" />
-      </div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>الاسم الكامل *</label>
-          <input type="text" id="sName" placeholder="اسم الطالب" />
-        </div>
-        <div class="form-group">
-          <label>تاريخ الميلاد *</label>
-          <input type="date" id="sBirth" />
-        </div>
-        <div class="form-group">
-          <label>المنطقة *</label>
-          <input type="text" id="sRegion" placeholder="المنطقة السكنية" />
-        </div>
-        <div class="form-group">
-          <label>لقب العشيرة</label>
-          <input type="text" id="sTribe" placeholder="لقب العشيرة" />
-        </div>
-        <div class="form-group">
-          <label>هاتف ولي الأمر *</label>
-          <input type="tel" id="sParentPhone" placeholder="07xxxxxxxxx" />
-        </div>
-        <div class="form-group">
-          <label>اسم ولي الأمر</label>
-          <input type="text" id="sParentName" placeholder="اسم ولي الأمر" />
-        </div>
-      </div>
-      <div class="divider">بيانات حساب الطالب</div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>اسم المستخدم * (انجليزي، 3 أحرف+)</label>
-          <input type="text" id="sUsername" placeholder="username" dir="ltr" />
-        </div>
-        <div class="form-group">
-          <label>كلمة المرور * (6 رموز+)</label>
-          <input type="text" id="sPassword" placeholder="password123" dir="ltr" />
-        </div>
-      </div>
-      <div id="modalStudentError" class="error-msg hidden"></div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="saveStudent()">💾 حفظ الطالب</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
-  <!-- View Student Modal -->
-  <div id="modalViewStudent" class="modal modal-wide hidden">
-    <div class="modal-header">
-      <h3>بطاقة الطالب</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body" id="viewStudentBody"></div>
-    <div class="modal-footer" id="viewStudentFooter"></div>
-  </div>
-
-  <!-- Add Parent Account Modal -->
-  <div id="modalAddParent" class="modal hidden">
-    <div class="modal-header">
-      <h3>إنشاء حساب ولي الأمر</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label>اسم ولي الأمر *</label>
-        <input type="text" id="pName" />
-      </div>
-      <div class="form-group">
-        <label>رقم الهاتف * (11 رقم كحد أدنى)</label>
-        <input type="tel" id="pPhone" placeholder="07xxxxxxxxx" dir="ltr" />
-      </div>
-      <div class="form-group">
-        <label>كلمة المرور * (6 رموز+)</label>
-        <input type="text" id="pPassword" dir="ltr" />
-      </div>
-      <div id="modalParentError" class="error-msg hidden"></div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="saveParentAccount()">💾 إنشاء الحساب</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
-  <!-- Add Question Modal -->
-  <div id="modalAddQuestion" class="modal hidden">
-    <div class="modal-header">
-      <h3>إذاعة سؤال جديد</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label>نص السؤال *</label>
-        <textarea id="qText" rows="3" placeholder="اكتب السؤال هنا..."></textarea>
-      </div>
-      <div class="form-group">
-        <label>النقاط المكتسبة</label>
-        <input type="number" id="qPoints" value="1" min="1" max="5" />
-      </div>
-      <div id="modalQError" class="error-msg hidden"></div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="saveQuestion()">📡 إذاعة السؤال</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
-  <!-- Add Lesson Modal -->
-  <div id="modalAddLesson" class="modal hidden">
-    <div class="modal-header">
-      <h3>إضافة درس للجدول</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-grid">
-        <div class="form-group">
-          <label>عنوان الدرس *</label>
-          <input type="text" id="lTitle" placeholder="اسم الدرس أو المادة" />
-        </div>
-        <div class="form-group">
-          <label>اليوم</label>
-          <select id="lDay">
-            <option value="السبت">السبت</option>
-            <option value="الأحد">الأحد</option>
-            <option value="الاثنين">الاثنين</option>
-            <option value="الثلاثاء">الثلاثاء</option>
-            <option value="الأربعاء">الأربعاء</option>
-            <option value="الخميس">الخميس</option>
-            <option value="الجمعة">الجمعة</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>وقت البداية</label>
-          <input type="time" id="lStart" />
-        </div>
-        <div class="form-group">
-          <label>وقت النهاية</label>
-          <input type="time" id="lEnd" />
-        </div>
-        <div class="form-group">
-          <label>المعلم / الشيخ</label>
-          <input type="text" id="lTeacher" placeholder="اسم المعلم" />
-        </div>
-        <div class="form-group">
-          <label>نوع الجدول</label>
-          <select id="lType">
-            <option value="weekly">أسبوعي</option>
-            <option value="monthly">شهري</option>
-            <option value="fixed">ثابت</option>
-          </select>
-        </div>
-      </div>
-      <div id="modalLError" class="error-msg hidden"></div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="saveLesson()">💾 حفظ</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
-  <!-- Schedule Image Modal -->
-  <div id="modalScheduleImage" class="modal hidden">
-    <div class="modal-header">
-      <h3>رفع صورة الجدول</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="photo-section">
-        <div class="photo-preview" id="scheduleImgPreview" style="height:200px">
-          <span>🖼</span><p>اختر صورة الجدول</p>
-        </div>
-        <input type="file" id="scheduleImgInput" accept="image/*" onchange="previewPhoto(this,'scheduleImgPreview','scheduleImgData')" class="hidden" />
-        <button class="btn-outline" onclick="document.getElementById('scheduleImgInput').click()">اختيار صورة</button>
-        <input type="hidden" id="scheduleImgData" />
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-primary" onclick="saveScheduleImage()">💾 حفظ الصورة</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
-  <!-- Confirm Delete -->
-  <div id="modalConfirm" class="modal modal-sm hidden">
-    <div class="modal-header">
-      <h3>تأكيد الحذف</h3>
-      <button onclick="closeAllModals()">✕</button>
-    </div>
-    <div class="modal-body">
-      <p id="confirmMsg">هل أنت متأكد من الحذف؟</p>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-danger" id="confirmBtn">🗑 حذف</button>
-      <button class="btn-outline" onclick="closeAllModals()">إلغاء</button>
-    </div>
-  </div>
-
+<!-- Loading -->
+<div id="loading-overlay">
+  <div class="loading-logo">🕌 الحوزة الذهبية</div>
+  <div class="loading-spinner"></div>
 </div>
 
 <!-- Toast -->
-<div id="toast" class="toast hidden"></div>
+<div id="toast"></div>
 
-<!-- Firebase SDKs -->
-<script type="module" src="app.js"></script>
+<!-- ═══════════════════════════════════════ LOGIN ═══════════════════════════════════════ -->
+<div id="screen-login" class="hidden">
+  <div class="login-card">
+    <div class="login-logo">
+      <span class="login-logo-icon">🕌</span>
+      <h1>الحوزة الذهبية</h1>
+      <p>نظام متابعة الطلاب الديني</p>
+    </div>
+    <form class="login-form" id="login-form">
+      <div class="form-group">
+        <label class="form-label">اسم المستخدم / رقم الهاتف</label>
+        <input type="text" class="form-input" id="login-username" placeholder="username أو 07xxxxxxxxxx" dir="ltr" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">كلمة المرور</label>
+        <div class="form-input-wrap">
+          <input type="password" class="form-input" id="login-password" placeholder="••••••••" dir="ltr" autocomplete="current-password">
+          <button type="button" class="input-eye" onclick="togglePw()">👁</button>
+        </div>
+      </div>
+      <button type="submit" class="btn-login" id="login-btn">دخول</button>
+    </form>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ SUPERVISOR ═══════════════════════════════════════ -->
+<div id="screen-supervisor" class="hidden">
+  <div class="sup-header">
+    <div class="sup-header-brand">
+      <span class="sup-header-icon">🕌</span>
+      <div>
+        <div class="sup-header-title">الحوزة الذهبية</div>
+        <div class="sup-header-sub" id="sup-name-lbl">لوحة المشرف</div>
+      </div>
+    </div>
+    <button class="btn-icon" style="background:rgba(255,255,255,.12);color:var(--g3);" onclick="doLogout()">⏻</button>
+  </div>
+
+  <div class="sup-content">
+    <!-- HOME -->
+    <div class="sup-section active" id="sec-home">
+      <div class="stats-grid" id="home-stats"></div>
+      <div class="card hidden" id="home-active-q" style="margin-bottom:16px;border:2px solid var(--g4);">
+        <div class="card-header">
+          <span class="card-title">📢 السؤال النشط الآن</span>
+          <span class="badge badge-gold">🔴 نشط</span>
+        </div>
+        <p id="home-q-text" style="font-size:.92rem;color:var(--gray700);margin-bottom:10px;line-height:1.5"></p>
+        <div id="home-q-count" style="font-size:.78rem;color:var(--gray400);margin-bottom:10px;"></div>
+        <button class="btn btn-danger btn-sm" onclick="closeActiveQ()">إغلاق السؤال</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">🕐 آخر التلاميذ</span></div>
+        <div id="home-recent"></div>
+      </div>
+    </div>
+
+    <!-- STUDENTS -->
+    <div class="sup-section" id="sec-students">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" class="input-field search-input" placeholder="بحث عن تلميذ..." id="student-search" oninput="filterStudents()">
+      </div>
+      <div class="student-grid" id="students-grid"></div>
+      <div class="empty-state hidden" id="students-empty">
+        <div class="empty-icon">👥</div>
+        <div class="empty-text">لا يوجد تلاميذ بعد — اضغط + لإضافة تلميذ</div>
+      </div>
+    </div>
+
+    <!-- ATTENDANCE -->
+    <div class="sup-section" id="sec-attendance">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <span class="card-title">📋 تسجيل الحضور</span>
+          <span class="badge badge-teal" id="att-date-lbl"></span>
+        </div>
+        <p style="font-size:.78rem;color:var(--gray400);margin-bottom:14px;">اضغط على كل تلميذ لتغيير حالته ثم اضغط حفظ</p>
+        <div class="att-list" id="att-list"></div>
+        <button class="btn btn-gold btn-block" style="margin-top:16px;" id="save-att-btn" onclick="saveAttendance()">💾 حفظ الحضور</button>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">📂 السجلات السابقة</span></div>
+        <div id="att-history"></div>
+      </div>
+    </div>
+
+    <!-- QUESTIONS -->
+    <div class="sup-section" id="sec-questions">
+      <button class="btn btn-gold btn-block" style="margin-bottom:16px;" onclick="openQModal()">📢 بث سؤال جديد</button>
+      <div class="hidden" id="active-q-box" style="margin-bottom:16px;">
+        <div class="card" style="border:2px solid var(--g4);">
+          <div class="card-header">
+            <span class="card-title">السؤال النشط</span>
+            <span class="badge badge-gold">نشط</span>
+          </div>
+          <p id="active-q-text-sup" style="font-size:.92rem;color:var(--gray700);margin-bottom:10px;line-height:1.5"></p>
+          <button class="btn btn-danger btn-sm" onclick="closeActiveQ()">إغلاق السؤال</button>
+        </div>
+      </div>
+      <div style="font-size:.82rem;color:var(--gray500);font-weight:700;margin-bottom:10px;">الأسئلة المنتهية</div>
+      <div id="questions-list"></div>
+    </div>
+
+    <!-- SCHEDULE -->
+    <div class="sup-section" id="sec-schedule">
+      <button class="btn btn-block" style="background:var(--t7);color:#fff;margin-bottom:16px;" onclick="openSchedModal()">📅 إدارة الجدول الدراسي</button>
+      <div id="sched-display-sup"></div>
+    </div>
+  </div>
+
+  <nav class="sup-nav">
+    <button class="sup-nav-item active" onclick="switchSec('home',this)"><span class="sup-nav-icon">🏠</span>الرئيسية</button>
+    <button class="sup-nav-item" onclick="switchSec('students',this)"><span class="sup-nav-icon">👥</span>التلاميذ</button>
+    <button class="sup-nav-item" onclick="switchSec('attendance',this)"><span class="sup-nav-icon">📋</span>الحضور</button>
+    <button class="sup-nav-item" onclick="switchSec('questions',this)"><span class="sup-nav-icon">❓</span>الأسئلة</button>
+    <button class="sup-nav-item" onclick="switchSec('schedule',this)"><span class="sup-nav-icon">📅</span>الجدول</button>
+  </nav>
+
+  <button class="fab hidden" id="fab-add" onclick="openStudentForm(null)">＋</button>
+</div>
+
+<!-- ═══════════════════════════════════════ STUDENT ═══════════════════════════════════════ -->
+<div id="screen-student" class="hidden">
+  <div class="std-top-bar">
+    <span class="std-top-title">🕌 الحوزة الذهبية</span>
+    <button class="btn-icon" style="background:rgba(255,255,255,.15);color:#fff;" onclick="doLogout()">⏻</button>
+  </div>
+  <div class="std-content">
+    <div class="std-profile-card">
+      <img id="std-photo" class="avatar avatar-xl" src="" alt="" style="margin:0 auto;display:block;">
+      <div id="std-photo-placeholder" class="hidden" style="width:90px;height:90px;border-radius:50%;background:var(--gray100);display:flex;align-items:center;justify-content:center;font-size:2.5rem;margin:0 auto;">👦</div>
+      <div class="std-name" id="std-name"></div>
+      <div id="std-rank-badge" style="margin-bottom:4px;"></div>
+      <div class="streak-row">
+        <span>🔥</span><span class="streak-num" id="std-streak">0</span>
+        <span class="streak-label">درس متواصل</span>
+      </div>
+      <div class="progress-wrap" id="std-progress-wrap">
+        <div class="progress-label" id="std-progress-lbl"></div>
+        <div class="progress-bar"><div class="progress-fill" id="std-progress-fill" style="width:0%"></div></div>
+      </div>
+      <div class="att-dots" id="std-att-dots" style="margin-top:10px;justify-content:center;"></div>
+    </div>
+    <div id="std-question-section"></div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">📅 الجدول الدراسي</span></div>
+      <div id="std-schedule"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">ℹ️ معلوماتي</span></div>
+      <div id="std-info"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ PARENT ═══════════════════════════════════════ -->
+<div id="screen-parent" class="hidden">
+  <div class="par-top-bar">
+    <span class="par-top-title">🕌 الحوزة الذهبية</span>
+    <button class="btn-icon" style="background:rgba(255,255,255,.15);color:#fff;" onclick="doLogout()">⏻</button>
+  </div>
+  <div class="par-content">
+    <div class="par-child-card">
+      <img id="par-photo" class="avatar avatar-lg" src="" alt="" style="object-fit:cover;">
+      <div class="par-child-info">
+        <div class="child-name" id="par-child-name"></div>
+        <div class="child-sub" id="par-child-sub"></div>
+        <div id="par-rank-badge" style="margin-top:6px;"></div>
+        <div class="streak-row" style="justify-content:flex-start;margin-top:6px;">
+          <span>🔥</span><span class="streak-num" id="par-streak" style="font-size:.95rem;">0</span>
+          <span class="streak-label">درس متواصل</span>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">📊 سجل الحضور</span>
+        <span class="badge badge-gray" id="par-att-stats"></span>
+      </div>
+      <div class="att-dots" id="par-att-dots"></div>
+    </div>
+    <div id="par-question-section" style="margin-bottom:16px;"></div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">📅 الجدول الدراسي</span></div>
+      <div id="par-schedule"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ MODALS ═══════════ -->
+
+<!-- Student Form -->
+<div class="modal-overlay hidden" id="modal-student-form">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title" id="sf-title">إضافة تلميذ جديد</span>
+      <button class="modal-close" onclick="closeM('modal-student-form')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="text-align:center;margin-bottom:20px;">
+        <div class="photo-placeholder" id="sf-photo-placeholder" onclick="document.getElementById('sf-camera').click()">📷</div>
+        <img class="photo-preview hidden" id="sf-photo-preview" src="" alt="">
+        <div class="photo-actions">
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('sf-camera').click()">📷 كاميرا</button>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('sf-gallery').click()">🖼 معرض</button>
+          <button class="btn btn-ghost btn-sm hidden" id="sf-remove-photo" onclick="removePhoto()">🗑 حذف</button>
+        </div>
+        <input type="file" id="sf-camera" accept="image/*" capture="environment" hidden onchange="handlePhoto(this)">
+        <input type="file" id="sf-gallery" accept="image/*" hidden onchange="handlePhoto(this)">
+      </div>
+      <div class="input-group">
+        <label class="input-label">الاسم الكامل *</label>
+        <input type="text" class="input-field" id="sf-name" placeholder="اسم التلميذ الكامل">
+      </div>
+      <div class="input-group">
+        <label class="input-label">تاريخ الميلاد *</label>
+        <input type="date" class="input-field" id="sf-dob">
+      </div>
+      <div class="input-group">
+        <label class="input-label">المنطقة / المدينة *</label>
+        <input type="text" class="input-field" id="sf-region" placeholder="المنطقة أو المدينة">
+      </div>
+      <div class="input-group">
+        <label class="input-label">لقب العشيرة</label>
+        <input type="text" class="input-field" id="sf-tribe" placeholder="لقب العشيرة (اختياري)">
+      </div>
+      <div class="input-group">
+        <label class="input-label">رقم هاتف ولي الأمر *</label>
+        <input type="tel" class="input-field" id="sf-pphone" placeholder="07xxxxxxxxxx" dir="ltr">
+      </div>
+      <div class="divider"></div>
+      <div style="font-size:.85rem;font-weight:800;color:var(--t7);margin-bottom:14px;">🔐 بيانات تسجيل الدخول للتلميذ</div>
+      <div class="input-group">
+        <label class="input-label">اسم المستخدم — حروف إنجليزية (3 أحرف كحد أدنى) *</label>
+        <input type="text" class="input-field" id="sf-username" placeholder="username" dir="ltr" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label class="input-label">كلمة المرور — حروف أو أرقام (6 كحد أدنى) *</label>
+        <input type="text" class="input-field" id="sf-password" placeholder="password123" dir="ltr" autocomplete="off">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeM('modal-student-form')">إلغاء</button>
+      <button class="btn btn-gold" onclick="saveStudent()">💾 حفظ التلميذ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Student Detail -->
+<div class="modal-overlay hidden" id="modal-student-detail">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title">بطاقة التلميذ</span>
+      <button class="modal-close" onclick="closeM('modal-student-detail')">✕</button>
+    </div>
+    <div class="modal-body" id="student-detail-body"></div>
+    <div class="modal-footer" id="student-detail-footer"></div>
+  </div>
+</div>
+
+<!-- Parent Form -->
+<div class="modal-overlay hidden" id="modal-parent-form">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title">👨‍👦 إنشاء حساب ولي الأمر</span>
+      <button class="modal-close" onclick="closeM('modal-parent-form')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="pf-student-id">
+      <div class="input-group">
+        <label class="input-label">اسم ولي الأمر *</label>
+        <input type="text" class="input-field" id="pf-name" placeholder="الاسم الكامل">
+      </div>
+      <div class="input-group">
+        <label class="input-label">رقم الهاتف — يستخدم للدخول (11 رقم كحد أدنى) *</label>
+        <input type="tel" class="input-field" id="pf-phone" placeholder="07xxxxxxxxxx" dir="ltr">
+      </div>
+      <div class="input-group">
+        <label class="input-label">كلمة المرور (6 كحد أدنى) *</label>
+        <input type="text" class="input-field" id="pf-password" placeholder="password123" dir="ltr">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeM('modal-parent-form')">إلغاء</button>
+      <button class="btn btn-gold" onclick="saveParent()">💾 إنشاء الحساب</button>
+    </div>
+  </div>
+</div>
+
+<!-- Question Modal -->
+<div class="modal-overlay hidden" id="modal-question">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title">📢 بث سؤال جديد</span>
+      <button class="modal-close" onclick="closeM('modal-question')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="input-group">
+        <label class="input-label">نص السؤال *</label>
+        <textarea class="input-field" id="q-text-input" style="height:130px;resize:none;" placeholder="اكتب سؤالك عن الدرس السابق هنا..."></textarea>
+      </div>
+      <p style="font-size:.78rem;color:var(--gray400);">سيظهر السؤال فوراً لجميع التلاميذ وأولياء الأمور. سيُغلق السؤال السابق تلقائياً.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeM('modal-question')">إلغاء</button>
+      <button class="btn btn-gold" onclick="broadcastQ()">📢 بث الآن</button>
+    </div>
+  </div>
+</div>
+
+<!-- Answers Modal -->
+<div class="modal-overlay hidden" id="modal-answers">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title">📋 إجابات التلاميذ</span>
+      <button class="modal-close" onclick="closeM('modal-answers')">✕</button>
+    </div>
+    <div class="modal-body" id="answers-body"></div>
+  </div>
+</div>
+
+<!-- Schedule Modal -->
+<div class="modal-overlay hidden" id="modal-schedule">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <span class="modal-title">📅 إدارة الجدول الدراسي</span>
+      <button class="modal-close" onclick="closeM('modal-schedule')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="type-tabs">
+        <button class="type-tab active" onclick="setSchedType('text',this)">📝 نصي</button>
+        <button class="type-tab" onclick="setSchedType('image',this)">🖼 صورة</button>
+        <button class="type-tab" onclick="setSchedType('link',this)">🔗 رابط</button>
+      </div>
+      <div id="sched-text-area">
+        <div class="input-group">
+          <label class="input-label">نوع الجدول</label>
+          <select class="input-field" id="sched-period">
+            <option value="weekly">أسبوعي</option>
+            <option value="monthly">شهري</option>
+            <option value="fixed">ثابت / مستمر</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label class="input-label">محتوى الجدول</label>
+          <textarea class="input-field" id="sched-content" style="height:200px;resize:none;" placeholder="مثال:&#10;السبت    — فقه&#10;الأحد    — نحو وصرف&#10;الإثنين  — تفسير القرآن&#10;الثلاثاء — أخلاق&#10;الأربعاء — مراجعة"></textarea>
+        </div>
+      </div>
+      <div id="sched-image-area" class="hidden">
+        <div class="input-group">
+          <label class="input-label">صورة الجدول</label>
+          <input type="file" class="input-field" id="sched-img-input" accept="image/*" onchange="handleSchedImg(this)" style="padding:10px;">
+        </div>
+        <img id="sched-img-preview" src="" alt="" style="width:100%;border-radius:8px;margin-top:8px;display:none;">
+      </div>
+      <div id="sched-link-area" class="hidden">
+        <div class="input-group">
+          <label class="input-label">رابط صورة الجدول (من Google Drive أو غيره)</label>
+          <input type="url" class="input-field" id="sched-link-input" placeholder="https://..." dir="ltr">
+        </div>
+        <p style="font-size:.78rem;color:var(--gray400);">الصق رابط الصورة مباشرة. تأكد أن الرابط عام (public).</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeM('modal-schedule')">إلغاء</button>
+      <button class="btn btn-gold" onclick="saveSched()">💾 حفظ الجدول</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay hidden center" id="modal-confirm">
+  <div class="modal-sheet">
+    <div class="modal-header"><span class="modal-title">⚠️ تأكيد</span></div>
+    <div class="modal-body"><p id="confirm-text" style="text-align:center;color:var(--gray600);line-height:1.6;font-size:.95rem;"></p></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeM('modal-confirm')">إلغاء</button>
+      <button class="btn btn-danger" id="confirm-ok">تأكيد</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+// ════════════════════ FIREBASE ════════════════════
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  initializeFirestore, persistentLocalCache,
+  collection, doc, setDoc, getDoc, getDocs,
+  updateDoc, deleteDoc, query, where, addDoc, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey:"AIzaSyBCcFRkN-g8_qrDk8X2BUWu0_MWFQmOiz8",
+  authDomain:"seminary-6f774.firebaseapp.com",
+  projectId:"seminary-6f774",
+  storageBucket:"seminary-6f774.firebasestorage.app",
+  messagingSenderId:"459732986404",
+  appId:"1:459732986404:web:8b052b16e28e437b8ac6b1",
+  measurementId:"G-XB3BTMTCND"
+};
+
+const app = initializeApp(firebaseConfig);
+let db;
+try {
+  db = initializeFirestore(app, { localCache: persistentLocalCache() });
+} catch(e) {
+  const { getFirestore } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  db = getFirestore(app);
+  console.warn("Offline persistence not available:", e.code);
+}
+
+// ════════════════════ CONSTANTS ════════════════════
+const SUPS = [
+  {id:'sup_aaaaa',username:'aaaaa',password:'123456',name:'المشرف الأول'},
+  {id:'sup_sssss',username:'sssss',password:'123456',name:'المشرف الثاني'},
+  {id:'sup_ddddd',username:'ddddd',password:'123456',name:'المشرف الثالث'},
+  {id:'sup_fffff',username:'fffff',password:'123456',name:'المشرف الرابع'},
+  {id:'sup_ggggg',username:'ggggg',password:'123456',name:'المشرف الخامس'},
+];
+const RANKS = [
+  {l:0,label:'طالب مبتدئ',emoji:'📚',cls:'rank-0'},
+  {l:1,label:'طالب جيد',emoji:'⭐',cls:'rank-1'},
+  {l:2,label:'طالب جيد جداً',emoji:'⭐⭐',cls:'rank-2'},
+  {l:3,label:'طالب ملتزم',emoji:'🏆',cls:'rank-3'},
+  {l:4,label:'طالب ملتزم ومجتهد',emoji:'🥇',cls:'rank-4'},
+];
+
+// ════════════════════ STATE ════════════════════
+let CU = null; // current user {role, id, data}
+let allStudents = [];
+let attState = {}; // {studentId: 'present'|'absent'|null}
+let editingStudentId = null;
+let capturedPhoto = null;
+let schedImgB64 = null;
+let schedType = 'text';
+
+// ════════════════════ UTILS ════════════════════
+const $ = id => document.getElementById(id);
+const toast = (msg, type='') => {
+  const t = $('toast');
+  t.textContent = msg; t.className = type ? `show ${type}` : 'show';
+  setTimeout(()=>t.className='', 3000);
+};
+const showScreen = name => {
+  ['login','supervisor','student','parent'].forEach(s => $(`screen-${s}`).classList.add('hidden'));
+  $(`screen-${name}`).classList.remove('hidden');
+};
+window.closeM = id => $(id).classList.add('hidden');
+const openM = id => $(id).classList.remove('hidden');
+const hideLoading = () => $('loading-overlay').classList.add('hidden');
+const getRank = lvl => RANKS[Math.min(lvl||0, 4)];
+const rankBadge = lvl => { const r=getRank(lvl); return `<span class="rank-badge ${r.cls}">${r.emoji} ${r.label}</span>`; };
+const fmtDate = s => { if(!s)return'—'; try{return new Date(s).toLocaleDateString('ar-IQ',{year:'numeric',month:'long',day:'numeric'})}catch{return s} };
+const today = () => new Date().toISOString().split('T')[0];
+const avatarHtml = (src, size='sm', fallback='👦') =>
+  src ? `<img src="${src}" class="avatar avatar-${size}" style="object-fit:cover;">`
+      : `<div class="avatar avatar-${size}" style="background:var(--gray100);display:flex;align-items:center;justify-content:center;font-size:${size==='xl'?'2.5rem':size==='lg'?'1.8rem':'1rem'};">${fallback}</div>`;
+
+const compressImg = (file, maxPx=300, quality=0.72) => new Promise(res => {
+  const r = new FileReader();
+  r.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      let w=img.width, h=img.height;
+      if(w>h){if(w>maxPx){h=h*maxPx/w;w=maxPx;}}else{if(h>maxPx){w=w*maxPx/h;h=maxPx;}}
+      c.width=Math.round(w); c.height=Math.round(h);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg',quality));
+    };
+    img.src = e.target.result;
+  };
+  r.readAsDataURL(file);
+});
+
+window.confirm$ = (msg, cb) => {
+  $('confirm-text').textContent = msg;
+  $('confirm-ok').onclick = () => { closeM('modal-confirm'); cb(); };
+  openM('modal-confirm');
+};
+
+// ════════════════════ SESSION ════════════════════
+const saveSession = u => localStorage.setItem('sem_u', JSON.stringify({role:u.role,id:u.id}));
+const clearSession = () => localStorage.removeItem('sem_u');
+const restoreSession = async () => {
+  const s = localStorage.getItem('sem_u');
+  if(!s) return null;
+  const {role,id} = JSON.parse(s);
+  const col = {supervisor:'supervisors',student:'students',parent:'parents'}[role];
+  // For supervisors, restore from constant (offline-safe)
+  if(role==='supervisor'){
+    const sup = SUPS.find(s=>s.id===id);
+    if(sup) return {role,id,data:sup};
+    return null;
+  }
+  try {
+    const snap = await getDoc(doc(db,col,id));
+    if(snap.exists()) return {role,id,data:snap.data()};
+  } catch(e){}
+  return null;
+};
+
+// ════════════════════ SEED ════════════════════
+const seedSupervisors = async () => {
+  for(const sup of SUPS){
+    try{
+      const ref = doc(db,'supervisors',sup.id);
+      const snap = await getDoc(ref);
+      if(!snap.exists()) await setDoc(ref,{...sup,role:'supervisor'});
+    }catch(e){}
+  }
+};
+
+// ════════════════════ AUTH ════════════════════
+const login = async (uname, pw) => {
+  uname = uname.trim();
+  // Supervisors
+  for(const sup of SUPS) if(sup.username===uname && sup.password===pw) return {role:'supervisor',id:sup.id,data:sup};
+  // Students
+  try {
+    const q = query(collection(db,'students'), where('username','==',uname));
+    const snap = await getDocs(q);
+    if(!snap.empty){
+      const d = snap.docs[0]; const data=d.data();
+      if(data.password===pw) return {role:'student',id:d.id,data};
+    }
+  }catch(e){}
+  // Parents (phone = username)
+  try {
+    const q = query(collection(db,'parents'), where('phone','==',uname));
+    const snap = await getDocs(q);
+    if(!snap.empty){
+      const d = snap.docs[0]; const data=d.data();
+      if(data.password===pw) return {role:'parent',id:d.id,data};
+    }
+  }catch(e){}
+  return null;
+};
+
+// ════════════════════ STUDENT CRUD ════════════════════
+const fetchStudents = async () => {
+  try {
+    const snap = await getDocs(collection(db,'students'));
+    allStudents = snap.docs.map(d=>({id:d.id,...d.data()}));
+  }catch(e){ allStudents=[]; }
+};
+
+const fetchStudentAttHistory = async (studentId, limit=16) => {
+  try {
+    const q = query(collection(db,'attendance'), where('studentId','==',studentId));
+    const snap = await getDocs(q);
+    return snap.docs.map(d=>d.data()).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,limit);
+  }catch(e){ return []; }
+};
+
+// ════════════════════ PARENT CRUD ════════════════════
+const getParentByStudent = async sid => {
+  try {
+    const q = query(collection(db,'parents'), where('studentId','==',sid));
+    const snap = await getDocs(q);
+    if(!snap.empty) return {id:snap.docs[0].id,...snap.docs[0].data()};
+  }catch(e){}
+  return null;
+};
+
+// ════════════════════ ATTENDANCE ════════════════════
+const fetchTodayAtt = async () => {
+  attState = {};
+  try {
+    const q = query(collection(db,'attendance'), where('date','==',today()));
+    const snap = await getDocs(q);
+    snap.docs.forEach(d=>{ const dt=d.data(); attState[dt.studentId]=dt.present?'present':'absent'; });
+  }catch(e){}
+};
+
+// ════════════════════ QUESTIONS ════════════════════
+const fetchActiveQ = async () => {
+  try {
+    const q = query(collection(db,'questions'), where('active','==',true));
+    const snap = await getDocs(q);
+    if(!snap.empty) return {id:snap.docs[0].id,...snap.docs[0].data()};
+  }catch(e){}
+  return null;
+};
+const fetchAllQuestions = async () => {
+  try {
+    const snap = await getDocs(collection(db,'questions'));
+    return snap.docs.map(d=>({id:d.id,...d.data()}))
+      .sort((a,b)=>((b.broadcastedAt?.seconds||0)-(a.broadcastedAt?.seconds||0)));
+  }catch(e){ return []; }
+};
+const fetchQAnswers = async qid => {
+  try {
+    const q = query(collection(db,'answers'), where('questionId','==',qid));
+    const snap = await getDocs(q);
+    return snap.docs.map(d=>d.data()).sort((a,b)=>(a.answeredAt?.seconds||0)-(b.answeredAt?.seconds||0));
+  }catch(e){ return []; }
+};
+const hasAnswered = async (qid, sid) => {
+  try {
+    const q = query(collection(db,'answers'), where('questionId','==',qid), where('studentId','==',sid));
+    return !(await getDocs(q)).empty;
+  }catch(e){ return false; }
+};
+
+// ════════════════════ SCHEDULE ════════════════════
+const fetchSched = async () => {
+  try { const s=await getDoc(doc(db,'schedules','current')); if(s.exists())return s.data(); }catch(e){}
+  return null;
+};
+const renderSched = sched => {
+  if(!sched) return '<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">لم يُضف جدول بعد</div></div>';
+  const pl = {weekly:'أسبوعي',monthly:'شهري',fixed:'ثابت'}[sched.period]||'';
+  if(sched.type==='text') return `<div class="sched-display"><div style="margin-bottom:10px;"><span class="badge badge-teal">📅 جدول ${pl}</span></div><div class="sched-content">${sched.content||''}</div></div>`;
+  if(sched.type==='image') return `<div class="sched-display"><div style="margin-bottom:8px;"><span class="badge badge-teal">🖼 جدول ${pl}</span></div><img src="${sched.imageBase64}" class="sched-img" alt="الجدول"></div>`;
+  if(sched.type==='link') return `<div class="sched-display"><div style="margin-bottom:8px;"><span class="badge badge-teal">🔗 جدول ${pl}</span></div><img src="${sched.link}" class="sched-img" alt="الجدول" onerror="this.style.display='none';this.nextSibling.style.display='block'"><span style="display:none;color:var(--err);font-size:.8rem;">⚠️ تعذّر تحميل الصورة</span></div>`;
+  return '';
+};
+
+// ════════════════════ SUPERVISOR UI ════════════════════
+window.switchSec = (sec, btn) => {
+  document.querySelectorAll('.sup-section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.sup-nav-item').forEach(b=>b.classList.remove('active'));
+  $(`sec-${sec}`).classList.add('active');
+  btn.classList.add('active');
+  $('fab-add').classList.toggle('hidden', sec!=='students');
+  if(sec==='home') loadSupHome();
+  else if(sec==='students'){fetchStudents().then(loadStudentsGrid);}
+  else if(sec==='attendance') loadAttSection();
+  else if(sec==='questions') loadQSection();
+  else if(sec==='schedule') loadSchedSection();
+};
+
+const loadSupDashboard = async () => {
+  $('sup-name-lbl').textContent = CU.data.name;
+  $('fab-add').classList.remove('hidden');
+  await fetchStudents();
+  loadSupHome();
+};
+
+const loadSupHome = async () => {
+  await fetchStudents();
+  const t = today();
+  let presentToday=0;
+  try {
+    const q=query(collection(db,'attendance'),where('date','==',t),where('present','==',true));
+    presentToday=(await getDocs(q)).size;
+  }catch(e){}
+  $('home-stats').innerHTML=`
+    <div class="stat-card"><div class="stat-value">${allStudents.length}</div><div class="stat-label">إجمالي التلاميذ</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--ok)">${presentToday}</div><div class="stat-label">حاضرون اليوم</div></div>
+    <div class="stat-card" style="grid-column:span 2;text-align:center;background:linear-gradient(135deg,var(--t9),var(--t8));color:#fff;">
+      <div class="stat-value" style="color:var(--g3)">${allStudents.length-presentToday}</div>
+      <div class="stat-label" style="color:var(--t2)">غائبون اليوم</div>
+    </div>`;
+  const aq=await fetchActiveQ();
+  if(aq){
+    $('home-active-q').classList.remove('hidden');
+    $('home-q-text').textContent=aq.text;
+    window._activeQId=aq.id;
+    try{ const c=await getDocs(query(collection(db,'answers'),where('questionId','==',aq.id))); $('home-q-count').textContent=`${c.size} إجابة حتى الآن`; }catch(e){}
+  } else { $('home-active-q').classList.add('hidden'); }
+  $('home-recent').innerHTML = allStudents.slice(0,5).map(s=>`
+    <div class="att-item" style="cursor:pointer;" onclick="viewDetail('${s.id}')">
+      <div class="att-item-info">${avatarHtml(s.photoBase64,'sm')}<div><div class="att-item-name">${s.name}</div><div style="font-size:.72rem;color:var(--gray400);">${getRank(s.rankLevel).emoji} ${getRank(s.rankLevel).label}</div></div></div>
+      <span style="color:var(--warn);font-weight:700;">🔥 ${s.streak||0}</span>
+    </div>`).join('') || '<div class="empty-state"><div class="empty-icon">👥</div><div class="empty-text">لا يوجد تلاميذ</div></div>';
+};
+
+const loadStudentsGrid = () => {
+  const grid=$('students-grid'), empty=$('students-empty');
+  if(!allStudents.length){grid.innerHTML='';empty.classList.remove('hidden');return;}
+  empty.classList.add('hidden');
+  grid.innerHTML=allStudents.map(s=>`
+    <div class="student-card-sup" onclick="viewDetail('${s.id}')">
+      ${avatarHtml(s.photoBase64,'lg')}
+      <div class="sname">${s.name}</div>
+      ${rankBadge(s.rankLevel)}
+      <div class="sstreak">🔥 ${s.streak||0} متواصل</div>
+    </div>`).join('');
+};
+
+window.filterStudents = () => {
+  const kw=$('student-search').value.trim().toLowerCase();
+  const list=kw?allStudents.filter(s=>s.name.toLowerCase().includes(kw)):allStudents;
+  $('students-grid').innerHTML=list.map(s=>`
+    <div class="student-card-sup" onclick="viewDetail('${s.id}')">
+      ${avatarHtml(s.photoBase64,'lg')}
+      <div class="sname">${s.name}</div>
+      ${rankBadge(s.rankLevel)}
+      <div class="sstreak">🔥 ${s.streak||0} متواصل</div>
+    </div>`).join('');
+  $('students-empty').classList.toggle('hidden', list.length>0);
+};
+
+window.viewDetail = async sid => {
+  const s=allStudents.find(x=>x.id===sid); if(!s)return;
+  const parent=await getParentByStudent(sid);
+  const hist=await fetchStudentAttHistory(sid,14);
+  const dots=hist.map(a=>`<div class="att-dot ${a.present?'present':'absent'}" title="${a.date}"></div>`).join('');
+  $('student-detail-body').innerHTML=`
+    <div class="detail-header">
+      ${avatarHtml(s.photoBase64,'xl')}
+      <div class="detail-info">
+        <div class="detail-name">${s.name}</div>
+        ${rankBadge(s.rankLevel)}
+        <div class="streak-row" style="justify-content:flex-start;margin-top:6px;">
+          <span>🔥</span><span class="streak-num" style="font-size:.95rem">${s.streak||0}</span>
+          <span class="streak-label">متواصل</span>
+        </div>
+        <div class="info-chips" style="margin-top:6px;">
+          <span class="info-chip">✅ ${s.totalPresent||0} حضور</span>
+          <span class="info-chip">❌ ${s.totalAbsent||0} غياب</span>
+        </div>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="detail-row"><span class="detail-row-label">📅 الميلاد</span>${fmtDate(s.dob)}</div>
+    <div class="detail-row"><span class="detail-row-label">📍 المنطقة</span>${s.region||'—'}</div>
+    <div class="detail-row"><span class="detail-row-label">🏷 العشيرة</span>${s.tribe||'—'}</div>
+    <div class="detail-row"><span class="detail-row-label">📞 الهاتف</span><span dir="ltr">${s.parentPhone||'—'}</span></div>
+    ${hist.length?`<div style="margin-top:14px;"><div style="font-size:.75rem;color:var(--gray400);margin-bottom:6px;">آخر ${hist.length} درس:</div><div class="att-dots">${dots}</div></div>`:''}
+    <div class="credentials-box">
+      <div class="cred-row"><span class="cred-label">👤 اسم المستخدم</span><span class="cred-val">${s.username}</span></div>
+      <div class="cred-row"><span class="cred-label">🔑 كلمة المرور</span><span class="cred-val">${s.password}</span></div>
+    </div>
+    <div class="parent-account-box">
+      <div class="parent-account-title">👨‍👦 حساب ولي الأمر</div>
+      ${parent?`
+        <div class="acc-row"><span class="acc-key">الاسم</span><span class="acc-val">${parent.name}</span></div>
+        <div class="acc-row"><span class="acc-key">الهاتف</span><span class="acc-val" dir="ltr">${parent.phone}</span></div>
+        <div class="acc-row"><span class="acc-key">كلمة السر</span><span class="acc-val pw">${parent.password}</span></div>
+        <div style="font-size:.73rem;color:var(--gray400);margin-top:8px;">يدخل ولي الأمر برقم الهاتف وكلمة المرور</div>`
+      :`<p style="font-size:.85rem;color:var(--gray500);margin-bottom:12px;">لم يُنشأ حساب ولي الأمر بعد</p>
+        <button class="btn btn-primary btn-sm" onclick="openParentForm('${sid}')">+ إنشاء حساب ولي الأمر</button>`}
+    </div>`;
+  $('student-detail-footer').innerHTML=`
+    <button class="btn btn-ghost btn-sm" onclick="closeM('modal-student-detail')">إغلاق</button>
+    <button class="btn btn-primary btn-sm" onclick="openStudentForm('${sid}')">✏️ تعديل</button>
+    <button class="btn btn-danger btn-sm" onclick="confirmDelStudent('${sid}')">🗑 حذف</button>`;
+  openM('modal-student-detail');
+};
+
+window.confirmDelStudent = sid => {
+  const s=allStudents.find(x=>x.id===sid);
+  closeM('modal-student-detail');
+  confirm$(`هل تريد حذف التلميذ "${s?.name}"؟ سيُحذف حسابه وجميع بياناته نهائياً.`, async()=>{
+    try{
+      await deleteDoc(doc(db,'students',sid));
+      try{ const q=query(collection(db,'parents'),where('studentId','==',sid)); const s=await getDocs(q); for(const d of s.docs)await deleteDoc(d.ref); }catch(e){}
+      try{ const q=query(collection(db,'attendance'),where('studentId','==',sid)); const s=await getDocs(q); for(const d of s.docs)await deleteDoc(d.ref); }catch(e){}
+      toast('تم حذف التلميذ','success'); await fetchStudents(); loadStudentsGrid(); loadSupHome();
+    }catch(e){toast('حدث خطأ','error');}
+  });
+};
+
+// ── Attendance Section ──
+const loadAttSection = async () => {
+  await fetchStudents(); await fetchTodayAtt();
+  $('att-date-lbl').textContent = new Date().toLocaleDateString('ar-IQ',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  if(!allStudents.length){ $('att-list').innerHTML='<div class="empty-state"><div class="empty-icon">👥</div><div class="empty-text">لا يوجد تلاميذ</div></div>'; }
+  else {
+    $('att-list').innerHTML=allStudents.map(s=>{
+      const st=attState[s.id]||null;
+      return `<div class="att-item" id="attrow-${s.id}">
+        <div class="att-item-info">${avatarHtml(s.photoBase64,'sm')}<div><div class="att-item-name">${s.name}</div><div style="font-size:.72rem;color:var(--gray400);">🔥 ${s.streak||0}</div></div></div>
+        <button class="att-btn ${st==='present'?'present':st==='absent'?'absent':'unset'}" onclick="toggleAtt('${s.id}')">${st==='present'?'✅ حاضر':st==='absent'?'❌ غائب':'— لم يحدد'}</button>
+      </div>`;
+    }).join('');
+  }
+  loadAttHistory();
+};
+
+window.toggleAtt = sid => {
+  const cur=attState[sid];
+  attState[sid]=cur==='present'?'absent':cur==='absent'?null:'present';
+  const row=$(`attrow-${sid}`), btn=row.querySelector('.att-btn');
+  const st=attState[sid];
+  btn.className=`att-btn ${st==='present'?'present':st==='absent'?'absent':'unset'}`;
+  btn.textContent=st==='present'?'✅ حاضر':st==='absent'?'❌ غائب':'— لم يحدد';
+};
+
+window.saveAttendance = async () => {
+  const btn=$('save-att-btn');
+  btn.disabled=true; btn.textContent='⏳ جارٍ الحفظ...';
+  const t=today();
+  try {
+    for(const s of allStudents){
+      const st=attState[s.id]; if(st===null||st===undefined)continue;
+      await setDoc(doc(db,'attendance',`${s.id}_${t}`),{studentId:s.id,date:t,present:st==='present',markedBy:CU.id,markedAt:serverTimestamp()});
+      let streak=s.streak||0, sfnr=s.streakForNextRank||0, rl=s.rankLevel||0, tp=s.totalPresent||0, ta=s.totalAbsent||0;
+      if(st==='present'){streak++;sfnr++;tp++; if(sfnr>=7&&rl<4){rl++;sfnr=0;}}
+      else{streak=0;sfnr=0;ta++;}
+      await updateDoc(doc(db,'students',s.id),{streak,streakForNextRank:sfnr,rankLevel:rl,totalPresent:tp,totalAbsent:ta});
+    }
+    toast('تم حفظ الحضور بنجاح ✅','success');
+    await fetchStudents(); await loadAttSection();
+  }catch(e){toast('حدث خطأ في الحفظ','error');console.error(e);}
+  btn.disabled=false; btn.textContent='💾 حفظ الحضور';
+};
+
+const loadAttHistory = async () => {
+  const el=$('att-history');
+  el.innerHTML='<div style="text-align:center;color:var(--gray400);font-size:.83rem;padding:16px;">جارٍ التحميل...</div>';
+  try{
+    const rows=[];
+    for(let i=1;i<=7;i++){
+      const d=new Date(); d.setDate(d.getDate()-i);
+      const ds=d.toISOString().split('T')[0];
+      const q=query(collection(db,'attendance'),where('date','==',ds));
+      const snap=await getDocs(q);
+      if(snap.size>0){
+        const pr=snap.docs.filter(d=>d.data().present).length;
+        rows.push({date:ds,present:pr,total:snap.size});
+      }
+    }
+    if(!rows.length){el.innerHTML='<div class="empty-state"><div class="empty-text">لا توجد سجلات سابقة</div></div>';return;}
+    el.innerHTML=rows.map(r=>`
+      <div class="att-hist-item">
+        <div class="att-hist-row"><span class="att-hist-date">${fmtDate(r.date)}</span><span class="badge badge-green">${r.present}/${r.total} حاضر</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${r.total?(r.present/r.total*100):0}%"></div></div>
+      </div>`).join('');
+  }catch(e){el.innerHTML='<div class="empty-state"><div class="empty-text">تعذّر التحميل</div></div>';}
+};
+
+// ── Questions Section ──
+const loadQSection = async () => {
+  const questions=await fetchAllQuestions();
+  const aq=questions.find(q=>q.active);
+  if(aq){
+    $('active-q-box').classList.remove('hidden');
+    $('active-q-text-sup').textContent=aq.text;
+    window._activeQId=aq.id;
+  } else { $('active-q-box').classList.add('hidden'); }
+  const past=questions.filter(q=>!q.active);
+  $('questions-list').innerHTML=past.length?past.map(q=>`
+    <div class="q-item" onclick="viewAnswers('${q.id}','${q.text.replace(/'/g,"\\'")}')">
+      <div class="q-text-line">${q.text}</div>
+      <div class="q-meta">
+        <span>📅 ${q.broadcastedAt?new Date(q.broadcastedAt.toDate()).toLocaleDateString('ar-IQ'):'-'}</span>
+        <span class="badge badge-gray">عرض الإجابات ←</span>
+      </div>
+    </div>`).join(''):'<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">لا توجد أسئلة منتهية</div></div>';
+};
+
+window.openQModal = () => { $('q-text-input').value=''; openM('modal-question'); };
+window.broadcastQ = async () => {
+  const text=$('q-text-input').value.trim();
+  if(!text)return toast('نص السؤال مطلوب','error');
+  try{
+    const snap=await getDocs(query(collection(db,'questions'),where('active','==',true)));
+    for(const d of snap.docs)await updateDoc(d.ref,{active:false});
+    await addDoc(collection(db,'questions'),{text,active:true,broadcastedAt:serverTimestamp(),broadcastedBy:CU.id});
+    toast('تم بث السؤال ✅','success'); closeM('modal-question'); loadQSection(); loadSupHome();
+  }catch(e){toast('حدث خطأ','error');}
+};
+
+window.closeActiveQ = async () => {
+  try{
+    const snap=await getDocs(query(collection(db,'questions'),where('active','==',true)));
+    for(const d of snap.docs)await updateDoc(d.ref,{active:false});
+    toast('تم إغلاق السؤال','success'); loadSupHome(); loadQSection();
+  }catch(e){toast('حدث خطأ','error');}
+};
+
+window.viewAnswers = async (qid, qtext) => {
+  const answers=await fetchQAnswers(qid);
+  $('answers-body').innerHTML=`
+    <div style="background:var(--gray50);border-radius:var(--rsm);padding:12px;margin-bottom:14px;border:1px solid var(--gray200);">
+      <div style="font-size:.72rem;color:var(--gray400);margin-bottom:4px;">السؤال:</div>
+      <div style="font-size:.95rem;font-weight:700;line-height:1.5;">${qtext}</div>
+    </div>
+    <div style="font-size:.82rem;color:var(--gray500);margin-bottom:10px;font-weight:700;">${answers.length} إجابة</div>
+    ${answers.length?answers.map(a=>`
+      <div class="ans-item">
+        <div class="ans-student">👤 ${a.studentName}</div>
+        <div class="ans-text">${a.answer}</div>
+        <div class="ans-time">${a.answeredAt?new Date(a.answeredAt.toDate()).toLocaleString('ar-IQ'):''}</div>
+      </div>`).join(''):'<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">لا توجد إجابات</div></div>'}`;
+  openM('modal-answers');
+};
+
+// ── Schedule Section ──
+const loadSchedSection = async () => {
+  const sched=await fetchSched();
+  $('sched-display-sup').innerHTML=renderSched(sched);
+};
+window.setSchedType = (type, btn) => {
+  schedType=type;
+  document.querySelectorAll('.type-tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active');
+  $('sched-text-area').classList.toggle('hidden',type!=='text');
+  $('sched-image-area').classList.toggle('hidden',type!=='image');
+  $('sched-link-area').classList.toggle('hidden',type!=='link');
+};
+window.openSchedModal = () => openM('modal-schedule');
+window.handleSchedImg = async input => {
+  if(!input.files[0])return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=new Image(); img.onload=()=>{
+      const c=document.createElement('canvas'); const MAX=900;
+      let w=img.width,h=img.height; if(w>MAX){h=h*MAX/w;w=MAX;}
+      c.width=Math.round(w);c.height=Math.round(h);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      schedImgB64=c.toDataURL('image/jpeg',.78);
+      const pv=$('sched-img-preview'); pv.src=schedImgB64; pv.style.display='block';
+    }; img.src=e.target.result;
+  }; reader.readAsDataURL(input.files[0]);
+};
+window.saveSched = async () => {
+  let data={type:schedType, period:$('sched-period')?.value||'weekly'};
+  if(schedType==='text'){const c=$('sched-content').value.trim(); if(!c)return toast('محتوى الجدول مطلوب','error'); data.content=c;}
+  else if(schedType==='image'){if(!schedImgB64)return toast('الرجاء اختيار صورة','error'); data.imageBase64=schedImgB64;}
+  else if(schedType==='link'){const l=$('sched-link-input').value.trim(); if(!l)return toast('الرابط مطلوب','error'); data.link=l;}
+  try{
+    await setDoc(doc(db,'schedules','current'),{...data,updatedAt:serverTimestamp(),updatedBy:CU.id});
+    toast('تم حفظ الجدول ✅','success'); closeM('modal-schedule'); loadSchedSection();
+  }catch(e){toast('حدث خطأ','error');}
+};
+
+// ── Student Form ──
+window.openStudentForm = sid => {
+  editingStudentId=sid; capturedPhoto=null;
+  $('sf-photo-preview').classList.add('hidden'); $('sf-photo-placeholder').classList.remove('hidden'); $('sf-remove-photo').classList.add('hidden');
+  $('sf-title').textContent=sid?'تعديل بيانات التلميذ':'إضافة تلميذ جديد';
+  if(sid){
+    const s=allStudents.find(x=>x.id===sid)||{};
+    $('sf-name').value=s.name||''; $('sf-dob').value=s.dob||'';
+    $('sf-region').value=s.region||''; $('sf-tribe').value=s.tribe||'';
+    $('sf-pphone').value=s.parentPhone||''; $('sf-username').value=s.username||''; $('sf-password').value=s.password||'';
+    if(s.photoBase64){capturedPhoto=s.photoBase64; $('sf-photo-preview').src=s.photoBase64; $('sf-photo-preview').classList.remove('hidden'); $('sf-photo-placeholder').classList.add('hidden'); $('sf-remove-photo').classList.remove('hidden');}
+    closeM('modal-student-detail');
+  } else {
+    ['sf-name','sf-dob','sf-region','sf-tribe','sf-pphone','sf-username','sf-password'].forEach(id=>{$(id).value='';});
+  }
+  openM('modal-student-form');
+};
+window.handlePhoto = async input => {
+  if(!input.files[0])return;
+  capturedPhoto=await compressImg(input.files[0]);
+  $('sf-photo-preview').src=capturedPhoto; $('sf-photo-preview').classList.remove('hidden');
+  $('sf-photo-placeholder').classList.add('hidden'); $('sf-remove-photo').classList.remove('hidden');
+};
+window.removePhoto = () => {
+  capturedPhoto=null; $('sf-photo-preview').classList.add('hidden');
+  $('sf-photo-placeholder').classList.remove('hidden'); $('sf-remove-photo').classList.add('hidden');
+};
+window.saveStudent = async () => {
+  const name=$('sf-name').value.trim(), dob=$('sf-dob').value, region=$('sf-region').value.trim(),
+    tribe=$('sf-tribe').value.trim(), pphone=$('sf-pphone').value.trim(),
+    uname=$('sf-username').value.trim(), pw=$('sf-password').value.trim();
+  if(!name)return toast('الاسم مطلوب','error');
+  if(!dob)return toast('تاريخ الميلاد مطلوب','error');
+  if(!region)return toast('المنطقة مطلوبة','error');
+  if(!pphone)return toast('رقم هاتف ولي الأمر مطلوب','error');
+  if(!uname||uname.length<3)return toast('اسم المستخدم يجب أن لا يقل عن 3 أحرف','error');
+  if(!pw||pw.length<6)return toast('كلمة المرور يجب أن لا تقل عن 6 أحرف/أرقام','error');
+  if(!editingStudentId && allStudents.find(s=>s.username===uname)) return toast('اسم المستخدم مستخدم مسبقاً','error');
+  const data={name,dob,region,tribe,parentPhone:pphone,username:uname,password:pw,photoBase64:capturedPhoto||''};
+  try{
+    if(editingStudentId){await updateDoc(doc(db,'students',editingStudentId),data); toast('تم تحديث البيانات ✅','success');}
+    else{const r=doc(collection(db,'students'));await setDoc(r,{...data,streak:0,streakForNextRank:0,rankLevel:0,totalPresent:0,totalAbsent:0,createdAt:serverTimestamp(),createdBy:CU.id}); toast('تم إضافة التلميذ ✅','success');}
+    closeM('modal-student-form'); await fetchStudents(); loadStudentsGrid(); loadSupHome();
+  }catch(e){toast('حدث خطأ في الحفظ','error');console.error(e);}
+};
+
+// ── Parent Form ──
+window.openParentForm = sid => {
+  const s=allStudents.find(x=>x.id===sid)||{};
+  $('pf-student-id').value=sid; $('pf-name').value='';
+  $('pf-phone').value=s.parentPhone||''; $('pf-password').value='';
+  closeM('modal-student-detail'); openM('modal-parent-form');
+};
+window.saveParent = async () => {
+  const sid=$('pf-student-id').value, name=$('pf-name').value.trim(),
+    phone=$('pf-phone').value.trim(), pw=$('pf-password').value.trim();
+  if(!name)return toast('الاسم مطلوب','error');
+  if(!phone||phone.length<11)return toast('رقم الهاتف يجب أن لا يقل عن 11 رقم','error');
+  if(!pw||pw.length<6)return toast('كلمة المرور يجب أن لا تقل عن 6 أحرف/أرقام','error');
+  try{
+    const r=doc(collection(db,'parents'));
+    await setDoc(r,{name,phone,password:pw,studentId:sid,role:'parent',createdAt:serverTimestamp(),createdBy:CU.id});
+    await updateDoc(doc(db,'students',sid),{parentId:r.id});
+    toast('تم إنشاء حساب ولي الأمر ✅','success');
+    closeM('modal-parent-form'); await fetchStudents(); viewDetail(sid);
+  }catch(e){toast('حدث خطأ','error');}
+};
+
+// ════════════════════ STUDENT DASHBOARD ════════════════════
+const loadStudentDash = async () => {
+  const s=CU.data;
+  if(s.photoBase64){$('std-photo').src=s.photoBase64;$('std-photo').style.display='block';$('std-photo-placeholder').classList.add('hidden');}
+  else{$('std-photo').style.display='none';$('std-photo-placeholder').classList.remove('hidden');}
+  $('std-name').textContent=s.name;
+  $('std-rank-badge').innerHTML=rankBadge(s.rankLevel);
+  $('std-streak').textContent=s.streak||0;
+  const sfnr=s.streakForNextRank||0, rl=s.rankLevel||0;
+  if(rl<4){
+    $('std-progress-lbl').textContent=`نحو "${getRank(rl+1).label}" — ${sfnr}/7 دروس`;
+    $('std-progress-fill').style.width=`${(sfnr/7)*100}%`;
+  } else {
+    $('std-progress-lbl').textContent='🥇 وصلت إلى أعلى مرتبة!';
+    $('std-progress-fill').style.width='100%';
+  }
+  const hist=await fetchStudentAttHistory(CU.id,14);
+  $('std-att-dots').innerHTML=hist.map(a=>`<div class="att-dot ${a.present?'present':'absent'}" title="${a.date}"></div>`).join('');
+  const aq=await fetchActiveQ();
+  const qs=$('std-question-section');
+  if(aq){
+    const answered=await hasAnswered(aq.id,CU.id);
+    qs.innerHTML=`<div class="q-card active">
+      <div class="q-card-label">📢 سؤال اليوم من المشرف</div>
+      <div class="q-card-text">${aq.text}</div>
+      ${answered?'<div class="answer-submitted">✅ تم إرسال إجابتك</div>':`
+        <textarea class="answer-textarea" id="ans-input" placeholder="اكتب إجابتك هنا..."></textarea>
+        <button class="btn btn-gold btn-block" style="margin-top:8px;" onclick="submitAns('${aq.id}')">إرسال الإجابة</button>`}
+    </div>`;
+  } else { qs.innerHTML=''; }
+  $('std-schedule').innerHTML=renderSched(await fetchSched());
+  $('std-info').innerHTML=`
+    <div class="detail-row"><span class="detail-row-label">📅 الميلاد</span>${fmtDate(s.dob)}</div>
+    <div class="detail-row"><span class="detail-row-label">📍 المنطقة</span>${s.region||'—'}</div>
+    <div class="detail-row"><span class="detail-row-label">🏷 العشيرة</span>${s.tribe||'—'}</div>
+    <div class="divider"></div>
+    <div class="detail-row"><span class="detail-row-label">✅ إجمالي الحضور</span>${s.totalPresent||0} درس</div>
+    <div class="detail-row"><span class="detail-row-label">❌ إجمالي الغياب</span>${s.totalAbsent||0} مرة</div>`;
+};
+
+window.submitAns = async qid => {
+  const ans=$('ans-input')?.value?.trim();
+  if(!ans)return toast('الرجاء كتابة إجابة','error');
+  try{
+    await addDoc(collection(db,'answers'),{questionId:qid,studentId:CU.id,studentName:CU.data.name,answer:ans,answeredAt:serverTimestamp()});
+    toast('تم إرسال الإجابة ✅','success'); loadStudentDash();
+  }catch(e){toast('حدث خطأ','error');}
+};
+
+// ════════════════════ PARENT DASHBOARD ════════════════════
+const loadParentDash = async () => {
+  const p=CU.data;
+  let student=null;
+  try{ const snap=await getDoc(doc(db,'students',p.studentId)); if(snap.exists())student={id:snap.id,...snap.data()}; }catch(e){}
+  if(!student){toast('بيانات الطالب غير موجودة','error');return;}
+  if(student.photoBase64){$('par-photo').src=student.photoBase64;$('par-photo').style.display='block';}
+  else{$('par-photo').style.display='none';}
+  $('par-child-name').textContent=student.name;
+  $('par-child-sub').textContent=[student.region,student.tribe].filter(Boolean).join(' • ');
+  $('par-rank-badge').innerHTML=rankBadge(student.rankLevel);
+  $('par-streak').textContent=student.streak||0;
+  $('par-att-stats').textContent=`✅${student.totalPresent||0} / ❌${student.totalAbsent||0}`;
+  const hist=await fetchStudentAttHistory(p.studentId,14);
+  $('par-att-dots').innerHTML=hist.map(a=>`<div class="att-dot ${a.present?'present':'absent'}" title="${a.date}"></div>`).join('');
+  const aq=await fetchActiveQ();
+  const qs=$('par-question-section');
+  if(aq){
+    const answered=await hasAnswered(aq.id,p.studentId);
+    qs.innerHTML=`<div class="q-card active">
+      <div class="q-card-label">📢 سؤال اليوم</div>
+      <div class="q-card-text">${aq.text}</div>
+      <div style="text-align:center;margin-top:8px;">${answered?'<span class="badge badge-green">✅ أجاب ابنك</span>':'<span class="badge badge-red">⏳ لم يجب بعد</span>'}</div>
+    </div>`;
+  } else { qs.innerHTML=''; }
+  $('par-schedule').innerHTML=renderSched(await fetchSched());
+};
+
+// ════════════════════ AUTH HANDLERS ════════════════════
+$('login-form').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const uname=$('login-username').value.trim(), pw=$('login-password').value;
+  if(!uname||!pw)return toast('الرجاء إدخال البيانات','error');
+  const btn=$('login-btn'); btn.disabled=true; btn.textContent='⏳ جارٍ التحقق...';
+  const user=await login(uname,pw);
+  btn.disabled=false; btn.textContent='دخول';
+  if(!user)return toast('بيانات الدخول غير صحيحة ❌','error');
+  CU=user; saveSession(user); await route();
+});
+
+window.doLogout = () => confirm$('هل تريد تسجيل الخروج من حسابك؟', ()=>{
+  CU=null; clearSession(); showScreen('login');
+});
+
+window.togglePw = () => { const i=$('login-password'); i.type=i.type==='password'?'text':'password'; };
+
+const route = async () => {
+  if(CU.role==='supervisor'){showScreen('supervisor');await loadSupDashboard();}
+  else if(CU.role==='student'){showScreen('student');await loadStudentDash();}
+  else if(CU.role==='parent'){showScreen('parent');await loadParentDash();}
+};
+
+// ════════════════════ INIT ════════════════════
+const init = async () => {
+  try{ await seedSupervisors(); }catch(e){console.warn('Seed failed (offline)'); }
+  const saved=await restoreSession();
+  if(saved){ CU=saved; hideLoading(); await route(); }
+  else{ hideLoading(); showScreen('login'); }
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+};
+
+init();
+</script>
 </body>
 </html>
