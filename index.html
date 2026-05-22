@@ -400,14 +400,190 @@ html
     <script>
         // إعدادات الـ Firebase ومسارات البيانات المتطابقة بالكامل
         const appId = "seminary-6f774";
-        
-        // مسارات Firestore وفقاً للقواعد الصارمة لبيئة العمل (RULE 1)
-        const getPublicRef = (collectionName) => db.collection('artifacts').doc(appId).collection('public').doc('data').collection(collectionName);
-        
-        const studentsCollection = getPublicRef('students');
-        const configCollection = getPublicRef('config');
-        const announcementsCollection = getPublicRef('announcements');
-        const answersCollection = getPublicRef('answers');
+
+        // ضع إعدادات Firebase هنا إذا لم تكن معرفة مسبقاً في الصفحة
+        // window.firebaseConfig = { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId, ... }
+        const firebaseConfig = window.firebaseConfig || window.__FIREBASE_CONFIG__ || null;
+
+        let db = null;
+        let firestoreReady = false;
+
+        function initializeFirebaseSafely() {
+            if (!window.firebase || typeof firebase.initializeApp !== 'function' || typeof firebase.firestore !== 'function') {
+                console.warn('Firebase SDK غير محمّل بشكل صحيح.');
+                return false;
+            }
+
+            try {
+                if (!firebase.apps || firebase.apps.length === 0) {
+                    if (!firebaseConfig) {
+                        console.warn('لم يتم العثور على firebaseConfig. أضف إعدادات Firebase حتى يعمل الاستدعاء السحابي.');
+                        return false;
+                    }
+                    firebase.initializeApp(firebaseConfig);
+                }
+                db = firebase.firestore();
+                firestoreReady = true;
+                return true;
+            } catch (error) {
+                console.error('فشل تهيئة Firebase:', error);
+                return false;
+            }
+        }
+
+        function createOfflineDocRef(id) {
+            return {
+                id,
+                onSnapshot(success) {
+                    if (typeof success === 'function') {
+                        success({ exists: false, id, data: () => null });
+                    }
+                    return () => {};
+                },
+                async set() { throw new Error('Firebase غير مهيأ'); },
+                async update() { throw new Error('Firebase غير مهيأ'); },
+                async delete() { throw new Error('Firebase غير مهيأ'); }
+            };
+        }
+
+        function createOfflineCollection() {
+            return {
+                onSnapshot(success) {
+                    if (typeof success === 'function') {
+                        success({ forEach() {}, size: 0, empty: true, docs: [] });
+                    }
+                    return () => {};
+                },
+                doc(id) { return createOfflineDocRef(id); },
+                async add() { throw new Error('Firebase غير مهيأ'); }
+            };
+        }
+
+        function getPublicRef(collectionName) {
+            if (!db) return createOfflineCollection();
+            return db.collection('artifacts').doc(appId).collection('public').doc('data').collection(collectionName);
+        }
+
+        function mergeDocSnapshots(primarySnap, legacySnap, id) {
+            if (primarySnap && primarySnap.exists) {
+                return { exists: true, id: primarySnap.id || id, data: () => ({ ...primarySnap.data() }) };
+            }
+            if (legacySnap && legacySnap.exists) {
+                return { exists: true, id: legacySnap.id || id, data: () => ({ ...legacySnap.data() }) };
+            }
+            return { exists: false, id, data: () => null };
+        }
+
+        function createDualDocRef(primaryDoc, legacyDoc) {
+            let primarySnap = null;
+            let legacySnap = null;
+
+            return {
+                id: primaryDoc.id || legacyDoc.id,
+                onSnapshot(success, error) {
+                    const emit = () => success(mergeDocSnapshots(primarySnap, legacySnap, primaryDoc.id || legacyDoc.id));
+                    const unsubscribers = [];
+                    if (primaryDoc && typeof primaryDoc.onSnapshot === 'function') {
+                        unsubscribers.push(primaryDoc.onSnapshot((snap) => { primarySnap = snap; emit(); }, error));
+                    }
+                    if (legacyDoc && typeof legacyDoc.onSnapshot === 'function') {
+                        unsubscribers.push(legacyDoc.onSnapshot((snap) => { legacySnap = snap; emit(); }, error));
+                    }
+                    return () => unsubscribers.forEach(unsub => typeof unsub === 'function' && unsub());
+                },
+                async set(data, options) {
+                    await Promise.allSettled([
+                        primaryDoc.set(data, options),
+                        legacyDoc.set(data, options)
+                    ]);
+                },
+                async update(data) {
+                    const results = await Promise.allSettled([
+                        primaryDoc.update(data),
+                        legacyDoc.update(data)
+                    ]);
+                    if (!results.some(r => r.status === 'fulfilled')) {
+                        await Promise.allSettled([
+                            primaryDoc.set(data, { merge: true }),
+                            legacyDoc.set(data, { merge: true })
+                        ]);
+                    }
+                },
+                async delete() {
+                    await Promise.allSettled([
+                        primaryDoc.delete(),
+                        legacyDoc.delete()
+                    ]);
+                }
+            };
+        }
+
+        function createMergedCollection(primaryCollection, legacyCollection) {
+            let primaryDocs = [];
+            let legacyDocs = [];
+
+            const buildSnapshot = () => {
+                const merged = new Map();
+                legacyDocs.forEach(doc => merged.set(doc.id, doc));
+                primaryDocs.forEach(doc => merged.set(doc.id, doc));
+                const docs = [...merged.values()].map(doc => ({ id: doc.id, data: () => ({ ...doc }) }));
+                return {
+                    size: docs.length,
+                    empty: docs.length === 0,
+                    docs,
+                    forEach(callback) {
+                        docs.forEach(callback);
+                    }
+                };
+            };
+
+            return {
+                onSnapshot(success, error) {
+                    const emit = () => success(buildSnapshot());
+                    const unsubscribers = [];
+                    if (primaryCollection && typeof primaryCollection.onSnapshot === 'function') {
+                        unsubscribers.push(primaryCollection.onSnapshot((snapshot) => {
+                            primaryDocs = [];
+                            snapshot.forEach(doc => primaryDocs.push({ id: doc.id, ...doc.data() }));
+                            emit();
+                        }, error));
+                    }
+                    if (legacyCollection && typeof legacyCollection.onSnapshot === 'function') {
+                        unsubscribers.push(legacyCollection.onSnapshot((snapshot) => {
+                            legacyDocs = [];
+                            snapshot.forEach(doc => legacyDocs.push({ id: doc.id, ...doc.data() }));
+                            emit();
+                        }, error));
+                    }
+                    return () => unsubscribers.forEach(unsub => typeof unsub === 'function' && unsub());
+                },
+                doc(id) {
+                    return createDualDocRef(primaryCollection.doc(id), legacyCollection.doc(id));
+                },
+                async add(data) {
+                    const id = primaryCollection.doc().id || legacyCollection.doc().id;
+                    await Promise.allSettled([
+                        primaryCollection.doc(id).set(data),
+                        legacyCollection.doc(id).set(data)
+                    ]);
+                    return { id };
+                }
+            };
+        }
+
+        const primaryStudentsCollection = getPublicRef('students');
+        const legacyStudentsCollection = db ? db.collection('students') : createOfflineCollection();
+        const primaryConfigCollection = getPublicRef('config');
+        const legacyConfigCollection = db ? db.collection('config') : createOfflineCollection();
+        const primaryAnnouncementsCollection = getPublicRef('announcements');
+        const legacyAnnouncementsCollection = db ? db.collection('announcements') : createOfflineCollection();
+        const primaryAnswersCollection = getPublicRef('answers');
+        const legacyAnswersCollection = db ? db.collection('answers') : createOfflineCollection();
+
+        const studentsCollection = createMergedCollection(primaryStudentsCollection, legacyStudentsCollection);
+        const configCollection = createMergedCollection(primaryConfigCollection, legacyConfigCollection);
+        const announcementsCollection = createMergedCollection(primaryAnnouncementsCollection, legacyAnnouncementsCollection);
+        const answersCollection = createMergedCollection(primaryAnswersCollection, legacyAnswersCollection);
 
         const authorizedAdmins = {
             "aaaaa": "123456", "sssss": "123456", "ddddd": "123456", "fffff": "123456", "ggggg": "123456"
@@ -428,31 +604,35 @@ html
         let adminPreviewMode = false;
 
         window.addEventListener('DOMContentLoaded', () => {
+            initializeFirebaseSafely();
             initLiveSync();
             validateAdminState();
         });
 
         // 1. حساب الوقت والتاريخ بدقة فائقة طبقاً لتوقيت بغداد بالكامل
         function getBaghdadDate(offsetDays = 0) {
-            const now = new Date();
-            if (offsetDays !== 0) {
-                now.setDate(now.getDate() - offsetDays);
-            }
+            const now = new Date(Date.now() - (offsetDays * 24 * 60 * 60 * 1000));
             const formatter = new Intl.DateTimeFormat('en-US', {
                 timeZone: 'Asia/Baghdad',
                 year: 'numeric', month: '2-digit', day: '2-digit',
                 hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
             });
+            const weekdayFormatter = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Asia/Baghdad',
+                weekday: 'short'
+            });
             const parts = formatter.formatToParts(now);
             const map = {};
             parts.forEach(p => map[p.type] = p.value);
+            const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+            const weekdayKey = weekdayFormatter.format(now);
             return {
                 year: map.year,
                 month: map.month,
                 day: map.day,
                 string: `${map.year}-${map.month}-${map.day}`,
                 display: `${map.year}/${map.month}/${map.day}`,
-                dayIndex: now.getDay()
+                dayIndex: weekdayMap[weekdayKey] ?? now.getDay()
             };
         }
 
@@ -468,8 +648,128 @@ html
             }
         }
 
+        function showToast(message, icon = '✨') {
+            const toast = document.getElementById('toast');
+            const toastIcon = document.getElementById('toast-icon');
+            const toastText = document.getElementById('toast-text');
+            if (!toast || !toastIcon || !toastText) {
+                console.log(`${icon} ${message}`);
+                return;
+            }
+            toastIcon.textContent = icon;
+            toastText.textContent = message;
+            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-[-100px]', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 2400);
+        }
+
+        function openLoginModal() {
+            const modal = document.getElementById('login-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            const user = document.getElementById('admin-username');
+            if (user) user.focus();
+        }
+
+        function openStudentModal() {
+            editingStudentId = null;
+            selectedBase64Photo = '';
+            const title = document.getElementById('student-modal-title');
+            if (title) title.innerText = 'إضافة تلميذ جديد 👦';
+            const fields = ['stu-name', 'stu-birth', 'stu-area', 'stu-tribe', 'stu-phone'];
+            fields.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            const file = document.getElementById('stu-photo-file');
+            if (file) file.value = '';
+            const preview = document.getElementById('photo-preview-container');
+            const previewImg = document.getElementById('photo-preview-element');
+            if (preview) preview.classList.add('hidden');
+            if (previewImg) previewImg.src = '';
+            document.getElementById('student-modal').classList.remove('hidden');
+        }
+
+        function handleStudentPhoto(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            if (!/^image\/(jpeg|png|jpg)$/.test(file.type)) {
+                showToast('الصورة يجب أن تكون JPG أو PNG فقط', '⚠️');
+                event.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                selectedBase64Photo = String(reader.result || '');
+                const preview = document.getElementById('photo-preview-container');
+                const previewImg = document.getElementById('photo-preview-element');
+                if (preview && previewImg) {
+                    previewImg.src = selectedBase64Photo;
+                    preview.classList.remove('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleSchedulePhoto(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            if (!/^image\/(jpeg|png|jpg)$/.test(file.type)) {
+                showToast('صورة الجدول يجب أن تكون JPG أو PNG فقط', '⚠️');
+                event.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                selectedScheduleBase64 = String(reader.result || '');
+                showToast('تم تحميل صورة الجدول بنجاح', '🗓️');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function showStudentView() {
+            const adminBadge = document.getElementById('admin-badge');
+            const adminView = document.getElementById('admin-master-view');
+            const studentsView = document.getElementById('students-client-view');
+            const answerZone = document.getElementById('student-answer-zone');
+            const gradingBox = document.getElementById('admin-grading-accordion');
+            if (adminBadge) adminBadge.classList.add('hidden');
+            if (adminView) adminView.classList.add('hidden');
+            if (studentsView) studentsView.classList.remove('hidden');
+            if (answerZone) answerZone.classList.remove('hidden');
+            if (gradingBox) gradingBox.classList.add('hidden');
+        }
+
+        function showAdminView() {
+            const adminBadge = document.getElementById('admin-badge');
+            const roleText = document.getElementById('admin-role-text');
+            const adminView = document.getElementById('admin-master-view');
+            const studentsView = document.getElementById('students-client-view');
+            const answerZone = document.getElementById('student-answer-zone');
+            const gradingBox = document.getElementById('admin-grading-accordion');
+            if (adminBadge) adminBadge.classList.remove('hidden');
+            if (roleText) roleText.innerText = localStorage.getItem('adminPreviewMode') === 'true' ? 'حساب الأستاذة (معاينة)' : 'حساب الأستاذة';
+            if (adminView) adminView.classList.remove('hidden');
+            if (studentsView) studentsView.classList.remove('hidden');
+            if (answerZone) answerZone.classList.remove('hidden');
+            if (gradingBox) gradingBox.classList.remove('hidden');
+        }
+
+        function searchStudents() {
+            renderStudentsView();
+        }
+
         // المزامنة والربط الفوري لقاعدة البيانات والأسئلة والتقييمات
         function initLiveSync() {
+            if (!firestoreReady) {
+                showToast('Firebase غير مهيأ بعد. أضف إعدادات Firebase الصحيحة حتى تظهر البيانات القديمة.', '⚠️');
+                return;
+            }
+
             // جلب العطل الرسمية المحددة من الأستاذة
             configCollection.doc("holidays").onSnapshot((doc) => {
                 if (doc.exists) {
@@ -477,6 +777,9 @@ html
                 }
                 renderStudentsView();
                 renderAdminTableView();
+            }, (error) => {
+                console.error(error);
+                showToast('تعذر جلب إعدادات العطل', '❌');
             });
 
             // مزامنة الطلاب المباشرة
@@ -503,6 +806,9 @@ html
                 renderAdminAnswersDropdown();
                 checkAnswerStatus();
                 twemoji.parse(document.body);
+            }, (error) => {
+                console.error(error);
+                showToast('تعذر جلب بيانات الإجابات', '❌');
             });
 
             // مزامنة وبث السؤال وتلقائياً تحديد الانتهاء بعد يوم كامل (24 ساعة)
@@ -524,6 +830,9 @@ html
                 }
                 checkAnswerStatus();
                 twemoji.parse(document.body);
+            }, (error) => {
+                console.error(error);
+                showToast('تعذر جلب السؤال اليومي', '❌');
             });
 
             // الجدول الدراسي
@@ -537,8 +846,14 @@ html
                     } else {
                         document.getElementById('schedule-img-area').classList.add('hidden');
                     }
+                } else {
+                    document.getElementById('schedule-desc').innerText = "سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.";
+                    document.getElementById('schedule-img-area').classList.add('hidden');
                 }
                 twemoji.parse(document.body);
+            }, (error) => {
+                console.error(error);
+                showToast('تعذر جلب الجدول الدراسي', '❌');
             });
         }
 
@@ -608,7 +923,7 @@ html
             const currentSelected = select.value;
             select.innerHTML = '<option value="">اختر اسمك (بطاقتك الخاصة)...</option>';
             
-            localStudents.sort((a, b) => a.name.localeCompare(b.name, 'ar')).forEach(s => {
+            localStudents.sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar')).forEach(s => {
                 select.innerHTML += `<option value="${s.id}">${s.name} (${s.tribe})</option>`;
             });
             select.value = currentSelected;
@@ -691,6 +1006,11 @@ html
             const answerText = input.value.trim();
             const student = localStudents.find(s => s.id === studentId);
 
+            if (!student) {
+                showToast('لم يتم العثور على بيانات هذا التلميذ بعد، حاول مرة أخرى بعد اكتمال التحميل.', '⚠️');
+                return;
+            }
+
             try {
                 // استخدام معرّف فريد للجمع بين الطالب والسؤال لمنع تكرار الإرسال
                 const docId = `${studentId}_${currentQuestion.replace(/[\/.\s]/g, '_')}`;
@@ -739,7 +1059,7 @@ html
             const searchVal = document.getElementById('student-search').value.toLowerCase().trim();
             container.innerHTML = '';
 
-            const filtered = localStudents.filter(s => s.name.toLowerCase().includes(searchVal) || s.tribe.toLowerCase().includes(searchVal));
+            const filtered = localStudents.filter(s => (s.name || '').toLowerCase().includes(searchVal) || (s.tribe || '').toLowerCase().includes(searchVal));
 
             if (filtered.length === 0) {
                 container.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">لا يوجد تلاميذ يطابقون البحث حالياً.</div>`;
