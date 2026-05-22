@@ -5,39 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>منصة درب النور التعليمية</title>
     
-    <!-- الخطوط وتصميم الواجهات الاحترافي -->
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght=300;400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.cdnfonts.com/css/apple-color-emoji" rel="stylesheet">
     
-    <script>
-        window.firebaseConfig = {
-            apiKey: "AIzaSyBCcFRkN-g8_qrDk8X2BUWu0_MWFQmOiz8",
-            authDomain: "seminary-6f774.firebaseapp.com",
-            projectId: "seminary-6f774",
-            storageBucket: "seminary-6f774.firebasestorage.app",
-            messagingSenderId: "459732986404",
-            appId: "1:459732986404:web:8b052b16e28e437b8ac6b1",
-            measurementId: "G-XB3BTMTCND"
-        };
-        window.__FIREBASE_CONFIG__ = window.firebaseConfig;
-    </script>
-
-    <!-- مكتبات Firebase المتوافقة -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    
-    <!-- مكتبة التحويل الذكي للصور لحفظ البطاقات والتقارير للهاتف -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-
-    <!-- مكتبة Twemoji الرسمية لتحويل كافة الإيموجيات لشكل إيموجيات الآيفون بدقة فائقة -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/twemoji.min.js" crossorigin="anonymous"></script>
 
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: { 
-                        tajawal: ['Tajawal', 'sans-serif'] 
+                        tajawal: ['Tajawal', 'Apple Color Emoji', 'Segoe UI Emoji', 'sans-serif'] 
                     },
                     colors: {
                         brand: {
@@ -48,8 +29,7 @@
                             600: '#7c3aed',
                             700: '#6d28d9',
                             800: '#5b21b6',
-                            900: '#4c1d95',
-                            950: '#2e1065'
+                            900: '#4c1d95'
                         }
                     }
                 }
@@ -59,17 +39,9 @@
     
     <style>
         body {
-            font-family: 'Tajawal', sans-serif;
+            font-family: 'Tajawal', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
             background-color: #faf9ff;
             -webkit-tap-highlight-color: transparent;
-        }
-        /* كود لتوحيد حجم وأبعاد إيموجيات الآيفون المستخرجة من Twemoji */
-        img.emoji {
-            height: 1.2em;
-            width: 1.2em;
-            margin: 0 .05em 0 .1em;
-            vertical-align: -0.1em;
-            display: inline-block;
         }
         .custom-shadow {
             box-shadow: 0 10px 30px -5px rgba(109, 40, 217, 0.08);
@@ -86,17 +58,15 @@
 </head>
 <body class="text-slate-800 min-h-screen flex flex-col no-scrollbar">
 
-    <!-- نظام التنبيهات العلوي والذكي -->
     <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 transform translate-y-[-100px] opacity-0 transition-all duration-300 bg-slate-900 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-2">
         <span id="toast-icon">✨</span>
         <span id="toast-text" class="text-sm font-bold"></span>
     </div>
 
-    <!-- الهيدر الرئيسي مع تفعيل ميزة الدخول السري عبر النقر 3 مرات متتالية -->
     <header class="bg-white border-b border-brand-50 sticky top-0 z-30 shadow-sm">
         <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
-            <div onclick="handleLogoSecretClicks()" class="flex items-center gap-3 cursor-pointer select-none active:scale-95 transition-transform" title="انقر هنا 3 مرات للدخول السري">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 flex items-center justify-center text-2xl shadow-md shadow-brand-500/20">
+            <div class="flex items-center gap-3">
+                <div onclick="handleSecretLogoClick()" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 flex items-center justify-center text-2xl shadow-md shadow-brand-500/20 cursor-pointer select-none active:scale-95 transition-transform" title="منصة درب النور">
                     🕌
                 </div>
                 <div>
@@ -107,18 +77,15 @@
             
             <div id="admin-badge" class="hidden flex items-center gap-2 bg-purple-50 border border-purple-100 px-3 py-1.5 rounded-2xl">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span id="admin-role-text" class="text-xs font-bold text-brand-900">حساب الأستاذة</span>
-                <!-- زر العين السحرية للمعاينة دون تسجيل خروج -->
-                <button onclick="toggleAdminPreviewMode()" class="text-brand-600 hover:text-brand-800 text-sm font-black mx-1.5" title="معاينة لوحة الطلاب">👁️</button>
-                <button onclick="logoutAdmin()" class="text-red-500 hover:text-red-700 text-xs font-black mr-2 border-r pr-2 border-purple-200">خروج</button>
+                <span class="text-xs font-bold text-brand-900">حساب الأستاذ</span>
+                <button onclick="toggleAdminPreviewMode()" id="view-toggle-btn" class="text-base hover:scale-110 transition-all mx-1.5" title="تبديل العرض ومعاينة لوحة الطلاب">👁️</button>
+                <button onclick="logoutAdmin()" class="text-red-500 hover:text-red-700 text-xs font-black mr-1">خروج</button>
             </div>
         </div>
     </header>
 
-    <!-- محتوى التطبيق الرئيسي -->
     <main class="flex-grow max-w-6xl mx-auto px-4 py-6 w-full">
 
-        <!-- القسم التفاعلي: سؤال الدرس والجدول الدراسي -->
         <section id="announcement-bar" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
             <div class="bg-gradient-to-r from-brand-800 to-brand-600 text-white p-6 rounded-3xl shadow-lg relative overflow-hidden flex flex-col justify-between">
                 <div class="absolute -right-10 -bottom-10 text-9xl opacity-10">❓</div>
@@ -127,38 +94,10 @@
                     <h3 id="current-question" class="text-lg font-bold leading-relaxed">بانتظار إذاعة السؤال الأول من المشرف...</h3>
                     <p id="question-time" class="text-xs text-brand-200 mt-2">لا يوجد تاريخ محدد</p>
                 </div>
-
-                <!-- صندوق إرسال وتعديل إجابات الطلاب (يظهر فقط للطلاب) -->
-                <div id="student-answer-zone" class="mt-4 bg-white/15 p-4 rounded-2xl border border-white/10 relative z-10 space-y-3">
-                    <p class="text-xs font-bold text-brand-100">✍️ صندوق إجابة أبطال الحوزة الصغار:</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <select id="ans-student-select" onchange="checkSelectedStudentStatus()" class="bg-brand-900/40 border border-brand-400/30 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none font-bold">
-                            <option value="">اختر اسمك (بطاقتك الخاصة)...</option>
-                        </select>
-                        <input type="text" id="ans-text-input" placeholder="اكتب جوابك الذكي هنا..." class="bg-brand-900/40 border border-brand-400/30 rounded-xl px-3 py-2 text-xs text-white placeholder-brand-200 focus:outline-none font-bold">
-                    </div>
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pt-1">
-                        <p id="ans-status-msg" class="text-[11px] font-bold text-amber-300 leading-tight"></p>
-                        <div class="flex gap-2 w-full sm:w-auto justify-end">
-                            <button onclick="retractStudentAnswer()" id="btn-retract-answer" class="hidden bg-red-500/30 hover:bg-red-500/50 text-red-200 font-bold text-xs px-3 py-1.5 rounded-xl transition-all">سحب الإجابة ↩️</button>
-                            <button onclick="submitStudentAnswer()" id="btn-submit-answer" class="bg-white text-brand-900 font-bold text-xs px-4 py-1.5 rounded-xl shadow hover:bg-brand-50 transition-all">إرسال الجواب 🚀</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- حقل التصحيح المنسدل الشفاف للأستاذة (يظهر فقط للمشرفين) -->
-                <div id="admin-grading-accordion" class="hidden mt-4 pt-3 border-t border-white/20 bg-black/20 rounded-2xl p-3 backdrop-blur-sm">
-                    <button onclick="toggleGradingDropdown()" class="w-full flex justify-between items-center text-xs font-bold text-brand-100">
-                        <span class="flex items-center gap-2">📥 إجابات الطلاب بانتظار التصحيح (<span id="pending-answers-count" class="text-white font-black bg-brand-700 px-2 py-0.5 rounded-md">0</span>)</span>
-                        <span id="accordion-arrow" class="text-sm transition-transform duration-200">▼</span>
-                    </button>
-                    <div id="pending-answers-list" class="hidden mt-3 space-y-2 max-h-64 overflow-y-auto no-scrollbar pt-1">
-                        <!-- تُضاف إجابات الطلاب بانتظار التصحيح هنا تلقائياً -->
-                    </div>
-                </div>
+                
+                <div id="student-answer-zone"></div>
             </div>
 
-            <!-- الجدول الدراسي وعرضه بالأبعاد الكاملة وتنزيله -->
             <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm flex flex-col justify-between">
                 <div>
                     <div class="flex items-center gap-2 mb-3">
@@ -167,16 +106,12 @@
                     </div>
                     <p id="schedule-desc" class="text-slate-500 text-sm leading-relaxed">سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.</p>
                 </div>
-                <div id="schedule-img-area" class="hidden mt-4 rounded-xl overflow-hidden border border-brand-100 bg-brand-50 flex flex-col items-center p-2">
-                    <img id="schedule-rendered-img" class="w-full h-auto object-contain max-h-[350px] rounded-xl" src="" alt="جدول الدروس">
-                    <a id="download-schedule-btn" href="#" download="schedule-darb-alnoor.png" class="mt-2 text-xs font-black text-brand-600 hover:text-brand-800 flex items-center gap-1 bg-brand-50 px-3 py-1.5 rounded-xl border border-brand-100">
-                        📥 حفظ وتنزيل الجدول على الهاتف
-                    </a>
+                <div id="schedule-img-area" class="hidden mt-4 rounded-xl overflow-hidden border border-brand-100 h-auto bg-white">
+                    <img id="schedule-rendered-img" class="w-full h-auto object-contain max-h-[400px]" src="" alt="جدول الدروس الأسبوعي">
                 </div>
             </div>
         </section>
 
-        <!-- واجهة عرض الطلاب (الجمهور) -->
         <section id="students-client-view" class="space-y-6">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
@@ -194,19 +129,30 @@
             </div>
         </section>
 
-        <!-- لوحة الأستاذة المشرفة الخاصة -->
         <section id="admin-master-view" class="hidden space-y-6">
             <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-100 pb-5 mb-6">
                     <div>
-                        <h2 class="text-2xl font-bold text-brand-950">لوحة تحكم الأستاذة المشرفة</h2>
-                        <p class="text-xs text-slate-400 mt-1">إضافة، تعديل، تسجيل حضور يومي وبث الأسئلة والجدول والعطل</p>
+                        <h2 class="text-2xl font-bold text-brand-950">لوحة تحكم الأستاذ</h2>
+                        <p class="text-xs text-slate-400 mt-1">إضافة، تعديل، تسجيل حضور يومي وبث الأسئلة والجدول ورصد الإجابات</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                        <button onclick="openStudentModal()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">➕ إضافة تلميذ جديد</button>
-                        <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📢 إذاعة سؤال جديد</button>
-                        <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🗓️ تحديث جدول المواعيد</button>
-                        <button onclick="openHolidayModal()" class="bg-red-500 hover:bg-red-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🛑 تحديد أيام العطلة</button>
+                        <button onclick="openStudentModal()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">➕ إضافة تلميذ</button>
+                        <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📢 إذاعة سؤال</button>
+                        <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🗓️ تحديث الجدول</button>
+                    </div>
+                </div>
+
+                <div class="mb-6 bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden">
+                    <button onclick="toggleAnswersAccordion()" class="w-full flex justify-between items-center px-4 py-3.5 bg-white/80 hover:bg-slate-100/90 transition-all text-sm font-bold text-slate-700">
+                        <div class="flex items-center gap-2">
+                            <span id="accordion-arrow" class="transition-transform duration-200 inline-block text-xs">▼</span>
+                            <span>🎯 فحص وتصحيح إجابات الطلاب الواردة للسؤال الحالي</span>
+                        </div>
+                        <span id="admin-answers-count" class="bg-brand-600 text-white text-xs px-3 py-1 rounded-full font-black">0 طلاب أجابوا</span>
+                    </button>
+                    <div id="answers-accordion-content" class="hidden border-t border-slate-200 p-4 space-y-3 max-h-96 overflow-y-auto bg-white">
+                        <p class="text-xs text-slate-400 text-center font-bold py-4">لا توجد إجابات مرسلة حالياً.</p>
                     </div>
                 </div>
 
@@ -219,7 +165,7 @@
                                 <th class="p-4 text-center">الالتزام المتتالي (النشاط)</th>
                                 <th class="p-4 text-center">إجمالي أيام الحضور</th>
                                 <th class="p-4 text-center">تسجيل الحضور اليومي</th>
-                                <th class="p-4 text-center">خيارات المتابعة</th>
+                                <th class="p-4 text-center">إجراءات</th>
                             </tr>
                         </thead>
                         <tbody id="admin-table-body" class="divide-y divide-slate-100"></tbody>
@@ -234,7 +180,6 @@
         <p>© 2026 منصة درب النور الحوزوية للأطفال</p>
     </footer>
 
-    <!-- مودال تسجيل دخول الأستاذة -->
     <div id="login-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
             <button onclick="closeLoginModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
@@ -247,7 +192,6 @@
         </div>
     </div>
 
-    <!-- مودال إضافة وتعديل التلميذ -->
     <div id="student-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl relative my-8">
             <button onclick="closeStudentModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
@@ -287,17 +231,15 @@
         </div>
     </div>
 
-    <!-- مودال بث سؤال اليوم للطلاب -->
     <div id="question-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
             <button onclick="closeQuestionModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
             <h3 class="text-lg font-bold text-brand-950 mb-4">بث سؤال اليوم للطلاب 📢</h3>
             <textarea id="broadcast-input-box" rows="3" class="w-full p-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 mb-4" placeholder="اكتب سؤال الدرس الجديد..."></textarea>
-            <button id="btn-publish-question" onclick="publishQuestion()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md">إذاعة فورية والتعميم</button>
+            <button id="btn-publish-question" onclick="publishQuestion()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md">إذاعة فورية</button>
         </div>
     </div>
 
-    <!-- مودال تحديث الجدول الدراسي -->
     <div id="schedule-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
             <button onclick="closeScheduleModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
@@ -309,20 +251,6 @@
         </div>
     </div>
 
-    <!-- مودال تحديد العطل الرسمية لتخطيها في الحسابات -->
-    <div id="holiday-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
-            <button onclick="closeHolidayModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
-            <h3 class="text-lg font-bold text-brand-950 mb-2 text-center">أيام العطلة الأسبوعية 🛑</h3>
-            <p class="text-xs text-slate-400 text-center mb-4">حدد الأيام التي تُعتبر عطلة رسمية بالكامل لتخطيها من سلسلة الالتزام تلقائياً.</p>
-            <div id="holiday-list-container" class="space-y-2">
-                <!-- قائمة أيام الأسبوع لتفعيل العطل بـ صح / خطأ -->
-            </div>
-            <button onclick="saveHolidaysConfig()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md mt-4">حفظ الإعدادات</button>
-        </div>
-    </div>
-
-    <!-- لوحة معاينة وتحميل بطاقات الطلاب الورقية والتاريخية -->
     <div id="print-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl relative">
             <button onclick="closePrintModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
@@ -330,7 +258,7 @@
             <div id="print-section" class="p-6 bg-white border-4 border-double border-brand-600 rounded-2xl text-center space-y-4">
                 <div class="flex justify-between items-center border-b pb-2 border-brand-100">
                     <span class="text-brand-900 font-black text-sm">مؤسسة درب النور التعليمية</span>
-                    <span class="text-xs text-slate-400" id="current-print-date">---</span>
+                    <span class="text-xs text-slate-400" id="current-print-date"></span>
                 </div>
                 
                 <div class="flex flex-col items-center">
@@ -345,6 +273,10 @@
                         <span id="print-stu-title" class="font-bold text-brand-800">---</span>
                     </div>
                     <div class="flex justify-between text-xs">
+                        <span class="text-slate-500">نقاط الإجابات والتميز:</span>
+                        <span id="print-stu-points" class="font-bold text-amber-600">0 نقطة 🪙</span>
+                    </div>
+                    <div class="flex justify-between text-xs">
                         <span class="text-slate-500">الالتزام المتتالي (النشاط):</span>
                         <span id="print-stu-streak" class="font-bold text-brand-800">0 درس متتالي</span>
                     </div>
@@ -352,71 +284,25 @@
                         <span class="text-slate-500">إجمالي الحضور التاريخي:</span>
                         <span id="print-stu-total" class="font-bold text-brand-800">0 يوم</span>
                     </div>
-                    <div class="flex justify-between text-xs">
-                        <span class="text-slate-500">النقاط الفخرية من الأسئلة:</span>
-                        <span id="print-stu-points" class="font-bold text-amber-600">0 نقطة 🪙</span>
-                    </div>
                 </div>
                 
                 <p class="text-[11px] text-brand-600 font-bold">"أنت قدوة لزملائك، استمر في الالتزام لتزداد شجرتك نوراً وعِلماً!"</p>
             </div>
             
-            <button onclick="window.print()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md mt-4 flex items-center justify-center gap-2">
-                <span>🖨️</span> طباعة البطاقة الورقية
-            </button>
-        </div>
-    </div>
-
-    <!-- سجل متابعة الطالب التاريخي بصورة قابلة للتنزيل والتحميل (سجل الطباعة) -->
-    <div id="history-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white rounded-3xl p-6 w-full max-w-2xl shadow-2xl relative my-8">
-            <button onclick="closeHistoryModal()" class="absolute top-4 left-4 text-slate-400 font-bold">✕</button>
-            
-            <div id="history-canvas-area" class="p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
-                <div class="flex justify-between items-center border-b pb-3 border-brand-100">
-                    <div>
-                        <h4 class="text-lg font-black text-brand-900">سجل متابعة وتقييم التلميذ الحوزوي</h4>
-                        <p class="text-[11px] text-slate-400">مؤسسة درب النور التعليمية للأطفال</p>
-                    </div>
-                    <span class="text-xs font-bold text-brand-600" id="history-today-date">---</span>
-                </div>
-                
-                <div class="flex items-center gap-4 bg-brand-50/50 p-4 rounded-2xl border border-brand-100">
-                    <img id="history-stu-photo" class="w-16 h-16 rounded-full object-cover border-2 border-brand-200 flex-shrink-0" src="" alt="صورة الطالب">
-                    <div>
-                        <h5 id="history-stu-name" class="font-black text-brand-950 text-base">---</h5>
-                        <p id="history-stu-meta" class="text-xs text-slate-500 font-medium">---</p>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto border border-slate-100 rounded-2xl max-h-96 overflow-y-auto">
-                    <table class="w-full text-right text-xs">
-                        <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0">
-                            <tr>
-                                <th class="p-3">اليوم والتاريخ</th>
-                                <th class="p-3">حالة الحضور والألقاب المستحقة</th>
-                            </tr>
-                        </thead>
-                        <tbody id="history-table-body" class="divide-y divide-slate-100">
-                            <!-- التواريخ والسجلات بالتفصيل والترتيب التصاعدي -->
-                        </tbody>
-                    </table>
-                </div>
-
-                <p class="text-center text-[10px] text-brand-600 font-bold">"أنت قدوة لزملائك، استمر في الالتزام لتزداد شجرتك نوراً وعِلماً!"</p>
+            <div class="space-y-2 mt-4">
+                <button onclick="downloadBadgeAsImage()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md flex items-center justify-center gap-2 text-sm transition-all">
+                    <span>⬇️</span> تنزيل البطاقة كصورة للهاتف (PNG)
+                </button>
+                <button onclick="window.print()" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 rounded-xl shadow-md flex items-center justify-center gap-2 text-sm transition-all">
+                    <span>🖨️</span> طباعة البطاقة الورقية التقليدية
+                </button>
             </div>
-
-            <button onclick="downloadHistoryAsImage()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md mt-4 flex items-center justify-center gap-2">
-                📥 تحميل وثيقة السجل كصورة للهاتف
-            </button>
         </div>
     </div>
-
 
     <script>
-        const appId = "seminary-6f774";
-
-        const firebaseConfig = window.firebaseConfig || window.__FIREBASE_CONFIG__ || {
+        // إعدادات الـ Firebase المعتمدة للمنصة
+        const firebaseConfig = {
             apiKey: "AIzaSyBCcFRkN-g8_qrDk8X2BUWu0_MWFQmOiz8",
             authDomain: "seminary-6f774.firebaseapp.com",
             projectId: "seminary-6f774",
@@ -426,284 +312,8 @@
             measurementId: "G-XB3BTMTCND"
         };
 
-        window.firebaseConfig = firebaseConfig;
-
-        let db = null;
-        let firestoreReady = false;
-
-        function initializeFirebaseSafely() {
-            if (!window.firebase || typeof firebase.initializeApp !== 'function' || typeof firebase.firestore !== 'function') {
-                console.warn('Firebase SDK غير محمّل بشكل صحيح.');
-                return false;
-            }
-
-            try {
-                if (!firebase.apps || firebase.apps.length === 0) {
-                    firebase.initializeApp(firebaseConfig);
-                }
-                db = firebase.firestore();
-                try {
-                    db.settings({ ignoreUndefinedProperties: true });
-                } catch (settingsError) {
-                    console.warn('تعذر تطبيق بعض إعدادات Firestore:', settingsError);
-                }
-                firestoreReady = true;
-                return true;
-            } catch (error) {
-                console.error('فشل تهيئة Firebase:', error);
-                return false;
-            }
-        }
-
-        function createOfflineDocRef(id) {
-            return {
-                id,
-                onSnapshot(success) {
-                    if (typeof success === 'function') {
-                        success({ exists: false, id, data: () => null });
-                    }
-                    return () => {};
-                },
-                async set() {
-                    throw new Error('Firebase غير مهيأ');
-                },
-                async update() {
-                    throw new Error('Firebase غير مهيأ');
-                },
-                async delete() {
-                    throw new Error('Firebase غير مهيأ');
-                }
-            };
-        }
-
-        function createOfflineCollection() {
-            return {
-                onSnapshot(success) {
-                    if (typeof success === 'function') {
-                        success({
-                            forEach() {},
-                            size: 0,
-                            empty: true,
-                            docs: []
-                        });
-                    }
-                    return () => {};
-                },
-                doc(id) {
-                    return createOfflineDocRef(id);
-                },
-                async add() {
-                    throw new Error('Firebase غير مهيأ');
-                }
-            };
-        }
-
-        function getPublicRef(collectionName) {
-            if (!db) {
-                return createOfflineCollection();
-            }
-            return db
-                .collection('artifacts')
-                .doc(appId)
-                .collection('public')
-                .doc('data')
-                .collection(collectionName);
-        }
-
-        function mergeDocSnapshots(primarySnap, legacySnap, id) {
-            if (primarySnap && primarySnap.exists) {
-                return {
-                    exists: true,
-                    id: primarySnap.id || id,
-                    data: () => ({ ...primarySnap.data() })
-                };
-            }
-
-            if (legacySnap && legacySnap.exists) {
-                return {
-                    exists: true,
-                    id: legacySnap.id || id,
-                    data: () => ({ ...legacySnap.data() })
-                };
-            }
-
-            return {
-                exists: false,
-                id,
-                data: () => null
-            };
-        }
-
-        function createDualDocRef(primaryDoc, legacyDoc) {
-            let primarySnap = null;
-            let legacySnap = null;
-
-            return {
-                id: primaryDoc?.id || legacyDoc?.id,
-                onSnapshot(success, error) {
-                    const emit = () => {
-                        if (typeof success === 'function') {
-                            success(mergeDocSnapshots(primarySnap, legacySnap, primaryDoc?.id || legacyDoc?.id));
-                        }
-                    };
-
-                    const unsubscribers = [];
-
-                    if (primaryDoc && typeof primaryDoc.onSnapshot === 'function') {
-                        unsubscribers.push(primaryDoc.onSnapshot((snap) => {
-                            primarySnap = snap;
-                            emit();
-                        }, error));
-                    }
-
-                    if (legacyDoc && typeof legacyDoc.onSnapshot === 'function') {
-                        unsubscribers.push(legacyDoc.onSnapshot((snap) => {
-                            legacySnap = snap;
-                            emit();
-                        }, error));
-                    }
-
-                    return () => {
-                        unsubscribers.forEach((unsub) => {
-                            if (typeof unsub === 'function') {
-                                unsub();
-                            }
-                        });
-                    };
-                },
-                async set(data, options) {
-                    await Promise.allSettled([
-                        primaryDoc.set(data, options),
-                        legacyDoc.set(data, options)
-                    ]);
-                },
-                async update(data) {
-                    const results = await Promise.allSettled([
-                        primaryDoc.update(data),
-                        legacyDoc.update(data)
-                    ]);
-
-                    if (!results.some((r) => r.status === 'fulfilled')) {
-                        await Promise.allSettled([
-                            primaryDoc.set(data, { merge: true }),
-                            legacyDoc.set(data, { merge: true })
-                        ]);
-                    }
-                },
-                async delete() {
-                    await Promise.allSettled([
-                        primaryDoc.delete(),
-                        legacyDoc.delete()
-                    ]);
-                }
-            };
-        }
-
-        function createMergedCollection(primaryCollection, legacyCollection) {
-            let primaryDocs = [];
-            let legacyDocs = [];
-
-            const buildSnapshot = () => {
-                const merged = new Map();
-
-                legacyDocs.forEach((doc) => {
-                    merged.set(doc.id, doc);
-                });
-
-                primaryDocs.forEach((doc) => {
-                    merged.set(doc.id, doc);
-                });
-
-                const docs = [...merged.values()].map((doc) => ({
-                    id: doc.id,
-                    data: () => ({ ...doc })
-                }));
-
-                return {
-                    size: docs.length,
-                    empty: docs.length === 0,
-                    docs,
-                    forEach(callback) {
-                        docs.forEach(callback);
-                    }
-                };
-            };
-
-            return {
-                onSnapshot(success, error) {
-                    const emit = () => {
-                        if (typeof success === 'function') {
-                            success(buildSnapshot());
-                        }
-                    };
-
-                    const unsubscribers = [];
-
-                    if (primaryCollection && typeof primaryCollection.onSnapshot === 'function') {
-                        unsubscribers.push(primaryCollection.onSnapshot((snapshot) => {
-                            primaryDocs = [];
-                            snapshot.forEach((doc) => {
-                                primaryDocs.push({ id: doc.id, ...doc.data() });
-                            });
-                            emit();
-                        }, error));
-                    }
-
-                    if (legacyCollection && typeof legacyCollection.onSnapshot === 'function') {
-                        unsubscribers.push(legacyCollection.onSnapshot((snapshot) => {
-                            legacyDocs = [];
-                            snapshot.forEach((doc) => {
-                                legacyDocs.push({ id: doc.id, ...doc.data() });
-                            });
-                            emit();
-                        }, error));
-                    }
-
-                    return () => {
-                        unsubscribers.forEach((unsub) => {
-                            if (typeof unsub === 'function') {
-                                unsub();
-                            }
-                        });
-                    };
-                },
-                doc(id) {
-                    return createDualDocRef(primaryCollection.doc(id), legacyCollection.doc(id));
-                },
-                async add(data) {
-                    const id = primaryCollection.doc().id || legacyCollection.doc().id;
-                    await Promise.allSettled([
-                        primaryCollection.doc(id).set(data),
-                        legacyCollection.doc(id).set(data)
-                    ]);
-                    return { id };
-                }
-            };
-        }
-
-        let studentsCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
-        let configCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
-        let announcementsCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
-        let answersCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
-
-        function setupCollections() {
-            const primaryStudentsCollection = getPublicRef('students');
-            const legacyStudentsCollection = db ? db.collection('students') : createOfflineCollection();
-
-            const primaryConfigCollection = getPublicRef('config');
-            const legacyConfigCollection = db ? db.collection('config') : createOfflineCollection();
-
-            const primaryAnnouncementsCollection = getPublicRef('announcements');
-            const legacyAnnouncementsCollection = db ? db.collection('announcements') : createOfflineCollection();
-
-            const primaryAnswersCollection = getPublicRef('answers');
-            const legacyAnswersCollection = db ? db.collection('answers') : createOfflineCollection();
-
-            studentsCollection = createMergedCollection(primaryStudentsCollection, legacyStudentsCollection);
-            configCollection = createMergedCollection(primaryConfigCollection, legacyConfigCollection);
-            announcementsCollection = createMergedCollection(primaryAnnouncementsCollection, legacyAnnouncementsCollection);
-            answersCollection = createMergedCollection(primaryAnswersCollection, legacyAnswersCollection);
-        }
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
 
         const authorizedAdmins = {
             "aaaaa": "123456",
@@ -713,1148 +323,273 @@
             "ggggg": "123456"
         };
 
+        // متغيرات الحالة العالمية للتطبيق
         let localStudents = [];
         let localAnswers = [];
+        let currentQuestionText = "";
         let editingStudentId = null;
         let selectedBase64Photo = "";
         let selectedScheduleBase64 = "";
-        let globalHolidays = {
-            "0": false,
-            "1": false,
-            "2": false,
-            "3": false,
-            "4": false,
-            "5": true,
-            "6": true
-        };
-        let secretClicksCount = 0;
-        let secretClicksTimeout = null;
-        let currentQuestionKey = "";
-        let currentQuestionText = "";
+        
+        let secretClickCount = 0;
+        let adminPreviewMode = false; 
+        let answersAccordionExpanded = false;
 
-        const DEFAULT_STUDENT_PHOTO = "https://images.unsplash.com/photo-1595253638339-06d1a017a770?w=150";
+        window.addEventListener('DOMContentLoaded', () => {
+            initLiveSync();
+            validateAdminState();
+        });
 
-        function escapeHtml(value = "") {
-            return String(value)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#39;");
-        }
-
-        function safeImageSrc(src) {
-            const value = String(src || "").trim();
-            if (!value) {
-                return DEFAULT_STUDENT_PHOTO;
+        // آلية الدخول السري للوحة الإدارة عند النقر على إيموجي المسجد 3 مرات متتالية
+        function handleSecretLogoClick() {
+            secretClickCount++;
+            if (secretClickCount >= 3) {
+                openLoginModal();
+                secretClickCount = 0;
             }
-            if (/^(https?:|data:image\/|blob:)/i.test(value)) {
-                return value;
+        }
+
+        // المستمع الفوري عالي الأداء والمزامنة الذكية بدون تكرار للبيانات والإجابات
+        function initLiveSync() {
+            db.collection("students").onSnapshot((snapshot) => {
+                localStudents = [];
+                snapshot.forEach(doc => {
+                    localStudents.push({ id: doc.id, ...doc.data() });
+                });
+                renderStudentsView();
+                renderAdminTableView();
+                renderStudentAnswerZone(); 
+            }, (error) => {
+                console.error(error);
+                showToast("حدث خطأ في جلب بيانات الطلاب", "❌");
+            });
+
+            // مزامنة الأسئلة اليومية
+            db.collection("announcements").doc("daily-question").onSnapshot((doc) => {
+                if (doc.exists) {
+                    const data = doc.data();
+                    currentQuestionText = data.text || "";
+                    document.getElementById('current-question').innerText = currentQuestionText || "لا توجد أسئلة حالياً.";
+                    document.getElementById('question-time').innerText = data.timestamp || "";
+                    renderStudentAnswerZone(); 
+                    renderAdminAnswersAccordion(); 
+                }
+            });
+
+            // مزامنة الإجابات الخاصة بالمسابقات ورصد التصحيح الفوري
+            db.collection("answers").onSnapshot((snapshot) => {
+                localAnswers = [];
+                snapshot.forEach(doc => {
+                    localAnswers.push({ id: doc.id, ...doc.data() });
+                });
+                renderStudentAnswerZone(); 
+                renderAdminAnswersAccordion(); 
+            });
+
+            // مزامنة الجدول الدراسي
+            db.collection("announcements").doc("weekly-schedule").onSnapshot((doc) => {
+                if (doc.exists) {
+                    const data = doc.data();
+                    document.getElementById('schedule-desc').innerText = data.desc || "سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.";
+                    if (data.image) {
+                        document.getElementById('schedule-img-area').classList.remove('hidden');
+                        document.getElementById('schedule-rendered-img').src = data.image;
+                    } else {
+                        document.getElementById('schedule-img-area').classList.add('hidden');
+                    }
+                }
+            });
+        }
+
+        // دالة ضغط الصور للحفاظ على الأداء السريع لقواعد البيانات
+        function compressAndConvertPhoto(file, maxWidth, maxHeight, callback) {
+            if (!file.type.match('image.*')) {
+                showToast("عذراً، يرجى اختيار صورة بصيغة JPG أو PNG فقط وليس ملف فيديو!", "⚠️");
+                return;
             }
-            return DEFAULT_STUDENT_PHOTO;
-        }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
 
-        function sanitizeDocId(value = "") {
-            return String(value)
-                .trim()
-                .replace(/[\/\\?#%*:|"<>.]/g, "_")
-                .replace(/\s+/g, "_")
-                .slice(0, 180) || "doc";
-        }
-
-        function getBaghdadDate(offsetDays = 0) {
-            const now = new Date(Date.now() - (offsetDays * 24 * 60 * 60 * 1000));
-            const formatter = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'Asia/Baghdad',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false
-            });
-            const weekdayFormatter = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'Asia/Baghdad',
-                weekday: 'short'
-            });
-
-            const parts = formatter.formatToParts(now);
-            const map = {};
-            parts.forEach((part) => {
-                map[part.type] = part.value;
-            });
-
-            const weekdayMap = {
-                Sun: 0,
-                Mon: 1,
-                Tue: 2,
-                Wed: 3,
-                Thu: 4,
-                Fri: 5,
-                Sat: 6
+                    if (width > height) {
+                        if (width > maxWidth) {
+                            height *= maxWidth / width;
+                            width = maxWidth;
+                        }
+                    } else {
+                        if (height > maxHeight) {
+                            width *= maxHeight / height;
+                            height = maxHeight;
+                        }
+                    }
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                    callback(compressedBase64);
+                };
+                img.src = e.target.result;
             };
-
-            const weekdayKey = weekdayFormatter.format(now);
-
-            return {
-                year: map.year,
-                month: map.month,
-                day: map.day,
-                string: `${map.year}-${map.month}-${map.day}`,
-                display: `${map.year}/${map.month}/${map.day}`,
-                dayIndex: weekdayMap[weekdayKey] ?? now.getDay()
-            };
+            reader.readAsDataURL(file);
         }
 
-        function compressImageToDataUrl(file, maxWidth, maxHeight, quality = 0.78) {
-            return new Promise((resolve, reject) => {
-                if (!file || !file.type || !file.type.startsWith('image/')) {
-                    reject(new Error('invalid-image'));
+        function handleStudentPhoto(event) {
+            const file = event.target.files[0];
+            if (file) {
+                compressAndConvertPhoto(file, 300, 300, (base64Result) => {
+                    selectedBase64Photo = base64Result;
+                    document.getElementById('photo-preview-element').src = selectedBase64Photo;
+                    document.getElementById('photo-preview-container').classList.remove('hidden');
+                    showToast("تمت معالجة وضغط صورة الطالب بنجاح", "⚡");
+                });
+            }
+        }
+
+        function handleSchedulePhoto(event) {
+            const file = event.target.files[0];
+            if (file) {
+                compressAndConvertPhoto(file, 1000, 1000, (base64Result) => {
+                    selectedScheduleBase64 = base64Result;
+                    showToast("تمت معالجة وضغط صورة الجدول بنجاح", "⚡");
+                });
+            }
+        }
+
+        // فحص حالة الجلسة والأمان مع تفعيل شرط الطرد التلقائي للأستاذ بعد 7 أيام لحماية البيانات
+        function validateAdminState() {
+            const isLogged = localStorage.getItem('isHawzaAdmin') === 'true';
+            const loginTime = localStorage.getItem('adminLoginTime');
+            
+            if (isLogged && loginTime) {
+                // 7 أيام بالملي ثانية = 7 * 24 * 60 * 60 * 1000 = 604,800,000
+                if (Date.now() - parseInt(loginTime) > 604800000) {
+                    logoutAdmin();
+                    showToast("انتهت صلاحية الجلسة الأمنية (7 أيام)، يرجى تسجيل الدخول مجدداً", "🔒");
                     return;
                 }
-
-                const reader = new FileReader();
-                reader.onerror = () => reject(new Error('read-error'));
-                reader.onload = () => {
-                    const img = new Image();
-                    img.onerror = () => reject(new Error('image-decode-error'));
-                    img.onload = () => {
-                        let { width, height } = img;
-
-                        if (width > maxWidth || height > maxHeight) {
-                            const ratio = Math.min(maxWidth / width, maxHeight / height);
-                            width = Math.round(width * ratio);
-                            height = Math.round(height * ratio);
-                        }
-
-                        const canvas = document.createElement('canvas');
-                        canvas.width = width;
-                        canvas.height = height;
-
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, width, height);
-
-                        resolve(canvas.toDataURL('image/jpeg', quality));
-                    };
-
-                    img.src = String(reader.result || '');
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function resolveQuestionKey(data = {}) {
-            if (typeof data.questionKey === 'string' && data.questionKey.trim()) {
-                return data.questionKey.trim();
-            }
-
-            if (typeof data.createdAt === 'number') {
-                return `created-${data.createdAt}`;
-            }
-
-            if (typeof data.text === 'string' && data.text.trim()) {
-                return `legacy-${sanitizeDocId(data.text)}`;
-            }
-
-            return 'legacy-question';
-        }
-
-        function normalizeStudent(raw = {}, id = "") {
-            const photo = safeImageSrc(raw.photo || raw.photoUrl || raw.image || raw.picture);
-            const points = Number(raw.points ?? raw.questionPoints ?? raw.score ?? 0) || 0;
-            const totalAttendance = Number(raw.totalAttendance ?? raw.attendanceCount ?? 0) || 0;
-            const consecutiveStreak = Number(raw.consecutiveStreak ?? raw.streak ?? raw.currentStreak ?? 0) || 0;
-
-            const attendance = raw.attendance && typeof raw.attendance === 'object' ? raw.attendance : {};
-
-            return {
-                id,
-                name: String(raw.name || raw.studentName || "").trim(),
-                birth: String(raw.birth || raw.birthDate || "").trim(),
-                area: String(raw.area || raw.region || "").trim(),
-                tribe: String(raw.tribe || raw.family || raw.nickname || "").trim(),
-                phone: String(raw.phone || raw.parentPhone || "").trim(),
-                photo,
-                points,
-                totalAttendance,
-                consecutiveStreak,
-                createdAt: Number(raw.createdAt || 0) || 0,
-                createdAtDate: String(raw.createdAtDate || "").trim(),
-                updatedAt: Number(raw.updatedAt || 0) || 0,
-                attendance
-            };
-        }
-
-        function normalizeAnswer(raw = {}, id = "") {
-            return {
-                id,
-                studentId: String(raw.studentId || "").trim(),
-                studentName: String(raw.studentName || "").trim(),
-                studentTribe: String(raw.studentTribe || raw.tribe || "").trim(),
-                questionText: String(raw.questionText || "").trim(),
-                questionKey: String(raw.questionKey || "").trim(),
-                answerText: String(raw.answerText || "").trim(),
-                status: String(raw.status || 'pending'),
-                timestamp: String(raw.timestamp || "").trim()
-            };
-        }
-
-        function getStudentCreationDate(student, fallbackDate = getBaghdadDate().string) {
-            if (!student || typeof student !== 'object') {
-                return fallbackDate;
-            }
-
-            if (typeof student.createdAtDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(student.createdAtDate)) {
-                return student.createdAtDate;
-            }
-
-            if (typeof student.createdAt === 'number' && student.createdAt > 0) {
-                const d = new Date(student.createdAt);
-                const y = d.getFullYear();
-                const m = String(d.getMonth() + 1).padStart(2, '0');
-                const day = String(d.getDate()).padStart(2, '0');
-                return `${y}-${m}-${day}`;
-            }
-
-            const attendanceKeys = Object.keys(student.attendance || {})
-                .filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key))
-                .sort();
-
-            if (attendanceKeys.length > 0) {
-                return attendanceKeys[0];
-            }
-
-            return fallbackDate;
-        }
-
-        function isAnswerForCurrentQuestion(answer) {
-            if (!answer) {
-                return false;
-            }
-
-            if (currentQuestionKey && answer.questionKey) {
-                return answer.questionKey === currentQuestionKey;
-            }
-
-            const questionText = document.getElementById('current-question')?.innerText?.trim() || "";
-            if (answer.questionText && questionText) {
-                return answer.questionText.trim() === questionText;
-            }
-
-            return false;
-        }
-
-        function calculateStreakAndAttendance(student) {
-            const log = student?.attendance || {};
-            let totalAttendance = 0;
-            let consecutiveStreak = 0;
-
-            Object.keys(log).forEach((dateKey) => {
-                if (log[dateKey] === 'present') {
-                    totalAttendance += 1;
-                }
-            });
-
-            const creationDate = getStudentCreationDate(student, getBaghdadDate().string);
-            const today = getBaghdadDate();
-            const limitDays = 120;
-
-            for (let i = 0; i < limitDays; i += 1) {
-                const checkDate = getBaghdadDate(i);
-
-                if (checkDate.string < creationDate) {
-                    break;
-                }
-
-                const isHoliday = globalHolidays[String(checkDate.dayIndex)] === true;
-                if (isHoliday) {
-                    continue;
-                }
-
-                const status = log[checkDate.string];
-                if (status === 'present') {
-                    consecutiveStreak += 1;
-                    continue;
-                }
-
-                if (status === 'absent') {
-                    break;
-                }
-
-                if (i === 0) {
-                    continue;
-                }
-
-                break;
-            }
-
-            return {
-                totalAttendance,
-                consecutiveStreak
-            };
-        }
-
-        function getStreakTitle(streak) {
-            if (streak >= 28) {
-                return "5. مستوى الطالب: ملتزم ومجتهد 🏅";
-            }
-            if (streak >= 21) {
-                return "4. مستوى الطالب: متألق 🥇";
-            }
-            if (streak >= 14) {
-                return "3. مستوى الطالب: متفوق 🥇";
-            }
-            if (streak >= 7) {
-                return "2. مستوى الطالب: متميز 🥈";
-            }
-            return "1. مستوى الطالب: مبتدئ 🔰 (لم يحصل على لقب)";
-        }
-
-        function showToast(message, icon = '✨') {
-            const toast = document.getElementById('toast');
-            const toastIcon = document.getElementById('toast-icon');
-            const toastText = document.getElementById('toast-text');
-
-            if (!toast || !toastIcon || !toastText) {
-                console.log(`${icon} ${message}`);
-                return;
-            }
-
-            toastIcon.textContent = icon;
-            toastText.textContent = message;
-            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
-            toast.classList.add('translate-y-0', 'opacity-100');
-
-            clearTimeout(window.__toastTimer);
-            window.__toastTimer = setTimeout(() => {
-                toast.classList.add('translate-y-[-100px]', 'opacity-0');
-                toast.classList.remove('translate-y-0', 'opacity-100');
-            }, 2600);
-        }
-
-        function handleLogoSecretClicks() {
-            secretClicksCount += 1;
-            clearTimeout(secretClicksTimeout);
-
-            if (secretClicksCount >= 3) {
-                secretClicksCount = 0;
-                openLoginModal();
-                return;
-            }
-
-            secretClicksTimeout = setTimeout(() => {
-                secretClicksCount = 0;
-            }, 1000);
-        }
-
-        function openLoginModal() {
-            const modal = document.getElementById('login-modal');
-            if (!modal) {
-                return;
-            }
-            modal.classList.remove('hidden');
-            document.getElementById('admin-username')?.focus();
-        }
-
-        function closeLoginModal() {
-            document.getElementById('login-modal')?.classList.add('hidden');
-        }
-
-        function openStudentModal() {
-            editingStudentId = null;
-            selectedBase64Photo = '';
-
-            document.getElementById('student-modal-title').innerText = 'إضافة تلميذ جديد 👦';
-
-            ['stu-name', 'stu-birth', 'stu-area', 'stu-tribe', 'stu-phone'].forEach((id) => {
-                const element = document.getElementById(id);
-                if (element) {
-                    element.value = '';
-                }
-            });
-
-            const file = document.getElementById('stu-photo-file');
-            if (file) {
-                file.value = '';
-            }
-
-            const preview = document.getElementById('photo-preview-container');
-            const previewImg = document.getElementById('photo-preview-element');
-            if (preview) {
-                preview.classList.add('hidden');
-            }
-            if (previewImg) {
-                previewImg.src = '';
-            }
-
-            document.getElementById('btn-save-student').innerText = 'حفظ وتثبيت';
-            document.getElementById('student-modal')?.classList.remove('hidden');
-        }
-
-        function closeStudentModal() {
-            document.getElementById('student-modal')?.classList.add('hidden');
-        }
-
-        function openQuestionModal() {
-            document.getElementById('question-modal')?.classList.remove('hidden');
-        }
-
-        function closeQuestionModal() {
-            document.getElementById('question-modal')?.classList.add('hidden');
-        }
-
-        function openScheduleEditor() {
-            document.getElementById('schedule-modal')?.classList.remove('hidden');
-        }
-
-        function closeScheduleModal() {
-            document.getElementById('schedule-modal')?.classList.add('hidden');
-        }
-
-        function openHolidayModal() {
-            const days = [
-                { id: '0', name: 'الأحد' },
-                { id: '1', name: 'الاثنين' },
-                { id: '2', name: 'الثلاثاء' },
-                { id: '3', name: 'الأربعاء' },
-                { id: '4', name: 'الخميس' },
-                { id: '5', name: 'الجمعة' },
-                { id: '6', name: 'السبت' }
-            ];
-
-            const container = document.getElementById('holiday-list-container');
-            if (!container) {
-                return;
-            }
-
-            container.innerHTML = '';
-
-            days.forEach((day) => {
-                const isHoliday = globalHolidays[day.id] === true;
-                container.innerHTML += `
-                    <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                        <span class="font-bold text-sm text-slate-800">${day.name}</span>
-                        <button onclick="toggleHolidayState('${day.id}')" class="px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${isHoliday ? 'bg-red-100 text-red-700 border border-red-200' : 'bg-emerald-100 text-emerald-700 border border-emerald-200'}">
-                            ${isHoliday ? '❌ يوم عطلة' : '✅ يوم دوام'}
-                        </button>
-                    </div>
-                `;
-            });
-
-            document.getElementById('holiday-modal')?.classList.remove('hidden');
-            twemoji.parse(document.body);
-            populateAnswerDropdown();
-        }
-
-        function closeHolidayModal() {
-            document.getElementById('holiday-modal')?.classList.add('hidden');
-        }
-
-        function openHistoryModal(id) {
-            const student = localStudents.find((item) => item.id === id);
-            if (!student) {
-                return;
-            }
-
-            const computed = calculateStreakAndAttendance(student);
-            document.getElementById('history-today-date').innerText = `تاريخ الاستخراج: ${getBaghdadDate().display}`;
-            document.getElementById('history-stu-photo').src = safeImageSrc(student.photo);
-            document.getElementById('history-stu-name').innerText = student.name || '---';
-
-            const formattedBirth = student.birth ? student.birth.replace(/-/g, '/') : 'غير مسجل';
-            document.getElementById('history-stu-meta').innerText = `العشيرة: ${student.tribe || 'غير مسجل'} | المواليد: ${formattedBirth} | هاتف الوالد: ${student.phone || 'بلا رقم'} | النقاط: ${student.points || 0}`;
-
-            const tbody = document.getElementById('history-table-body');
-            if (!tbody) {
-                return;
-            }
-
-            tbody.innerHTML = '';
-
-            const log = student.attendance || {};
-            const creationDate = getStudentCreationDate(student, getBaghdadDate().string);
-            const dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-            const datesList = [];
-
-            for (let offset = 0; offset <= 120; offset += 1) {
-                const dateObj = getBaghdadDate(offset);
-                if (dateObj.string < creationDate) {
-                    break;
-                }
-                datesList.push(dateObj);
-            }
-
-            datesList.reverse().forEach((dateObj) => {
-                const isHoliday = globalHolidays[String(dateObj.dayIndex)] === true;
-                let statusText = '';
-                let badgeClass = '';
-
-                if (isHoliday) {
-                    statusText = 'عطلة رسمية 🛑';
-                    badgeClass = 'bg-amber-50 text-amber-700 border border-amber-100';
-                } else {
-                    const status = log[dateObj.string];
-                    if (status === 'present') {
-                        statusText = 'حاضر ✅';
-                        badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-100';
-                    } else if (status === 'absent') {
-                        statusText = 'غائب ❌';
-                        badgeClass = 'bg-red-50 text-red-700 border border-red-100';
-                    } else {
-                        statusText = 'غير مسجل ➖';
-                        badgeClass = 'bg-slate-50 text-slate-500 border border-slate-100';
-                    }
-                }
-
-                tbody.innerHTML += `
-                    <tr>
-                        <td class="p-3 font-bold text-slate-700">${dayNames[dateObj.dayIndex]} ${dateObj.display}</td>
-                        <td class="p-3">
-                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-black inline-block ${badgeClass}">
-                                ${statusText}
-                            </span>
-                        </td>
-                    </tr>
-                `;
-            });
-
-            document.getElementById('history-modal')?.classList.remove('hidden');
-            twemoji.parse(document.body);
-        }
-
-        function closeHistoryModal() {
-            document.getElementById('history-modal')?.classList.add('hidden');
-        }
-
-        function closePrintModal() {
-            document.getElementById('print-modal')?.classList.add('hidden');
-        }
-
-        function previewPrintableBadge(id) {
-            const student = localStudents.find((item) => item.id === id);
-            if (!student) {
-                return;
-            }
-
-            const computed = calculateStreakAndAttendance(student);
-            document.getElementById('current-print-date').innerText = getBaghdadDate().display;
-            document.getElementById('print-stu-photo').src = safeImageSrc(student.photo);
-            document.getElementById('print-stu-name').innerText = student.name || '---';
-            document.getElementById('print-stu-details').innerText = `العشيرة: ${student.tribe || 'غير محدد'} | السكن: ${student.area || 'غير محدد'} | المواليد: ${student.birth ? student.birth.replace(/-/g, '/') : 'غير مسجلة'}`;
-            document.getElementById('print-stu-title').innerText = getStreakTitle(computed.consecutiveStreak);
-            document.getElementById('print-stu-streak').innerText = `${computed.consecutiveStreak} درس متتالي`;
-            document.getElementById('print-stu-total').innerText = `${computed.totalAttendance} يوم`;
-            document.getElementById('print-stu-points').innerText = `${student.points || 0} نقطة 🪙`;
-            document.getElementById('print-modal')?.classList.remove('hidden');
-            twemoji.parse(document.body);
-        }
-
-        function downloadHistoryAsImage() {
-            const element = document.getElementById('history-canvas-area');
-            if (!element || typeof html2canvas !== 'function') {
-                showToast('تعذر إنشاء الصورة الآن', '❌');
-                return;
-            }
-
-            showToast('جاري توليد وثيقة السجل التاريخي...', '⚡');
-            html2canvas(element, {
-                scale: 2,
-                useCORS: true,
-                backgroundColor: '#ffffff'
-            }).then((canvas) => {
-                const link = document.createElement('a');
-                link.download = `سجل_تقييم_${document.getElementById('history-stu-name').innerText || 'student'}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                showToast('تم تحميل صورة السجل بنجاح', '✅');
-            }).catch((error) => {
-                console.error(error);
-                showToast('حدث خطأ في تحميل السجل', '❌');
-            });
-        }
-
-        function renderStudentsView() {
-            const container = document.getElementById('students-container-grid');
-            const searchInput = document.getElementById('student-search');
-            if (!container || !searchInput) {
-                return;
-            }
-
-            const searchVal = searchInput.value.toLowerCase().trim();
-
-            const filtered = [...localStudents]
-                .filter((student) => {
-                    const name = (student.name || '').toLowerCase();
-                    const tribe = (student.tribe || '').toLowerCase();
-                    const area = (student.area || '').toLowerCase();
-                    return name.includes(searchVal) || tribe.includes(searchVal) || area.includes(searchVal);
-                })
-                .sort((a, b) => {
-                    const dateA = a.createdAt || 0;
-                    const dateB = b.createdAt || 0;
-                    if (dateA !== dateB) {
-                        return dateB - dateA;
-                    }
-                    return (a.name || '').localeCompare((b.name || ''), 'ar');
-                });
-
-            container.innerHTML = '';
-
-            if (filtered.length === 0) {
-                container.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">لا يوجد تلاميذ يطابقون البحث حالياً.</div>`;
-                return;
-            }
-
-            filtered.forEach((student) => {
-                const computed = calculateStreakAndAttendance(student);
-                const title = getStreakTitle(computed.consecutiveStreak);
-
-                container.innerHTML += `
-                    <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between text-center relative group">
-                        <div class="absolute top-4 right-4 bg-purple-50 text-brand-900 text-[10px] font-black px-2.5 py-1 rounded-lg">
-                            مجموع الحضور: ${computed.totalAttendance} درس
-                        </div>
-                        <div class="absolute top-4 left-4 bg-amber-50 text-amber-700 text-[10px] font-black px-2.5 py-1 rounded-lg border border-amber-100">
-                            🪙 النقاط: ${student.points || 0}
-                        </div>
-                        <div class="mt-4">
-                            <div class="w-20 h-20 rounded-full border-4 border-brand-100 overflow-hidden mx-auto mb-4 relative shadow-inner">
-                                <img src="${escapeHtml(safeImageSrc(student.photo))}" class="w-full h-full object-cover" alt="صورة الطالب">
-                            </div>
-                            <h4 class="text-lg font-bold text-brand-950">${escapeHtml(student.name || '')}</h4>
-                            <p class="text-[10px] text-slate-400 font-bold mt-1">منطقة السكن: ${escapeHtml(student.area || 'غير محدد')}</p>
-
-                            <div class="mt-4 inline-block px-4 py-1.5 rounded-full bg-brand-50 border border-brand-100 text-brand-800 text-xs font-black">
-                                ${escapeHtml(title)}
-                            </div>
-                        </div>
-                        <div class="mt-6 pt-4 border-t border-slate-50 flex justify-between items-center text-xs">
-                            <span class="text-slate-500 font-bold">الالتزام المتتالي الفعلي: ${computed.consecutiveStreak} دروس</span>
-                            <button onclick="previewPrintableBadge('${student.id}')" class="text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1">
-                                📊 السجل والطباعة
-                            </button>
-                        </div>
-                    </div>
-                `;
-            });
-
-            twemoji.parse(document.body);
-        }
-
-        function renderAdminTableView() {
-            const body = document.getElementById('admin-table-body');
-            if (!body) {
-                return;
-            }
-
-            const todayStr = getBaghdadDate().string;
-            body.innerHTML = '';
-
-            if (localStudents.length === 0) {
-                body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">لا توجد بيانات طلاب بعد.</td></tr>';
-                return;
-            }
-
-            [...localStudents]
-                .sort((a, b) => {
-                    const dateA = a.createdAt || 0;
-                    const dateB = b.createdAt || 0;
-                    if (dateA !== dateB) {
-                        return dateB - dateA;
-                    }
-                    return (a.name || '').localeCompare((b.name || ''), 'ar');
-                })
-                .forEach((student) => {
-                    const computed = calculateStreakAndAttendance(student);
-                    const currentStatus = student.attendance ? student.attendance[todayStr] : undefined;
-
-                    let actionMarkup = '';
-
-                    if (currentStatus !== undefined) {
-                        const label = currentStatus === 'present' ? 'حاضر ومحضّر ✅' : 'غائب اليوم 🚫';
-                        const colorClass = currentStatus === 'present'
-                            ? 'text-emerald-600 bg-emerald-50 border-emerald-100'
-                            : 'text-amber-600 bg-amber-50 border-amber-100';
-
-                        actionMarkup = `
-                            <div class="flex flex-col items-center">
-                                <span class="text-xs font-black px-3 py-1.5 rounded-xl border ${colorClass}">${label}</span>
-                                <button onclick="undoAttendance('${student.id}')" class="text-[10px] text-red-500 underline font-bold mt-1">تراجع / تعديل</button>
-                            </div>
-                        `;
-                    } else {
-                        actionMarkup = `
-                            <button onclick="markAttendance('${student.id}', 'present')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">حاضر ومحضّر</button>
-                            <button onclick="markAttendance('${student.id}', 'absent')" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">غائب</button>
-                        `;
-                    }
-
-                    const formattedBirth = student.birth ? student.birth.replace(/-/g, '/') : 'غير مسجل';
-
-                    body.innerHTML += `
-                        <tr class="hover:bg-brand-50/20 transition-colors">
-                            <td class="p-4 flex items-center gap-3">
-                                <div class="w-16 h-16 bg-slate-50 border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center flex-shrink-0">
-                                    <img src="${escapeHtml(safeImageSrc(student.photo))}" class="max-w-full max-h-full object-contain" alt="صورة الطالب">
-                                </div>
-                                <div>
-                                    <p class="font-bold text-slate-900 text-base">${escapeHtml(student.name || '')}</p>
-                                    <p class="text-xs text-brand-600 font-bold mt-0.5">المواليد: ${escapeHtml(formattedBirth)}</p>
-                                    <p class="text-xs text-slate-500 font-medium">رقم الوالد: ${escapeHtml(student.phone || 'بلا رقم')}</p>
-                                    <p class="text-xs text-amber-600 font-bold">🪙 النقاط: ${student.points || 0}</p>
-                                </div>
-                            </td>
-                            <td class="p-4 text-center text-xs text-slate-600">
-                                <p class="font-bold">${escapeHtml(student.tribe || 'غير مسجل')}</p>
-                                <p class="text-[10px] text-slate-400 mt-1">${escapeHtml(student.area || 'غير محدد')}</p>
-                            </td>
-                            <td class="p-4 text-center">
-                                <span class="px-2.5 py-1 text-xs rounded-lg font-bold bg-brand-50 text-brand-900">
-                                    ${computed.consecutiveStreak} درس متتالي
-                                </span>
-                            </td>
-                            <td class="p-4 text-center font-bold text-brand-900">${computed.totalAttendance} درس</td>
-                            <td class="p-4 text-center"><div class="flex justify-center gap-1.5">${actionMarkup}</div></td>
-                            <td class="p-4 text-center">
-                                <div class="flex flex-col gap-1 items-center justify-center">
-                                    <button onclick="openHistoryModal('${student.id}')" class="bg-purple-100 hover:bg-purple-200 text-brand-900 text-[11px] font-black px-2.5 py-1 rounded-lg">📊 سجل الطباعة</button>
-                                    <div class="flex gap-2 mt-1">
-                                        <button onclick="editStudentDetails('${student.id}')" class="text-brand-600 hover:text-brand-800 text-xs font-bold">تعديل</button>
-                                        <button onclick="confirmDeleteStudent('${student.id}')" class="text-red-500 hover:text-red-700 text-xs font-bold">حذف</button>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                });
-
-            twemoji.parse(document.body);
-        }
-
-        function populateAnswerDropdown() {
-            const select = document.getElementById('ans-student-select');
-            if (!select) {
-                return;
-            }
-
-            const currentSelected = select.value;
-            select.innerHTML = '<option value="">اختر اسمك (بطاقتك الخاصة)...</option>';
-
-            [...localStudents]
-                .sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar'))
-                .forEach((student) => {
-                    select.innerHTML += `<option value="${escapeHtml(student.id)}">${escapeHtml(student.name || '')} (${escapeHtml(student.tribe || '')})</option>`;
-                });
-
-            select.value = currentSelected;
-        }
-
-        function checkAnswerStatus() {
-            const select = document.getElementById('ans-student-select');
-            const input = document.getElementById('ans-text-input');
-            const btnSubmit = document.getElementById('btn-submit-answer');
-            const btnRetract = document.getElementById('btn-retract-answer');
-            const msg = document.getElementById('ans-status-msg');
-
-            if (!select || !input || !btnSubmit || !btnRetract || !msg) {
-                return;
-            }
-
-            if (!select.value) {
-                input.disabled = false;
-                input.value = '';
-                btnSubmit.disabled = false;
-                btnSubmit.innerText = 'إرسال الجواب 🚀';
-                btnRetract.classList.add('hidden');
-                msg.innerText = '';
-                return;
-            }
-
-            const existing = localAnswers.find((answer) => {
-                return answer.studentId === select.value && isAnswerForCurrentQuestion(answer);
-            });
-
-            if (!existing) {
-                input.value = '';
-                input.disabled = false;
-                btnSubmit.innerText = 'إرسال الجواب 🚀';
-                btnSubmit.disabled = false;
-                btnRetract.classList.add('hidden');
-                msg.innerText = '✨ لم ترسل إجابة على هذا السؤال بعد.';
-                return;
-            }
-
-            input.value = existing.answerText || '';
-
-            if (existing.status === 'pending') {
-                input.disabled = false;
-                btnSubmit.innerText = 'تعديل الجواب 📝';
-                btnSubmit.disabled = false;
-                btnRetract.classList.remove('hidden');
-                msg.innerText = '⏳ إجابتك قيد المراجعة والانتظار من الأستاذة.';
-                return;
-            }
-
-            input.disabled = true;
-            btnSubmit.innerText = 'تم التصحيح';
-            btnSubmit.disabled = true;
-            btnRetract.classList.add('hidden');
-
-            if (existing.status === 'correct') {
-                msg.innerText = '✅ تمت مراجعة إجابتك وهي صحيحة ممتاز! تم منحك +1 نقطة 🪙';
+                showAdminView();
             } else {
-                msg.innerText = '❌ تم تصنيف إجابتك كإجابة غير صحيحة.';
+                showStudentView();
             }
         }
 
-        function checkSelectedStudentStatus() {
-            checkAnswerStatus();
-        }
-
-        async function submitStudentAnswer() {
-            const select = document.getElementById('ans-student-select');
-            const input = document.getElementById('ans-text-input');
-            const currentQuestion = currentQuestionText || document.getElementById('current-question')?.innerText?.trim() || '';
-            const questionKey = currentQuestionKey || `legacy-${sanitizeDocId(currentQuestion)}`;
-
-            if (!select?.value || !input?.value.trim()) {
-                showToast('يرجى اختيار اسمك وكتابة إجابتك أولاً!', '⚠️');
-                return;
-            }
-
-            if (!currentQuestion || currentQuestion === 'لا يوجد سؤال اليوم من الأستاذة' || currentQuestion.startsWith('بانتظار')) {
-                showToast('لا يوجد سؤال متاح للإجابة عليه حالياً!', '⚠️');
-                return;
-            }
-
-            const student = localStudents.find((item) => item.id === select.value);
-            if (!student) {
-                showToast('لم يتم العثور على بيانات هذا التلميذ بعد، حاول مرة أخرى بعد اكتمال التحميل.', '⚠️');
-                return;
-            }
-
-            const answerText = input.value.trim();
-            const docId = `${sanitizeDocId(select.value)}__${sanitizeDocId(questionKey)}`;
-
-            try {
-                await answersCollection.doc(docId).set({
-                    studentId: student.id,
-                    studentName: student.name || '',
-                    studentTribe: student.tribe || '',
-                    questionText: currentQuestion,
-                    questionKey,
-                    answerText,
-                    status: 'pending',
-                    timestamp: getBaghdadDate().display,
-                    createdAt: Date.now(),
-                    updatedAt: Date.now()
-                });
-
-                showToast('تم إرسال إجابتك بنجاح للأستاذة! 🎉', '✅');
-                checkAnswerStatus();
-            } catch (error) {
-                console.error(error);
-                showToast('فشل إرسال الإجابة، يرجى المحاولة لاحقاً', '❌');
-            }
-        }
-
-        async function retractStudentAnswer() {
-            const select = document.getElementById('ans-student-select');
-            const currentQuestion = currentQuestionText || document.getElementById('current-question')?.innerText?.trim() || '';
-            const questionKey = currentQuestionKey || `legacy-${sanitizeDocId(currentQuestion)}`;
-
-            if (!select?.value) {
-                return;
-            }
-
-            const docId = `${sanitizeDocId(select.value)}__${sanitizeDocId(questionKey)}`;
-
-            if (!confirm('هل تود سحب وحذف إجابتك الحالية؟')) {
-                return;
-            }
-
-            try {
-                await answersCollection.doc(docId).delete();
-                showToast('تم سحب الإجابة، يمكنك إعادة الإرسال الآن', '🔄');
-                checkAnswerStatus();
-            } catch (error) {
-                console.error(error);
-                showToast('فشلت عملية سحب الإجابة', '❌');
-            }
-        }
-
-        function renderAdminAnswersDropdown() {
-            const container = document.getElementById('pending-answers-list');
-            const counter = document.getElementById('pending-answers-count');
-            if (!container || !counter) {
-                return;
-            }
-
-            const pending = localAnswers.filter((answer) => answer.status === 'pending' && isAnswerForCurrentQuestion(answer));
-
-            counter.innerText = String(pending.length);
-            container.innerHTML = '';
-
-            if (pending.length === 0) {
-                container.innerHTML = '<p class="text-[11px] text-center text-brand-200 py-2">لا توجد إجابات معلقة بانتظار التصحيح حالياً.</p>';
-                return;
-            }
-
-            pending.forEach((answer) => {
-                container.innerHTML += `
-                    <div class="flex justify-between items-center bg-black/30 border border-white/10 p-2.5 rounded-xl text-xs gap-3">
-                        <div class="text-right flex-grow">
-                            <p class="font-black text-white">${escapeHtml(answer.studentName || '')} <span class="text-[10px] text-brand-200">(${escapeHtml(answer.studentTribe || '')})</span></p>
-                            <p class="text-[11px] text-slate-100 bg-black/20 p-2 rounded-lg mt-1 break-all">${escapeHtml(answer.answerText || '')}</p>
-                        </div>
-                        <div class="flex-shrink-0 flex gap-1">
-                            <button onclick="gradeStudentAnswer('${escapeHtml(answer.id)}', '${escapeHtml(answer.studentId)}', 'correct')" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">صح ✅</button>
-                            <button onclick="gradeStudentAnswer('${escapeHtml(answer.id)}', '${escapeHtml(answer.studentId)}', 'incorrect')" class="bg-red-500 hover:bg-red-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">خطأ ❌</button>
-                        </div>
-                    </div>
-                `;
-            });
-
-            twemoji.parse(document.body);
-        }
-
-        function toggleGradingDropdown() {
-            const list = document.getElementById('pending-answers-list');
-            const arrow = document.getElementById('accordion-arrow');
-            if (!list || !arrow) {
-                return;
-            }
-
-            if (list.classList.contains('hidden')) {
-                list.classList.remove('hidden');
-                arrow.style.transform = 'rotate(180deg)';
+        function showAdminView() {
+            document.getElementById('admin-badge').classList.remove('hidden');
+            if (adminPreviewMode) {
+                document.getElementById('admin-master-view').classList.add('hidden');
+                document.getElementById('students-client-view').classList.remove('hidden');
             } else {
-                list.classList.add('hidden');
-                arrow.style.transform = 'rotate(0deg)';
-            }
-        }
-
-        async function gradeStudentAnswer(docId, studentId, evaluation) {
-            try {
-                await answersCollection.doc(docId).update({ status: evaluation, reviewedAt: Date.now() });
-
-                if (evaluation === 'correct') {
-                    const studentRef = studentsCollection.doc(studentId);
-                    await db.runTransaction(async (transaction) => {
-                        const studentSnap = await transaction.get(studentRef);
-                        if (!studentSnap.exists) {
-                            return;
-                        }
-                        const currentPoints = Number(studentSnap.data().points ?? studentSnap.data().questionPoints ?? 0) || 0;
-                        transaction.update(studentRef, { points: currentPoints + 1, questionPoints: currentPoints + 1, updatedAt: Date.now() });
-                    });
-                    showToast('تم اعتماد الإجابة صحيحة ومنح الطالب +1 نقطة 🪙', '✅');
-                } else {
-                    showToast('تم تصنيف الإجابة غير دقيقة.', '❌');
-                }
-            } catch (error) {
-                console.error(error);
-                showToast('فشلت عملية التصحيح', '❌');
-            }
-        }
-
-        async function markAttendance(id, status) {
-            const todayStr = getBaghdadDate().string;
-            try {
-                await studentsCollection.doc(id).update({
-                    [`attendance.${todayStr}`]: status,
-                    updatedAt: Date.now()
-                });
-                showToast(status === 'present' ? 'تم تسجيل حضور التلميذ' : 'تم تسجيل غياب التلميذ', '✨');
-            } catch (error) {
-                console.error(error);
-                showToast('فشلت عملية تحديث الحضور', '❌');
-            }
-        }
-
-        async function undoAttendance(id) {
-            const todayStr = getBaghdadDate().string;
-            if (!confirm('هل تود تصفير أو تعديل حضور اليوم؟')) {
-                return;
-            }
-
-            try {
-                await studentsCollection.doc(id).update({
-                    [`attendance.${todayStr}`]: firebase.firestore.FieldValue.delete(),
-                    updatedAt: Date.now()
-                });
-                showToast('تم التراجع وتصفير رصد اليوم', '🔄');
-            } catch (error) {
-                console.error(error);
-                showToast('فشلت عملية التراجع', '❌');
-            }
-        }
-
-        function openAdminBadgeIfNeeded() {
-            const adminBadge = document.getElementById('admin-badge');
-            if (adminBadge) {
-                adminBadge.classList.remove('hidden');
+                document.getElementById('admin-master-view').classList.remove('hidden');
+                document.getElementById('students-client-view').classList.add('hidden');
             }
         }
 
         function showStudentView() {
-            const adminBadge = document.getElementById('admin-badge');
-            const adminView = document.getElementById('admin-master-view');
-            const studentsView = document.getElementById('students-client-view');
-            const answerZone = document.getElementById('student-answer-zone');
-            const gradingBox = document.getElementById('admin-grading-accordion');
-
-            if (adminBadge) {
-                adminBadge.classList.add('hidden');
-            }
-            if (adminView) {
-                adminView.classList.add('hidden');
-            }
-            if (studentsView) {
-                studentsView.classList.add('hidden');
-            }
-            if (answerZone) {
-                answerZone.classList.add('hidden');
-            }
-            if (gradingBox) {
-                gradingBox.classList.add('hidden');
-            }
-            renderStudentsView();
+            document.getElementById('admin-badge').classList.add('hidden');
+            document.getElementById('admin-master-view').classList.add('hidden');
+            document.getElementById('students-client-view').classList.remove('hidden');
         }
 
-        function showAdminView() {
-            const adminBadge = document.getElementById('admin-badge');
-            const roleText = document.getElementById('admin-role-text');
-            const adminView = document.getElementById('admin-master-view');
-            const studentsView = document.getElementById('students-client-view');
-            const answerZone = document.getElementById('student-answer-zone');
-            const gradingBox = document.getElementById('admin-grading-accordion');
-
-            if (adminBadge) {
-                adminBadge.classList.remove('hidden');
-            }
-            if (roleText) {
-                roleText.innerText = localStorage.getItem('adminPreviewMode') === 'true' ? 'حساب الأستاذة (معاينة)' : 'حساب الأستاذة';
-            }
-            if (adminView) {
-                adminView.classList.remove('hidden');
-            }
-            if (studentsView) {
-                studentsView.classList.add('hidden');
-            }
-            if (answerZone) {
-                answerZone.classList.add('hidden');
-            }
-            if (gradingBox) {
-                gradingBox.classList.remove('hidden');
-            }
-            renderAdminTableView();
-            renderStudentsView();
-        }
-
-        function showStudentPreviewOnly() {
-            const adminBadge = document.getElementById('admin-badge');
-            const roleText = document.getElementById('admin-role-text');
-            const adminView = document.getElementById('admin-master-view');
-            const studentsView = document.getElementById('students-client-view');
-            const answerZone = document.getElementById('student-answer-zone');
-            const gradingBox = document.getElementById('admin-grading-accordion');
-
-            if (adminBadge) {
-                adminBadge.classList.remove('hidden');
-            }
-            if (roleText) {
-                roleText.innerText = 'حساب الأستاذة (معاينة)';
-            }
-            if (adminView) {
-                adminView.classList.add('hidden');
-            }
-            if (studentsView) {
-                studentsView.classList.add('hidden');
-            }
-            if (answerZone) {
-                answerZone.classList.add('hidden');
-            }
-            if (gradingBox) {
-                gradingBox.classList.add('hidden');
-            }
-            renderStudentsView();
-        }
-
-        function validateAdminState() {
-            const isAdmin = localStorage.getItem('isHawzaAdmin') === 'true';
-            const loginTime = localStorage.getItem('adminLoginTime');
-
-            if (isAdmin && loginTime) {
-                if (Date.now() - parseInt(loginTime, 10) > 7 * 24 * 60 * 60 * 1000) {
-                    logoutAdmin();
-                    showToast('انتهت جلسة العمل الآمنة (7 أيام). يرجى تسجيل الدخول مجدداً.', '🔒');
-                    return;
-                }
-
-                if (localStorage.getItem('adminPreviewMode') === 'true') {
-                    showStudentPreviewOnly();
-                } else {
-                    showAdminView();
-                }
-                return;
-            }
-
-            showStudentView();
-        }
-
+        // التبديل الفوري للأستاذ بين لوحة التحكم الكاملة ومعاينة لوحة الطلاب دون خسارة جلسة تسجيل الدخول
         function toggleAdminPreviewMode() {
-            const currentState = localStorage.getItem('adminPreviewMode') === 'true';
-            localStorage.setItem('adminPreviewMode', (!currentState).toString());
-            validateAdminState();
-            showToast(!currentState ? 'تم الانتقال لمعاينة لوحة الطلاب' : 'عدت للوحة المشرف الكاملة', '👁️');
+            adminPreviewMode = !adminPreviewMode;
+            const btn = document.getElementById('view-toggle-btn');
+            if (adminPreviewMode) {
+                btn.innerText = "🔒";
+                showToast("أنت الآن تستعرض المنصة بوضع (معاينة الطلاب) 👁️", "✨");
+            } else {
+                btn.innerText = "👁️";
+                showToast("عدت الآن إلى لوحة تحكم الإدارة الكاملة للأساتذة", "⚙️");
+            }
+            showAdminView();
         }
 
         function loginAdmin() {
-            const user = document.getElementById('admin-username')?.value.trim() || '';
-            const pass = document.getElementById('admin-password')?.value.trim() || '';
+            const user = document.getElementById('admin-username').value.trim();
+            const pass = document.getElementById('admin-password').value.trim();
 
             if (authorizedAdmins[user] && authorizedAdmins[user] === pass) {
                 localStorage.setItem('isHawzaAdmin', 'true');
-                localStorage.setItem('adminLoginTime', Date.now().toString());
-                localStorage.setItem('adminPreviewMode', 'false');
+                localStorage.setItem('adminLoginTime', Date.now().toString()); // تسجيل وقت الدخول بدقة لقفل الـ 7 أيام
+                adminPreviewMode = false;
+                document.getElementById('view-toggle-btn').innerText = "👁️";
                 closeLoginModal();
-                validateAdminState();
-                showToast('مرحباً بكِ يا أستاذة في لوحتكِ الآمنة! 🔓', '🔓');
-                document.getElementById('admin-username').value = '';
-                document.getElementById('admin-password').value = '';
-                return;
+                showAdminView();
+                showToast("مرحباً بك يا أستاذنا الفاضل!", "🔓");
+                document.getElementById('admin-username').value = "";
+                document.getElementById('admin-password').value = "";
+            } else {
+                showToast("خطأ في اسم المستخدم أو كلمة المرور", "🔒");
             }
-
-            showToast('خطأ في اسم المستخدم أو كلمة المرور', '🔒');
         }
 
         function logoutAdmin() {
             localStorage.removeItem('isHawzaAdmin');
             localStorage.removeItem('adminLoginTime');
-            localStorage.removeItem('adminPreviewMode');
+            adminPreviewMode = false;
             showStudentView();
-            showToast('تم تسجيل الخروج بنجاح', '👋');
+            showToast("تم تسجيل الخروج بنجاح", "👋");
         }
+
+        function showToast(text, icon = "✨") {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-icon').innerText = icon;
+            document.getElementById('toast-text').innerText = text;
+            
+            toast.classList.remove('translate-y-[-100px]', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-[-100px]', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3000);
+        }
+
+        function openLoginModal() { document.getElementById('login-modal').classList.remove('hidden'); }
+        function closeLoginModal() { document.getElementById('login-modal').classList.add('hidden'); }
+
+        function openStudentModal() {
+            editingStudentId = null;
+            selectedBase64Photo = "";
+            document.getElementById('student-modal-title').innerText = "إضافة تلميذ جديد 👦";
+            document.getElementById('stu-name').value = "";
+            document.getElementById('stu-birth').value = "";
+            document.getElementById('stu-area').value = "";
+            document.getElementById('stu-tribe').value = "";
+            document.getElementById('stu-phone').value = "";
+            document.getElementById('stu-photo-file').value = "";
+            document.getElementById('photo-preview-container').classList.add('hidden');
+            document.getElementById('student-modal').classList.remove('hidden');
+        }
+        
+        function closeStudentModal() { document.getElementById('student-modal').classList.add('hidden'); }
+        function openQuestionModal() { document.getElementById('question-modal').classList.remove('hidden'); }
+        function closeQuestionModal() { document.getElementById('question-modal').classList.add('hidden'); }
+        function openScheduleEditor() { document.getElementById('schedule-modal').classList.remove('hidden'); }
+        function closeScheduleModal() { document.getElementById('schedule-modal').classList.add('hidden'); }
+        function closePrintModal() { document.getElementById('print-modal').classList.add('hidden'); }
 
         async function saveStudent() {
             const name = document.getElementById('stu-name').value.trim();
-            const birth = document.getElementById('stu-birth').value.trim();
+            const birth = document.getElementById('stu-birth').value;
             const area = document.getElementById('stu-area').value.trim();
             const tribe = document.getElementById('stu-tribe').value.trim();
             const phone = document.getElementById('stu-phone').value.trim();
 
             if (!name || !tribe) {
-                showToast('يرجى إكمال الحقول الأساسية أولاً!', '⚠️');
+                showToast("يرجى إكمال الحقول الأساسية أولاً!", "⚠️");
                 return;
             }
 
             const btn = document.getElementById('btn-save-student');
             btn.disabled = true;
-            btn.innerText = 'جاري الحفظ والرفع الفوري...';
-
-            const existingStudent = editingStudentId ? localStudents.find((student) => student.id === editingStudentId) : null;
+            btn.innerText = "جاري الحفظ والرفع الفوري...";
 
             const payload = {
                 name,
@@ -1862,412 +597,602 @@
                 area,
                 tribe,
                 phone,
-                photo: safeImageSrc(selectedBase64Photo || existingStudent?.photo || ''),
-                updatedAt: Date.now()
+                photo: selectedBase64Photo || "https://images.unsplash.com/photo-1595253638339-06d1a017a770?w=150"
             };
 
             try {
                 if (editingStudentId) {
-                    await studentsCollection.doc(editingStudentId).update({
-                        ...payload,
-                        points: Number(existingStudent?.points ?? existingStudent?.questionPoints ?? 0) || 0,
-                        questionPoints: Number(existingStudent?.points ?? existingStudent?.questionPoints ?? 0) || 0
-                    });
-                    showToast('تم تحديث معلومات التلميذ بنجاح', '✅');
+                    await db.collection("students").doc(editingStudentId).update(payload);
+                    showToast("تم تحديث معلومات التلميذ بنجاح", "✅");
                 } else {
                     payload.totalAttendance = 0;
                     payload.consecutiveStreak = 0;
-                    payload.points = 0;
-                    payload.questionPoints = 0;
-                    payload.createdAt = Date.now();
-                    payload.createdAtDate = getBaghdadDate().string;
-                    await studentsCollection.add(payload);
-                    showToast('تم إضافة بطل جديد بنجاح', '🎉');
+                    payload.questionPoints = 0; // حقل نقاط إجابات الأسئلة الجديد
+                    payload.lastAttendanceDate = ""; 
+                    payload.attendanceStatus = ""; 
+                    payload.previousStreak = 0;
+                    await db.collection("students").add(payload);
+                    showToast("تم إضافة بطل جديد بنجاح", "🎉");
                 }
-
                 closeStudentModal();
-            } catch (error) {
-                console.error(error);
-                showToast('حدث خطأ أثناء الحفظ، تأكد من حجم الصورة أو الاتصال', '❌');
+            } catch (err) {
+                console.error(err);
+                showToast("حدث خطأ أثناء الحفظ، تأكد من حجم الصورة", "❌");
             } finally {
                 btn.disabled = false;
-                btn.innerText = 'حفظ وتثبيت';
+                btn.innerText = "حفظ وتثبيت";
             }
         }
 
-        function editStudentDetails(id) {
-            const student = localStudents.find((item) => item.id === id);
-            if (!student) {
+        function getStreakTitle(streak) {
+            if (streak >= 28) return "5. مستوى الطالب: ملتزم ومجتهد 🏅";
+            if (streak >= 21) return "4. مستوى الطالب: متألق 🥇";
+            if (streak >= 14) return "3. مستوى الطالب: متفوق 🥇";
+            if (streak >= 7) return "2. مستوى الطالب: متميز 🥈";
+            return "1. مستوى الطالب: مبتدئ 🔰 (لم يحصل على لقب) ";
+        }
+
+        function searchStudents() {
+            renderStudentsView();
+        }
+
+        // بناء وعرض واجهة الطلاب الفخرية متضمنة نقاط المسابقات
+        function renderStudentsView() {
+            const container = document.getElementById('students-container-grid');
+            const searchVal = document.getElementById('student-search').value.toLowerCase().trim();
+            container.innerHTML = '';
+
+            const filtered = localStudents.filter(s => s.name.toLowerCase().includes(searchVal) || s.tribe.toLowerCase().includes(searchVal));
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">لا يوجد تلاميذ يطابقون البحث حالياً.</div>`;
                 return;
             }
 
-            editingStudentId = id;
-            selectedBase64Photo = safeImageSrc(student.photo);
-
-            document.getElementById('student-modal-title').innerText = 'تعديل معلومات التلميذ ⚙️';
-            document.getElementById('stu-name').value = student.name || '';
-            document.getElementById('stu-birth').value = student.birth || '';
-            document.getElementById('stu-area').value = student.area || '';
-            document.getElementById('stu-tribe').value = student.tribe || '';
-            document.getElementById('stu-phone').value = student.phone || '';
-            document.getElementById('stu-photo-file').value = '';
-
-            if (selectedBase64Photo) {
-                document.getElementById('photo-preview-element').src = selectedBase64Photo;
-                document.getElementById('photo-preview-container').classList.remove('hidden');
-            } else {
-                document.getElementById('photo-preview-container').classList.add('hidden');
-            }
-
-            document.getElementById('student-modal').classList.remove('hidden');
+            filtered.forEach(s => {
+                const title = getStreakTitle(s.consecutiveStreak || 0);
+                container.innerHTML += `
+                    <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between text-center relative group">
+                        <div class="absolute top-4 right-4 bg-purple-50 text-brand-900 text-[10px] font-black px-2.5 py-1 rounded-lg">
+                            مجموع الحضور: ${s.totalAttendance || 0} درس
+                        </div>
+                        <div class="mt-4">
+                            <div class="w-20 h-20 rounded-full border-4 border-brand-100 overflow-hidden mx-auto mb-3 relative shadow-inner">
+                                <img src="${s.photo}" class="w-full h-full object-cover" alt="صورة الطالب">
+                            </div>
+                            <h4 class="text-lg font-bold text-brand-950">${s.name}</h4>
+                            <p class="text-[10px] text-slate-400 font-bold mt-0.5">منطقة السكن: ${s.area || 'غير مححدد'}</p>
+                            
+                            <div class="mt-2 text-xs font-black text-amber-600 bg-amber-50/70 border border-amber-100 rounded-xl py-1 inline-block px-3">
+                                🪙 نقاط الإجابات: ${s.questionPoints || 0}
+                            </div>
+                            
+                            <div class="mt-3 block px-4 py-1.5 rounded-full bg-brand-50 border border-brand-100 text-brand-800 text-xs font-black">
+                                ${title}
+                            </div>
+                        </div>
+                        <div class="mt-6 pt-4 border-t border-slate-50 flex justify-between items-center text-xs">
+                            <span class="text-slate-400 font-bold">الالتزام المتتالي: ${s.consecutiveStreak || 0} دروس</span>
+                            <button onclick="previewPrintableBadge('${s.id}')" class="text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1">
+                                📊 السجل والطباعة
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
         }
 
-        async function confirmDeleteStudent(id) {
-            if (!confirm('هل أنتِ متأكدة تماماً من حذف هذا التلميذ؟ ستُمسح كافة سجلاته نهائياً!')) {
+        // إنشاء واجهة تفاعلية فورية مخصصة للطلاب للإجابة على الأسئلة من داخل المنصة
+        function renderStudentAnswerZone() {
+            const zone = document.getElementById('student-answer-zone');
+            if (!zone) return;
+
+            if (!currentQuestionText || currentQuestionText.startsWith("بانتظار إذاعة")) {
+                zone.innerHTML = `<div class="mt-4 text-xs text-purple-200 text-center font-bold border-t border-white/10 pt-3">لا توجد أسئلة نشطة متاحة للإجابة عليها حالياً.</div>`;
+                return;
+            }
+
+            zone.innerHTML = `
+                <div class="mt-4 border-t border-white/20 pt-4 text-slate-950">
+                    <div class="bg-white/95 p-4 rounded-2xl shadow-sm space-y-2 text-right">
+                        <label class="text-xs font-black text-brand-900 block">🧠 أرسل جوابك النموذجي على السؤال:</label>
+                        
+                        <select id="answer-student-select" onchange="handleStudentSelectChange()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="">اختر اسمك الكامل (بطاقتك الشخصية) 👦👧</option>
+                            ${localStudents.map(s => `<option value="${s.id}">${s.name} (${s.tribe})</option>`).join('')}
+                        </select>
+                        
+                        <div id="answer-input-sub-container" class="space-y-2">
+                            <textarea id="student-answer-text" rows="2" placeholder="اكتب إجابتك الواضحة والذكية هنا..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 placeholder:text-slate-400"></textarea>
+                            <button onclick="submitStudentAnswer()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs shadow-md transition-all">إرسال الجواب للمشرف 🚀</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // فحص تفاعلي فوري عند تغيير اختيار الطالب لمعرفة ما إذا كان قد أجاب مسبقاً أو يود سحب الجواب
+        function handleStudentSelectChange() {
+            const studentId = document.getElementById('answer-student-select').value;
+            const subContainer = document.getElementById('answer-input-sub-container');
+            if (!studentId) {
+                subContainer.innerHTML = `
+                    <textarea id="student-answer-text" rows="2" placeholder="اكتب إجابتك الواضحة والذكية هنا..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 placeholder:text-slate-400"></textarea>
+                    <button onclick="submitStudentAnswer()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs shadow-md transition-all">إرسال الجواب للمشرف 🚀</button>
+                `;
+                return;
+            }
+
+            const existingAnswer = localAnswers.find(a => a.studentId === studentId && a.questionText === currentQuestionText);
+
+            if (existingAnswer) {
+                if (existingAnswer.status === 'pending') {
+                    subContainer.innerHTML = `
+                        <div class="p-3 bg-purple-50 border border-purple-100 rounded-xl text-xs text-slate-700 leading-relaxed">
+                            <strong>إجابتك الحالية:</strong> "${existingAnswer.answerText}" <br>
+                            <span class="text-brand-600 font-bold mt-1 inline-block">⏳ بانتظار مراجعة وتصحيح الأستاذ...</span>
+                        </div>
+                        <button onclick="retractStudentAnswer('${existingAnswer.id}')" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-1.5 rounded-xl text-xs transition-all shadow-sm">❌ تراجع وتعديل الإجابة</button>
+                    `;
+                } else if (existingAnswer.status === 'correct') {
+                    subContainer.innerHTML = `
+                        <div class="p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-xs text-emerald-800 font-bold leading-relaxed">
+                            ✅ تمت مراجعة إجابتك بنجاح وهي (صحيحة ممتاز)! تم منحك +1 نقطة 🪙.
+                        </div>
+                    `;
+                } else if (existingAnswer.status === 'incorrect') {
+                    subContainer.innerHTML = `
+                        <div class="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 font-bold leading-relaxed">
+                            ❌ تم تصحيح إجابتك وهي (غير دقيقة هذه المرة). حاول بتركيز في السؤال القادم!
+                        </div>
+                    `;
+                }
+            } else {
+                subContainer.innerHTML = `
+                    <textarea id="student-answer-text" rows="2" placeholder="اكتب إجابتك الواضحة والذكية هنا..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 placeholder:text-slate-400"></textarea>
+                    <button onclick="submitStudentAnswer()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs shadow-md transition-all">إرسال الجواب للمشرف 🚀</button>
+                `;
+            }
+        }
+
+        // رفع وإرسال إجابة الطالب بقفل الحماية الفردي لمنع التكرار
+        async function submitStudentAnswer() {
+            const studentId = document.getElementById('answer-student-select').value;
+            const answerText = document.getElementById('student-answer-text').value.trim();
+
+            if (!studentId) {
+                showToast("يرجى تحديد اسمك أولاً!", "⚠️");
+                return;
+            }
+            if (!answerText) {
+                showToast("يرجى كتابة نص الإجابة أولاً!", "⚠️");
+                return;
+            }
+
+            const student = localStudents.find(s => s.id === studentId);
+            if (!student) return;
+
+            // التحقق المضاعف لقفل التكرار نهائياً
+            const doubleCheck = localAnswers.find(a => a.studentId === studentId && a.questionText === currentQuestionText);
+            if (doubleCheck) {
+                showToast("لقد قمت بإرسال جواب على هذا السؤال مسبقاً!", "⚠️");
                 return;
             }
 
             try {
-                await studentsCollection.doc(id).delete();
-                showToast('تم حذف التلميذ من السجلات', '🗑️');
-            } catch (error) {
-                console.error(error);
-                showToast('حدث خطأ أثناء الحذف', '❌');
+                await db.collection("answers").add({
+                    studentId,
+                    studentName: student.name,
+                    studentTribe: student.tribe,
+                    questionText: currentQuestionText,
+                    answerText,
+                    status: 'pending',
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                showToast("تم إرسال إجابتك بنجاح للأستاذ 🎉", "✅");
+            } catch (err) {
+                console.error(err);
+                showToast("فشل إرسال الجواب، يرجى إعادة المحاولة", "❌");
             }
         }
 
-        function handleStudentPhoto(event) {
-            const file = event?.target?.files?.[0];
-            if (!file) {
+        // السماح للطالب بسحب وحذف الإجابة لتعديلها قبل تصحيح الأستاذ
+        async function retractStudentAnswer(answerId) {
+            if (confirm("هل أنت متأكد من التراجع عن الإجابة الحالية لإعادة صيغتها؟")) {
+                try {
+                    await db.collection("answers").doc(answerId).delete();
+                    showToast("تم سحب الإجابة بنجاح، يمكنك الكتابة مجدداً", "🔄");
+                } catch (err) {
+                    console.error(err);
+                    showToast("فشلت عملية سحب الإجابة", "❌");
+                }
+            }
+        }
+
+        function toggleAnswersAccordion() {
+            answersAccordionExpanded = !answersAccordionExpanded;
+            const content = document.getElementById('answers-accordion-content');
+            const arrow = document.getElementById('accordion-arrow');
+            if (answersAccordionExpanded) {
+                content.classList.remove('hidden');
+                arrow.innerText = "▲";
+            } else {
+                content.classList.add('hidden');
+                arrow.innerText = "▼";
+            }
+        }
+
+        // بناء لوحة تصحيح ورصد إجابات الطلاب التفاعلية للمشرفين
+        function renderAdminAnswersAccordion() {
+            const content = document.getElementById('answers-accordion-content');
+            const countBadge = document.getElementById('admin-answers-count');
+            if (!content) return;
+
+            const currentAnswers = localAnswers.filter(a => a.questionText === currentQuestionText);
+            countBadge.innerText = `${currentAnswers.length} طلاب أجابوا`;
+
+            if (currentAnswers.length === 0) {
+                content.innerHTML = `<p class="text-xs text-slate-400 text-center font-bold py-4">لا توجد إجابات واردة من الطلاب على السؤال الحالي حتى الآن.</p>`;
                 return;
             }
 
-            if (!file.type.startsWith('image/')) {
-                showToast('الصورة يجب أن تكون JPG أو PNG فقط', '⚠️');
-                event.target.value = '';
-                return;
+            let markup = `<div class="space-y-3">`;
+            currentAnswers.forEach(a => {
+                let actionArea = "";
+                if (a.status === 'pending') {
+                    actionArea = `
+                        <div class="flex gap-1.5 mt-2 md:mt-0">
+                            <button onclick="gradeStudentAnswer('${a.id}', '${a.studentId}', true)" class="bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm transition-all">✅ صحيح (+1 نقطة)</button>
+                            <button onclick="gradeStudentAnswer('${a.id}', '${a.studentId}', false)" class="bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm transition-all">❌ خطأ</button>
+                        </div>
+                    `;
+                } else if (a.status === 'correct') {
+                    actionArea = `<span class="text-xs font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">تم رصد الإجابة: صحيحة ✅</span>`;
+                } else {
+                    actionArea = `<span class="text-xs font-black text-red-500 bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl">تم رصد الإجابة: غير دقيقة ❌</span>`;
+                }
+
+                markup += `
+                    <div class="p-3 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-2">
+                        <div>
+                            <h5 class="text-xs font-black text-brand-950">${a.studentName} (${a.studentTribe})</h5>
+                            <p class="text-xs text-slate-600 bg-white p-2 border border-slate-100 rounded-xl mt-1 leading-relaxed">الجواب: "${a.answerText}"</p>
+                        </div>
+                        <div class="shrink-0 text-left">
+                            ${actionArea}
+                        </div>
+                    </div>
+                `;
+            });
+            markup += `</div>`;
+            content.innerHTML = markup;
+        }
+
+        // رصد النتيجة والتصحيح من قبل الأستاذ مع معالجة حقل النقاط التراكمي في مستند الطالب
+        async function gradeStudentAnswer(answerId, studentId, isCorrect) {
+            try {
+                // تحديث حالة المستند الخاص بالإجابة
+                await db.collection("answers").doc(answerId).update({
+                    status: isCorrect ? 'correct' : 'incorrect'
+                });
+
+                // في حال الإجابة الصحيحة يتم فوراً إضافة نقطة تراكمية إلى محفظة نقاط التلميذ
+                if (isCorrect) {
+                    const studentRef = db.collection("students").doc(studentId);
+                    await db.runTransaction(async (transaction) => {
+                        const sfDoc = await transaction.get(studentRef);
+                        if (!sfDoc.exists) return;
+                        const currentPoints = sfDoc.data().questionPoints || 0;
+                        transaction.update(studentRef, { questionPoints: currentPoints + 1 });
+                    });
+                }
+                showToast(isCorrect ? "تم قبول الإجابة ومنح الطالب نقطة التميز 🎯" : "تم رصد التصحيح (إجابة خاطئة)", "🎯");
+            } catch (err) {
+                console.error(err);
+                showToast("حدث خطأ في عملية التصحيح ورصد الدرجات", "❌");
             }
+        }
 
-            compressImageToDataUrl(file, 700, 700, 0.78)
-                .then((result) => {
-                    selectedBase64Photo = result;
-                    const previewImg = document.getElementById('photo-preview-element');
-                    const preview = document.getElementById('photo-preview-container');
+        function getTodayDateString() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
 
-                    if (previewImg && preview) {
-                        previewImg.src = selectedBase64Photo;
-                        preview.classList.remove('hidden');
+        // بناء جدول المشرفين متضمناً عرض النقاط المكتسبة للتلاميذ
+        function renderAdminTableView() {
+            const body = document.getElementById('admin-table-body');
+            body.innerHTML = '';
+            const today = getTodayDateString();
+
+            localStudents.forEach(s => {
+                const isMarkedToday = (s.lastAttendanceDate === today);
+                const statusToday = s.attendanceStatus || "";
+                let actionCellMarkup = "";
+
+                if (isMarkedToday) {
+                    if (statusToday === "present") {
+                        actionCellMarkup = `
+                            <div class="flex flex-col items-center">
+                                <span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">تم تسجيل الطالب حاضر اليوم ✅</span>
+                                <button onclick="undoTodayAttendance('${s.id}')" class="text-[10px] text-red-500 underline font-bold mt-1">تراجع/تعديل</button>
+                            </div>
+                        `;
+                    } else if (statusToday === "absent") {
+                        actionCellMarkup = `
+                            <div class="flex flex-col items-center">
+                                <span class="text-amber-600 font-black text-xs bg-amber-50 border border-amber-100 px-3 py-1.5 rounded-xl">تم تسجيل الطالب غائب اليوم 🚫</span>
+                                <button onclick="undoTodayAttendance('${s.id}')" class="text-[10px] text-red-500 underline font-bold mt-1">تراجع/تعديل</button>
+                            </div>
+                        `;
+                    } else {
+                        actionCellMarkup = `
+                            <div class="flex flex-col items-center">
+                                <span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">تم تسجيل حضور اليوم ✅</span>
+                                <button onclick="undoTodayAttendance('${s.id}')" class="text-[10px] text-red-500 underline font-bold mt-1">تراجع/تعديل</button>
+                            </div>
+                        `;
                     }
+                } else {
+                    actionCellMarkup = `
+                        <button onclick="registerAttendance('${s.id}', true)" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">
+                            حاضر ومحضّر
+                        </button>
+                        <button onclick="registerAttendance('${s.id}', false)" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">
+                            غائب
+                        </button>
+                    `;
+                }
 
-                    showToast('تم تحميل صورة الطالب بنجاح', '🖼️');
-                })
-                .catch((error) => {
-                    console.error(error);
-                    showToast('تعذر معالجة صورة الطالب', '❌');
-                });
+                body.innerHTML += `
+                    <tr class="hover:bg-brand-50/20 transition-colors">
+                        <td class="p-4 flex items-center gap-3">
+                            <img src="${s.photo}" class="w-10 h-10 rounded-full object-cover border border-slate-100 shadow-sm">
+                            <div>
+                                <p class="font-bold text-slate-900">${s.name}</p>
+                                <p class="text-[10px] text-slate-400 font-bold">الوالد: ${s.phone || 'بلا رقم'}</p>
+                            </div>
+                        </td>
+                        <td class="p-4 text-center text-xs text-slate-600">
+                            <p class="font-bold">${s.tribe}</p>
+                            <p class="text-[10px] text-slate-400 mt-1">${s.area || 'غير محدد'}</p>
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="px-2.5 py-1 text-xs rounded-lg font-bold bg-brand-50 text-brand-900">
+                                ${s.consecutiveStreak || 0} درس متتالي
+                            </span>
+                        </td>
+                        <td class="p-4 text-center font-bold text-brand-900">
+                            <p>${s.totalAttendance || 0} درس</p>
+                            <p class="text-[11px] text-amber-600 font-black mt-1">🪙 النقاط: ${s.questionPoints || 0}</p>
+                        </td>
+                        <td class="p-4 text-center">
+                            <div class="flex justify-center gap-1.5">
+                                ${actionCellMarkup}
+                            </div>
+                        </td>
+                        <td class="p-4 text-center">
+                            <div class="flex justify-center gap-2">
+                                <button onclick="editStudentDetails('${s.id}')" class="text-brand-600 hover:text-brand-800 text-xs font-bold">تعديل</button>
+                                <button onclick="confirmDeleteStudent('${s.id}')" class="text-red-500 hover:text-red-700 text-xs font-bold">حذف</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
         }
 
-        function handleSchedulePhoto(event) {
-            const file = event?.target?.files?.[0];
-            if (!file) {
+        async function registerAttendance(id, attendedAndPrepared) {
+            const student = localStudents.find(s => s.id === id);
+            if (!student) return;
+
+            const today = getTodayDateString();
+            if (student.lastAttendanceDate === today) {
+                showToast("لقد قمت بتسجيل حالة الطالب لهذا اليوم بالفعل!", "⚠️");
                 return;
             }
 
-            if (!file.type.startsWith('image/')) {
-                showToast('صورة الجدول يجب أن تكون JPG أو PNG فقط', '⚠️');
-                event.target.value = '';
-                return;
+            let newStreak = student.consecutiveStreak || 0;
+            let newTotal = student.totalAttendance || 0;
+            const currentPreviousStreak = student.consecutiveStreak || 0; 
+
+            let statusValue = "";
+            let toastText = "";
+
+            if (attendedAndPrepared) {
+                newStreak += 1;
+                newTotal += 1;
+                statusValue = "present";
+                toastText = `تم تسجيل الطالب حاضر اليوم ✅`;
+            } else {
+                newStreak = 0; 
+                statusValue = "absent";
+                toastText = `تم تسجيل الطالب غائب اليوم 🚫`;
             }
 
-            compressImageToDataUrl(file, 1400, 1400, 0.84)
-                .then((result) => {
-                    selectedScheduleBase64 = result;
-                    showToast('تم تحميل صورة الجدول بنجاح', '🗓️');
-                })
-                .catch((error) => {
-                    console.error(error);
-                    showToast('تعذر معالجة صورة الجدول', '❌');
+            try {
+                await db.collection("students").doc(id).update({
+                    consecutiveStreak: newStreak,
+                    totalAttendance: newTotal,
+                    lastAttendanceDate: today,
+                    attendanceStatus: statusValue,
+                    previousStreak: currentPreviousStreak
                 });
+                showToast(toastText, attendedAndPrepared ? "✅" : "🚫");
+            } catch (err) {
+                console.error(err);
+                showToast("حدث خطأ أثناء حفظ الحضور", "❌");
+            }
+        }
+
+        async function undoTodayAttendance(id) {
+            const student = localStudents.find(s => s.id === id);
+            if (!student) return;
+
+            if (confirm("هل تريد إلغاء تسجيل الحضور لليوم وتعديل الحالة؟")) {
+                let newStreak = student.consecutiveStreak || 0;
+                let newTotal = student.totalAttendance || 0;
+                const statusToday = student.attendanceStatus;
+
+                if (statusToday === "present") {
+                    if (newTotal > 0) newTotal -= 1;
+                    newStreak = student.previousStreak !== undefined ? student.previousStreak : Math.max(0, newStreak - 1);
+                } else if (statusToday === "absent") {
+                    newStreak = student.previousStreak !== undefined ? student.previousStreak : newStreak;
+                }
+
+                try {
+                    await db.collection("students").doc(id).update({
+                        consecutiveStreak: newStreak,
+                        totalAttendance: newTotal,
+                        lastAttendanceDate: "", 
+                        attendanceStatus: "" 
+                    });
+                    showToast("تم إلغاء حالة حضور اليوم لتمكين التعديل", "🔄");
+                } catch (err) {
+                    console.error(err);
+                    showToast("حدث خطأ أثناء التراجع", "❌");
+                }
+            }
+        }
+
+        function editStudentDetails(id) {
+            const s = localStudents.find(item => item.id === id);
+            if (s) {
+                editingStudentId = id;
+                selectedBase64Photo = s.photo || "";
+
+                document.getElementById('student-modal-title').innerText = "تعديل معلومات التلميذ ⚙️";
+                document.getElementById('stu-name').value = s.name;
+                document.getElementById('stu-birth').value = s.birth || "";
+                document.getElementById('stu-area').value = s.area || "";
+                document.getElementById('stu-tribe').value = s.tribe || "";
+                document.getElementById('stu-phone').value = s.phone || "";
+                document.getElementById('stu-photo-file').value = "";
+
+                if (selectedBase64Photo) {
+                    document.getElementById('photo-preview-element').src = selectedBase64Photo;
+                    document.getElementById('photo-preview-container').classList.remove('hidden');
+                } else {
+                    document.getElementById('photo-preview-container').classList.add('hidden');
+                }
+                document.getElementById('student-modal').classList.remove('hidden');
+            }
+        }
+
+        async function confirmDeleteStudent(id) {
+            if (confirm("هل أنت متأكد تماماً من حذف هذا التلميذ؟ ستُمسح كافة سجلاته نهائياً!")) {
+                try {
+                    await db.collection("students").doc(id).delete();
+                    showToast("تم حذف التلميذ من السجلات", "🗑️");
+                } catch (err) {
+                    console.error(err);
+                    showToast("حدث خطأ أثناء الحذف", "❌");
+                }
+            }
         }
 
         async function publishQuestion() {
             const text = document.getElementById('broadcast-input-box').value.trim();
             if (!text) {
-                showToast('يرجى كتابة السؤال أولاً!', '⚠️');
+                showToast("يرجى كتابة السؤال أولاً!", "⚠️");
                 return;
             }
 
             const btn = document.getElementById('btn-publish-question');
             btn.disabled = true;
-            btn.innerText = 'جاري البث والتعميم...';
+            btn.innerText = "جاري البث والتعميم...";
 
             const now = new Date();
             const timeStr = `${now.toLocaleDateString('ar-EG', { weekday: 'long' })} - ${now.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`;
-            const questionKey = `question-${Date.now()}`;
 
             try {
-                await announcementsCollection.doc('daily-question').set({
-                    text,
-                    timestamp: timeStr,
-                    createdAt: Date.now(),
-                    questionKey,
-                    updatedAt: Date.now()
+                await db.collection("announcements").doc("daily-question").set({
+                    text: text,
+                    timestamp: timeStr
                 });
-
-                currentQuestionKey = questionKey;
-                currentQuestionText = text;
-
-                showToast('تم تعميم وبث السؤال بنجاح للطلاب', '📢');
-                document.getElementById('broadcast-input-box').value = '';
+                showToast("تم تعميم وبث السؤال بنجاح للطلاب", "📢");
+                document.getElementById('broadcast-input-box').value = "";
                 closeQuestionModal();
-            } catch (error) {
-                console.error(error);
-                showToast('فشلت عملية الإذاعة', '❌');
+            } catch (err) {
+                console.error(err);
+                showToast("فشلت عملية الإذاعة", "❌");
             } finally {
                 btn.disabled = false;
-                btn.innerText = 'إذاعة فورية والتعميم';
+                btn.innerText = "إذاعة فورية";
             }
         }
 
         async function publishSchedule() {
             const desc = document.getElementById('schedule-desc-box').value.trim();
             const btn = document.getElementById('btn-publish-schedule');
-
+            
             btn.disabled = true;
-            btn.innerText = 'جاري تثبيت الجدول...';
+            btn.innerText = "جاري تثبيت الجدول...";
 
             try {
-                await announcementsCollection.doc('weekly-schedule').set({
-                    desc: desc || 'يرجى متابعة المواعيد المحددة للدروس.',
-                    image: selectedScheduleBase64 || '',
-                    updatedAt: Date.now()
+                await db.collection("announcements").doc("weekly-schedule").set({
+                    desc: desc || "يرجى متابعة المواعيد المحددة للدروس.",
+                    image: selectedScheduleBase64 || ""
                 });
-
-                const link = document.getElementById('download-schedule-btn');
-                if (link) {
-                    link.href = selectedScheduleBase64 || '#';
-                }
-
-                showToast('تم تحديث الجدول الدراسي بنجاح ويعرض الآن للجميع', '🗓️');
-                document.getElementById('schedule-desc-box').value = '';
-                document.getElementById('schedule-file').value = '';
-                selectedScheduleBase64 = '';
+                showToast("تم تحديث الجدول الدراسي بنجاح ويعرض الآن للجميع", "🗓️");
+                document.getElementById('schedule-desc-box').value = "";
+                document.getElementById('schedule-file').value = "";
+                selectedScheduleBase64 = "";
                 closeScheduleModal();
-            } catch (error) {
-                console.error(error);
-                showToast('حدث خطأ أثناء تحديث الجدول', '❌');
+            } catch (err) {
+                console.error(err);
+                showToast("حدث خطأ أثناء تحديث الجدول", "❌");
             } finally {
                 btn.disabled = false;
-                btn.innerText = 'تثبيت الجدول';
+                btn.innerText = "تثبيت الجدول";
             }
         }
 
-        function searchStudents() {
-            renderStudentsView();
-            renderAdminTableView();
-        }
+        // استعراض بطاقة الطالب التكريمية الورقية قبل الطباعة أو الحفظ الذكي كصورة
+        function previewPrintableBadge(id) {
+            const s = localStudents.find(item => item.id === id);
+            if (s) {
+                document.getElementById('current-print-date').innerText = new Date().toLocaleDateString('ar-EG');
+                document.getElementById('print-stu-photo').src = s.photo;
+                document.getElementById('print-stu-name').innerText = s.name;
+                document.getElementById('print-stu-details').innerText = `العشيرة: ${s.tribe} | السكن: ${s.area || 'غير محدد'} | المواليد: ${s.birth || 'غير مسجلة'}`;
+                document.getElementById('print-stu-title').innerText = getStreakTitle(s.consecutiveStreak || 0);
+                document.getElementById('print-stu-points').innerText = `${s.questionPoints || 0} نقطة 🪙`;
+                document.getElementById('print-stu-streak').innerText = `${s.consecutiveStreak || 0} درس متتالي (نشاط مستمر)`;
+                document.getElementById('print-stu-total').innerText = `${s.totalAttendance || 0} يوم إجمالي الحضور`;
 
-        async function saveHolidaysConfig() {
-            try {
-                await configCollection.doc('holidays').set(globalHolidays);
-                showToast('تم حفظ وتطبيق إعدادات العطل', '✅');
-                closeHolidayModal();
-            } catch (error) {
-                console.error(error);
-                showToast('فشل حفظ إعدادات العطل', '❌');
+                document.getElementById('print-modal').classList.remove('hidden');
             }
         }
 
-        function toggleHolidayState(id) {
-            globalHolidays[id] = !globalHolidays[id];
-            openHolidayModal();
-        }
+        // تحويل وتوليد بطاقة الطالب الفاخرة إلى صورة PNG حقيقية للهواتف عبر html2canvas
+        function downloadBadgeAsImage() {
+            const container = document.getElementById('print-section');
+            if (!container) return;
 
-        function bindDefaultHandlers() {
-            const answerSelect = document.getElementById('ans-student-select');
-            if (answerSelect) {
-                answerSelect.addEventListener('change', checkSelectedStudentStatus);
-            }
-        }
+            showToast("جاري معالجة البطاقة وتوليد الصورة...", "⚡");
 
-        function initLiveSync() {
-            if (!firestoreReady) {
-                showToast('تم فتح الواجهة بدون مزامنة سحابية لأن Firebase لم يُحمّل بعد.', '⚠️');
-                renderStudentsView();
-                renderAdminTableView();
-                return;
-            }
+            html2canvas(container, {
+                useCORS: true,
+                scale: 2, // رفع دقة ووضوح الصورة لتظهر متميزة عند التنزيل
+                backgroundColor: "#ffffff"
+            }).then(canvas => {
+                const targetName = document.getElementById('print-stu-name').innerText || "تلميذ";
+                const base64Image = canvas.toDataURL("image/png");
+                
+                const downloadLink = document.createElement("a");
+                downloadLink.href = base64Image;
+                downloadLink.download = `بطاقة_درب_النور_${targetName}.png`;
+                document.body.appendChild(downloadLink);
+                downloadLink.click();
+                document.body.removeChild(downloadLink);
 
-            configCollection.doc('holidays').onSnapshot((doc) => {
-                if (doc.exists) {
-                    const data = doc.data() || {};
-                    globalHolidays = {
-                        "0": data["0"] === true,
-                        "1": data["1"] === true,
-                        "2": data["2"] === true,
-                        "3": data["3"] === true,
-                        "4": data["4"] === true,
-                        "5": data["5"] === true,
-                        "6": data["6"] === true
-                    };
-                }
-                renderStudentsView();
-                renderAdminTableView();
-                openHolidayModal();
-                closeHolidayModal();
-            }, (error) => {
+                showToast("تم حفظ بطاقة الطالب الفخرية كصورة بنجاح! 💾", "✅");
+            }).catch(error => {
                 console.error(error);
-                showToast('تعذر جلب إعدادات العطل', '❌');
-            });
-
-            studentsCollection.onSnapshot((snapshot) => {
-                localStudents = [];
-                snapshot.forEach((doc) => {
-                    localStudents.push(normalizeStudent(doc.data(), doc.id));
-                });
-
-                localStudents.sort((a, b) => {
-                    const dateA = a.createdAt || 0;
-                    const dateB = b.createdAt || 0;
-                    if (dateA !== dateB) {
-                        return dateB - dateA;
-                    }
-                    return (a.name || '').localeCompare((b.name || ''), 'ar');
-                });
-
-                renderStudentsView();
-                renderAdminTableView();
-                populateAnswerDropdown();
-                twemoji.parse(document.body);
-            }, (error) => {
-                console.error(error);
-                showToast('خطأ في جلب بيانات الطلاب السحابية', '❌');
-            });
-
-            answersCollection.onSnapshot((snapshot) => {
-                localAnswers = [];
-                snapshot.forEach((doc) => {
-                    localAnswers.push(normalizeAnswer(doc.data(), doc.id));
-                });
-
-                localAnswers.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                renderAdminAnswersDropdown();
-                checkAnswerStatus();
-                twemoji.parse(document.body);
-            }, (error) => {
-                console.error(error);
-                showToast('تعذر جلب بيانات الإجابات', '❌');
-            });
-
-            announcementsCollection.doc('daily-question').onSnapshot((doc) => {
-                const questionEl = document.getElementById('current-question');
-                const timeEl = document.getElementById('question-time');
-
-                if (!doc.exists) {
-                    currentQuestionKey = '';
-                    currentQuestionText = 'بانتظار إذاعة السؤال الأول من المشرف...';
-                    if (questionEl) {
-                        questionEl.innerText = currentQuestionText;
-                    }
-                    if (timeEl) {
-                        timeEl.innerText = 'لا يوجد تاريخ محدد';
-                    }
-                    checkAnswerStatus();
-                    renderAdminAnswersDropdown();
-                    return;
-                }
-
-                const data = doc.data() || {};
-                currentQuestionKey = resolveQuestionKey(data);
-                currentQuestionText = data.text || '';
-
-                const createdAt = typeof data.createdAt === 'number' ? data.createdAt : 0;
-                const isExpired = createdAt > 0 && (Date.now() - createdAt > 24 * 60 * 60 * 1000);
-
-                if (questionEl) {
-                    questionEl.innerText = isExpired ? 'لا يوجد سؤال اليوم من الأستاذة' : (data.text || 'لا يوجد سؤال اليوم من الأستاذة');
-                }
-                if (timeEl) {
-                    timeEl.innerText = isExpired ? '' : (data.timestamp || '');
-                }
-
-                if (isExpired) {
-                    currentQuestionKey = '';
-                }
-
-                checkAnswerStatus();
-                renderAdminAnswersDropdown();
-                twemoji.parse(document.body);
-            }, (error) => {
-                console.error(error);
-                showToast('تعذر جلب السؤال اليومي', '❌');
-            });
-
-            announcementsCollection.doc('weekly-schedule').onSnapshot((doc) => {
-                const descEl = document.getElementById('schedule-desc');
-                const imgArea = document.getElementById('schedule-img-area');
-                const imgEl = document.getElementById('schedule-rendered-img');
-                const downloadLink = document.getElementById('download-schedule-btn');
-
-                if (!doc.exists) {
-                    if (descEl) {
-                        descEl.innerText = 'سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.';
-                    }
-                    if (imgArea) {
-                        imgArea.classList.add('hidden');
-                    }
-                    return;
-                }
-
-                const data = doc.data() || {};
-                if (descEl) {
-                    descEl.innerText = data.desc || 'سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.';
-                }
-
-                if (data.image) {
-                    if (imgArea) {
-                        imgArea.classList.remove('hidden');
-                    }
-                    if (imgEl) {
-                        imgEl.src = data.image;
-                    }
-                    if (downloadLink) {
-                        downloadLink.href = data.image;
-                    }
-                } else if (imgArea) {
-                    imgArea.classList.add('hidden');
-                    if (downloadLink) {
-                        downloadLink.href = '#';
-                    }
-                }
-
-                twemoji.parse(document.body);
-            }, (error) => {
-                console.error(error);
-                showToast('تعذر جلب الجدول الدراسي', '❌');
+                showToast("عذراً، فشل توليد الصورة على هذا الهاتف", "❌");
             });
         }
-
-        function openAdminBadgeIfNeeded() {
-            const adminBadge = document.getElementById('admin-badge');
-            if (adminBadge) {
-                adminBadge.classList.remove('hidden');
-            }
-        }
-
-        window.addEventListener('DOMContentLoaded', () => {
-            initializeFirebaseSafely();
-            setupCollections();
-            bindDefaultHandlers();
-            initLiveSync();
-            validateAdminState();
-            renderStudentsView();
-            renderAdminTableView();
-            populateAnswerDropdown();
-        });
     </script>
-
 </body>
 </html>
-
-
