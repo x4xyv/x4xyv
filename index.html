@@ -9,6 +9,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     
+    <script>
+        window.firebaseConfig = {
+            apiKey: "AIzaSyBCcFRkN-g8_qrDk8X2BUWu0_MWFQmOiz8",
+            authDomain: "seminary-6f774.firebaseapp.com",
+            projectId: "seminary-6f774",
+            storageBucket: "seminary-6f774.firebasestorage.app",
+            messagingSenderId: "459732986404",
+            appId: "1:459732986404:web:8b052b16e28e437b8ac6b1",
+            measurementId: "G-XB3BTMTCND"
+        };
+        window.__FIREBASE_CONFIG__ = window.firebaseConfig;
+    </script>
+
     <!-- مكتبات Firebase المتوافقة -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -403,6 +416,7 @@
         // ضع إعدادات Firebase هنا إذا لم تكن معرفة مسبقاً في الصفحة
         // window.firebaseConfig = { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId, ... }
         const firebaseConfig = window.firebaseConfig || window.__FIREBASE_CONFIG__ || null;
+        window.firebaseConfig = firebaseConfig;
 
         let db = null;
         let firestoreReady = false;
@@ -414,13 +428,15 @@
             }
 
             try {
+                if (!firebaseConfig) {
+                    console.warn('لم يتم العثور على firebaseConfig. أضف إعدادات Firebase حتى يعمل الاستدعاء السحابي.');
+                    return false;
+                }
+
                 if (!firebase.apps || firebase.apps.length === 0) {
-                    if (!firebaseConfig) {
-                        console.warn('لم يتم العثور على firebaseConfig. أضف إعدادات Firebase حتى يعمل الاستدعاء السحابي.');
-                        return false;
-                    }
                     firebase.initializeApp(firebaseConfig);
                 }
+
                 db = firebase.firestore();
                 firestoreReady = true;
                 return true;
@@ -855,7 +871,7 @@
         // المزامنة والربط الفوري لقاعدة البيانات والأسئلة والتقييمات
         function initLiveSync() {
             if (!firestoreReady) {
-                showToast('Firebase غير مهيأ بعد. أضف إعدادات Firebase الصحيحة حتى تظهر البيانات القديمة.', '⚠️');
+                showToast('Firebase غير مهيأ بعد. تم تشغيل الواجهة بدون مزامنة سحابية.', '⚠️');
                 return;
             }
 
@@ -908,17 +924,21 @@
                     const nowMs = Date.now();
                     const createdMs = typeof data.createdAt === 'number' ? data.createdAt : 0;
 
+                    const questionEl = document.getElementById('current-question');
+                    const timeEl = document.getElementById('question-time');
                     if (createdMs && nowMs - createdMs > 24 * 60 * 60 * 1000) {
-                        document.getElementById('current-question').innerText = "لا يوجد سؤال اليوم من الأستاذة";
-                        document.getElementById('question-time').innerText = "";
+                        if (questionEl) questionEl.innerText = "لا يوجد سؤال اليوم من الأستاذة";
+                        if (timeEl) timeEl.innerText = "";
                         currentQuestionKey = "";
                     } else {
-                        document.getElementById('current-question').innerText = data.text || "لا يوجد سؤال اليوم من الأستاذة";
-                        document.getElementById('question-time').innerText = data.timestamp || "";
+                        if (questionEl) questionEl.innerText = data.text || "لا يوجد سؤال اليوم من الأستاذة";
+                        if (timeEl) timeEl.innerText = data.timestamp || "";
                     }
                 } else {
-                    document.getElementById('current-question').innerText = "لا يوجد سؤال اليوم من الأستاذة";
-                    document.getElementById('question-time').innerText = "";
+                    const questionEl = document.getElementById('current-question');
+                    const timeEl = document.getElementById('question-time');
+                    if (questionEl) questionEl.innerText = "لا يوجد سؤال اليوم من الأستاذة";
+                    if (timeEl) timeEl.innerText = "";
                     currentQuestionKey = "";
                 }
                 checkAnswerStatus();
@@ -1017,7 +1037,7 @@
             select.innerHTML = '<option value="">اختر اسمك (بطاقتك الخاصة)...</option>';
             
             localStudents.sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar')).forEach(s => {
-                select.innerHTML += `<option value="${s.id}">${s.name} (${s.tribe})</option>`;
+                select.innerHTML += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || '')} (${escapeHtml(s.tribe || '')})</option>`;
             });
             select.value = currentSelected;
         }
@@ -1039,9 +1059,9 @@
             }
 
             const studentId = select.value;
-            const currentQuestion = document.getElementById('current-question').innerText;
+            const currentQuestion = document.getElementById('current-question')?.innerText?.trim() || "";
             
-            const existing = localAnswers.find(a => a.studentId === studentId && a.questionText === currentQuestion);
+            const existing = localAnswers.find(a => a.studentId === studentId && isAnswerForCurrentQuestion(a));
 
             if (existing) {
                 input.value = existing.answerText;
@@ -1083,7 +1103,7 @@
         async function submitStudentAnswer() {
             const select = document.getElementById('ans-student-select');
             const input = document.getElementById('ans-text-input');
-            const currentQuestion = document.getElementById('current-question').innerText;
+            const currentQuestion = document.getElementById('current-question')?.innerText?.trim() || "";
             const questionKey = currentQuestionKey || `legacy-${sanitizeDocId(currentQuestion)}`;
 
             if (!select.value || !input.value.trim()) {
@@ -1130,7 +1150,7 @@
         // سحب إجابة التلميذ للتعديل قبل التصحيح
         async function retractStudentAnswer() {
             const select = document.getElementById('ans-student-select');
-            const currentQuestion = document.getElementById('current-question').innerText;
+            const currentQuestion = document.getElementById('current-question')?.innerText?.trim() || "";
 
             if (!select.value) return;
             const docId = `${select.value}_${currentQuestion.replace(/[\/.\s]/g, '_')}`;
@@ -1296,7 +1316,7 @@
         function renderAdminAnswersDropdown() {
             const container = document.getElementById('pending-answers-list');
             const counter = document.getElementById('pending-answers-count');
-            const currentQuestion = document.getElementById('current-question').innerText;
+            const currentQuestion = document.getElementById('current-question')?.innerText?.trim() || "";
 
             if (!container) return;
             container.innerHTML = '';
