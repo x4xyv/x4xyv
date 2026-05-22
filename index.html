@@ -12,6 +12,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 
     <script>
@@ -40,6 +41,16 @@
             #print-section, #print-section * { visibility: visible; }
             #print-section { position: absolute; left: 0; top: 0; width: 100%; }
         }
+        /* تحسين عرض الصفوف في جدول الأستاذ */
+        .admin-student-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-bottom: 1px solid #f1f5f9; }
+        .admin-student-row:hover { background-color: #faf9ff; }
+        .admin-row-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .admin-row-stats { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+        .admin-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .stat-badge { padding: 2px 8px; border-radius: 9999px; font-weight: 700; font-size: 10px; }
+        /* زر السهم لصورة الجدول */
+        .schedule-toggle-btn { cursor: pointer; transition: transform 0.3s; }
+        .schedule-toggle-btn.active { transform: rotate(180deg); }
     </style>
 </head>
 <body class="text-slate-800 min-h-screen flex flex-col">
@@ -66,7 +77,7 @@
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
             <span class="text-xs font-bold text-brand-900">حساب الأستاذ</span>
             <button onclick="toggleAdminPreviewMode()" id="view-toggle-btn" class="text-base hover:scale-110 transition-all mx-1.5" title="تبديل العرض">👁️</button>
-            <button onclick="logoutAdmin()" class="text-red-500 hover:text-red-700 text-xs font-black mr-1">خروج</button>
+            <button onclick="confirmLogout()" class="text-red-500 hover:text-red-700 text-xs font-black mr-1">خروج</button>
         </div>
     </div>
 </header>
@@ -78,23 +89,61 @@
         <div class="bg-gradient-to-r from-brand-800 to-brand-600 text-white p-6 rounded-3xl shadow-lg relative overflow-hidden flex flex-col justify-between">
             <div class="absolute -right-10 -bottom-10 text-9xl opacity-10">❓</div>
             <div>
-                <div class="bg-white/20 inline-block px-3 py-1 rounded-full text-xs font-bold mb-3">سؤال الدرس اليومي</div>
-                <h3 id="current-question" class="text-lg font-bold leading-relaxed">بانتظار إذاعة السؤال الأول من المشرف...</h3>
-                <p id="question-time" class="text-xs text-brand-200 mt-2">لا يوجد تاريخ محدد</p>
+                <div class="flex justify-between items-center">
+                    <div>
+                        <div class="bg-white/20 inline-block px-3 py-1 rounded-full text-xs font-bold mb-3">سؤال الدرس اليومي</div>
+                        <h3 id="current-question" class="text-lg font-bold leading-relaxed">بانتظار إذاعة السؤال الأول من المشرف...</h3>
+                        <p id="question-time" class="text-xs text-brand-200 mt-2">لا يوجد تاريخ محدد</p>
+                    </div>
+                    <!-- زر إذاعة سؤال (يظهر للأستاذ فقط) -->
+                    <div id="admin-question-btn-container" class="hidden">
+                        <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📢 إذاعة سؤال</button>
+                    </div>
+                </div>
             </div>
             <div id="student-answer-zone"></div>
+            <!-- فحص الإجابات (يظهر للأستاذ تحت السؤال) -->
+            <div id="admin-answers-accordion-container" class="hidden mt-4">
+                <div class="bg-white/10 border border-white/20 rounded-2xl overflow-hidden">
+                    <button onclick="toggleAnswersAccordion()" class="w-full flex justify-between items-center px-4 py-3.5 hover:bg-white/5 transition-all text-sm font-bold text-white">
+                        <div class="flex items-center gap-2">
+                            <span id="accordion-arrow" class="transition-transform duration-200 inline-block text-xs">▼</span>
+                            <span>🎯 فحص وتصحيح إجابات الطلاب على السؤال الحالي</span>
+                        </div>
+                        <span id="admin-answers-count" class="bg-brand-600 text-white text-xs px-3 py-1 rounded-full font-black">0 طلاب أجابوا</span>
+                    </button>
+                    <div id="answers-accordion-content" class="hidden border-t border-white/20 p-4 space-y-3 max-h-96 overflow-y-auto bg-white/5">
+                        <p class="text-xs text-slate-200 text-center font-bold py-4">لا توجد إجابات مرسلة حالياً.</p>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm flex flex-col justify-between">
             <div>
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="text-lg">🗓️</span>
-                    <h4 class="font-black text-brand-950">جدول الدروس الحالي</h4>
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🗓️</span>
+                        <h4 class="font-black text-brand-950">جدول الدروس الحالي</h4>
+                    </div>
+                    <!-- زر تحديث الجدول (يظهر للأستاذ فقط) -->
+                    <div id="admin-schedule-btn-container" class="hidden">
+                        <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🗓️ تحديث الجدول</button>
+                    </div>
                 </div>
                 <p id="schedule-desc" class="text-slate-500 text-sm leading-relaxed">سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.</p>
             </div>
-            <div id="schedule-img-area" class="hidden mt-4 rounded-xl overflow-hidden border border-brand-100">
-                <img id="schedule-rendered-img" class="w-full h-auto object-contain max-h-96" src="" alt="جدول الدروس" onerror="this.style.display='none'">
+            
+            <!-- صورة الجدول مع زر عرض/إخفاء -->
+            <div id="schedule-img-area" class="hidden mt-4">
+                <div class="flex items-center gap-2 mb-2">
+                    <button id="schedule-toggle-btn" class="schedule-toggle-btn text-brand-600 text-xs font-bold bg-brand-50 px-3 py-1 rounded-xl" onclick="toggleScheduleImage()">
+                        ▼ عرض صورة الجدول
+                    </button>
+                </div>
+                <div id="schedule-image-container" class="hidden rounded-xl overflow-hidden border border-brand-100">
+                    <img id="schedule-rendered-img" class="w-full h-auto object-contain max-h-96" src="" alt="جدول الدروس" onerror="this.style.display='none'">
+                </div>
             </div>
         </div>
     </section>
@@ -106,7 +155,7 @@
                 <h2 class="text-2xl font-black text-brand-950">أبطال الحوزة الصغار ⭐</h2>
                 <p class="text-xs text-slate-400 mt-1">اضغط على بطاقة التلميذ لمشاهدة سجل تميزه</p>
             </div>
-            <input type="text" id="student-search" oninput="searchStudents()" placeholder="ابحث عن تلميذ..." class="w-full sm:w-64 px-4 py-3 rounded-2xl border border-brand-100 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <input type="text" id="student-search" oninput="debouncedSearch()" placeholder="ابحث عن تلميذ..." class="w-full sm:w-64 px-4 py-3 rounded-2xl border border-brand-100 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
         </div>
         <div id="students-container-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             <div class="col-span-full py-20 text-center">
@@ -124,41 +173,19 @@
                     <h2 class="text-2xl font-bold text-brand-950">لوحة تحكم الأستاذ</h2>
                     <p class="text-xs text-slate-400 mt-1">إضافة، تعديل، تسجيل حضور يومي وبث الأسئلة والجدول ورصد الإجابات</p>
                 </div>
+                <!-- زر إضافة تلميذ (فوق ترتيب الطلاب) -->
                 <div class="flex flex-wrap gap-2">
                     <button onclick="openStudentModal()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">➕ إضافة تلميذ</button>
-                    <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📢 إذاعة سؤال</button>
-                    <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🗓️ تحديث الجدول</button>
+                    <!-- زر تحديد العطلة -->
+                    <button onclick="openHolidayModal()" class="bg-gray-600 hover:bg-gray-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📅 تحديد العطلة</button>
                 </div>
             </div>
 
-            <!-- Answers Accordion (Admin Only) -->
-            <div class="mb-6 bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden">
-                <button onclick="toggleAnswersAccordion()" class="w-full flex justify-between items-center px-4 py-3.5 bg-white/80 hover:bg-slate-100 transition-all text-sm font-bold text-slate-700">
-                    <div class="flex items-center gap-2">
-                        <span id="accordion-arrow" class="transition-transform duration-200 inline-block text-xs">▼</span>
-                        <span>🎯 فحص وتصحيح إجابات الطلاب على السؤال الحالي</span>
-                    </div>
-                    <span id="admin-answers-count" class="bg-brand-600 text-white text-xs px-3 py-1 rounded-full font-black">0 طلاب أجابوا</span>
-                </button>
-                <div id="answers-accordion-content" class="hidden border-t border-slate-200 p-4 space-y-3 max-h-96 overflow-y-auto bg-white">
-                    <p class="text-xs text-slate-400 text-center font-bold py-4">لا توجد إجابات مرسلة حالياً.</p>
-                </div>
-            </div>
-
-            <!-- Admin Table -->
+            <!-- Admin Table (Student List) -->
             <div class="overflow-x-auto border border-slate-100 rounded-2xl">
-                <table class="w-full text-right text-sm">
-                    <thead class="bg-brand-50 text-brand-900 font-bold">
-                        <tr>
-                            <th class="p-4">التلميذ</th>
-                            <th class="p-4 text-center">العشيرة والمنطقة</th>
-                            <th class="p-4 text-center">إحصاء الحضور التفصيلي</th>
-                            <th class="p-4 text-center">تسجيل الحضور اليومي</th>
-                            <th class="p-4 text-center">إجراءات</th>
-                        </tr>
-                    </thead>
-                    <tbody id="admin-table-body" class="divide-y divide-slate-100"></tbody>
-                </table>
+                <div id="admin-students-container" class="divide-y divide-slate-100">
+                    <!-- سيتم تعبئته بواسطة JavaScript -->
+                </div>
             </div>
         </div>
     </section>
@@ -213,7 +240,7 @@
                 <label class="text-xs font-bold text-slate-500">صورة الطالب (JPG / PNG فقط)</label>
                 <input type="file" id="stu-photo-file" accept="image/jpeg,image/png,image/jpg" onchange="handleStudentPhoto(event)" class="w-full text-xs mt-1">
                 <div id="photo-preview-container" class="hidden mt-2 flex justify-center">
-                    <img id="photo-preview-element" class="w-16 h-16 rounded-full object-cover border border-brand-200" onerror="this.src=DEFAULT_AVATAR">
+                    <img id="photo-preview-element" class="w-16 h-16 rounded-full object-cover border border-brand-200">
                 </div>
             </div>
             <button id="btn-save-student" onclick="saveStudent()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md mt-4">حفظ وتثبيت</button>
@@ -239,11 +266,27 @@
         <textarea id="schedule-desc-box" rows="3" class="w-full p-3 border border-slate-200 rounded-xl text-sm mb-3" placeholder="أدخل تفاصيل ومواعيد الدروس..."></textarea>
         <label class="text-xs font-bold text-slate-500 block mb-1">صورة الجدول (JPG / PNG فقط)</label>
         <input type="file" id="schedule-file" accept="image/jpeg,image/png,image/jpg" onchange="handleSchedulePhoto(event)" class="w-full text-xs mb-4">
+        <div id="schedule-upload-progress" class="hidden w-full bg-slate-200 rounded-full h-2 mb-3">
+            <div id="schedule-progress-bar" class="bg-brand-600 h-2 rounded-full" style="width: 0%"></div>
+        </div>
         <button id="btn-publish-schedule" onclick="publishSchedule()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md">تثبيت الجدول</button>
     </div>
 </div>
 
-<!-- Print / Badge Modal -->
+<!-- Holiday Modal -->
+<div id="holiday-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
+        <button onclick="closeHolidayModal()" class="absolute top-4 left-4 text-slate-400 font-bold text-lg">✕</button>
+        <h3 class="text-lg font-bold text-brand-950 mb-4">تحديد أيام العطلة 📅</h3>
+        <p class="text-xs text-slate-500 mb-4">اختر الأيام التي لا تداوم فيها الطلاب (لن تُحتسب في الالتزام المتتالي)</p>
+        <div id="holidays-container" class="space-y-2">
+            <!-- سيتم تعبئته بواسطة JavaScript -->
+        </div>
+        <button onclick="saveHolidays()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md mt-4">حفظ إعدادات العطلة</button>
+    </div>
+</div>
+
+<!-- Print / Badge Modal (معدلة) -->
 <div id="print-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl relative">
         <button onclick="closePrintModal()" class="absolute top-4 left-4 text-slate-400 font-bold text-lg">✕</button>
@@ -253,12 +296,18 @@
                 <span class="text-brand-900 font-black text-sm">مؤسسة درب النور التعليمية</span>
                 <span class="text-xs text-slate-400" id="current-print-date"></span>
             </div>
-            <div class="flex flex-col items-center">
-                <img id="print-stu-photo" class="w-20 h-20 rounded-full object-cover border-2 border-brand-200 mb-2" onerror="this.src=DEFAULT_AVATAR">
-                <h4 id="print-stu-name" class="text-lg font-bold text-brand-950">---</h4>
-                <p id="print-stu-details" class="text-xs text-slate-400">---</p>
+            <!-- تخطيط جديد: الصورة على اليمين، الاسم والمعلومات على اليسار -->
+            <div class="flex flex-row items-start gap-4 text-right">
+                <div class="shrink-0">
+                    <img id="print-stu-photo" class="w-20 h-20 rounded-full object-cover border-2 border-brand-200" onerror="this.src='data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E'">
+                </div>
+                <div class="flex-1">
+                    <h4 id="print-stu-name" class="text-lg font-bold text-brand-950">---</h4>
+                    <p id="print-stu-details" class="text-xs text-slate-400">---</p>
+                </div>
             </div>
-            <div class="bg-brand-50 p-3 rounded-xl space-y-2 text-right">
+            
+            <div class="bg-brand-50 p-3 rounded-xl space-y-2 text-right mt-3">
                 <div class="flex justify-between text-xs">
                     <span class="text-slate-500">اللقب والتميز المستحق:</span>
                     <span id="print-stu-title" class="font-bold text-brand-800">---</span>
@@ -286,31 +335,13 @@
             </div>
             <p class="text-[11px] text-brand-600 font-bold">"أنت قدوة لزملائك، استمر في الالتزام لتزداد شجرتك نوراً وعِلماً!"</p>
         </div>
-
-        <div class="space-y-2 mt-4">
-            <button onclick="downloadBadgeAsImage()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md flex items-center justify-center gap-2 text-sm transition-all">
-                <span>⬇️</span> تنزيل البطاقة كصورة (PNG)
-            </button>
-            <button onclick="tryPrint()" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 rounded-xl shadow-md flex items-center justify-center gap-2 text-sm transition-all">
-                <span>🖨️</span> طباعة البطاقة الورقية
-            </button>
-        </div>
     </div>
 </div>
 
 <!-- ===== MAIN SCRIPT ===== -->
 <script>
 // ══════════════════════════════════════════
-// الصورة الافتراضية المدمجة (لا تحتاج إنترنت)
-// SVG مدمج كـ Data URI لضمان العمل في WebView
-// ══════════════════════════════════════════
-const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E";
-
-// دالة عامة لاستعادة الصورة الافتراضية عند فشل التحميل
-function imgError(el) { el.src = DEFAULT_AVATAR; }
-
-// ══════════════════════════════════════════
-// إعداد Firebase
+// إعداد Firebase (استبدل هذه القيم بمشروعك)
 // ══════════════════════════════════════════
 const firebaseConfig = {
     apiKey: "AIzaSyBCcFRkN-g8_qrDk8X2BUWu0_MWFQmOiz8",
@@ -321,160 +352,62 @@ const firebaseConfig = {
     appId: "1:459732986404:web:8b052b16e28e437b8ac6b1"
 };
 
-let db;
-try {
-    firebase.initializeApp(firebaseConfig);
-    db = firebase.firestore();
-    // تفعيل الدعم دون اتصال مؤقت لتحسين تجربة WebView
-    db.enablePersistence({ synchronizeTabs: false }).catch(() => {});
-} catch(e) {
-    console.error("Firebase init error:", e);
-    showToast("خطأ في الاتصال بقاعدة البيانات. تحقق من الإنترنت.", "❌");
-}
-
-const authorizedAdmins = {
-    "aaaaa": "123456",
-    "sssss": "123456",
-    "ddddd": "123456",
-    "fffff": "123456",
-    "ggggg": "123456"
-};
-
-// ══════════════════════════════════════════
-// متغيرات الحالة العالمية
-// ══════════════════════════════════════════
+let db, storage;
 let localStudents = [];
 let localAnswers = [];
 let currentQuestionText = "";
 let editingStudentId = null;
-let selectedBase64Photo = "";
-let selectedScheduleBase64 = "";
+let selectedFile = null; // for student photo
+let selectedScheduleFile = null; // for schedule photo
 let secretClickCount = 0;
 let adminPreviewMode = false;
 let answersAccordionExpanded = false;
+let searchTimeout = null;
+let holidayDays = {}; // تخزين أيام العطلة
 
 // ══════════════════════════════════════════
-// التهيئة عند تحميل الصفحة
+// التهيئة
 // ══════════════════════════════════════════
-window.addEventListener('DOMContentLoaded', () => {
-    // فحص دعم localStorage (قد يكون معطلاً في بعض WebView)
+document.addEventListener('DOMContentLoaded', () => {
     try {
-        localStorage.setItem('_test_', '1');
-        localStorage.removeItem('_test_');
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+        storage = firebase.storage();
+        db.enablePersistence({ synchronizeTabs: false }).catch(() => {});
+
+        // تحميل إعدادات العطلة
+        loadHolidaySettings();
+
+        initLiveSync();
+        validateAdminState();
     } catch(e) {
-        showToast("تحذير: التخزين المحلي غير مفعّل في هذا التطبيق. قد لا تُحفظ جلسة الأستاذ.", "⚠️");
+        console.error("Firebase init error:", e);
+        showToast("خطأ في الاتصال بقاعدة البيانات. تحقق من الإنترنت.", "❌");
     }
-
-    if (!db) {
-        document.getElementById('students-container-grid').innerHTML =
-            `<div class="col-span-full py-10 text-center text-red-400 font-bold">
-                فشل الاتصال بقاعدة البيانات.<br>يرجى التحقق من اتصال الإنترنت وإعادة تحميل الصفحة.
-            </div>`;
-        return;
-    }
-
-    initLiveSync();
-    validateAdminState();
 });
 
 // ══════════════════════════════════════════
-// المزامنة الفورية مع Firestore
+// تحميل إعدادات العطلة
 // ══════════════════════════════════════════
-function initLiveSync() {
-    db.collection("students").onSnapshot((snapshot) => {
-        localStudents = [];
-        snapshot.forEach(doc => localStudents.push({ id: doc.id, ...doc.data() }));
-        renderStudentsView();
-        renderAdminTableView();
-        renderStudentAnswerZone();
-    }, (err) => {
-        console.error("Students sync error:", err);
-        showToast("خطأ في جلب بيانات الطلاب. تحقق من الإنترنت.", "❌");
-    });
-
-    db.collection("announcements").doc("daily-question").onSnapshot((doc) => {
+function loadHolidaySettings() {
+    db.collection("settings").doc("holidays").onSnapshot((doc) => {
         if (doc.exists) {
-            const data = doc.data();
-            currentQuestionText = data.text || "";
-            document.getElementById('current-question').innerText = currentQuestionText || "لا توجد أسئلة حالياً.";
-            document.getElementById('question-time').innerText = data.timestamp || "";
-            renderStudentAnswerZone();
-            renderAdminAnswersAccordion();
-        }
-    }, (err) => console.error("Question sync error:", err));
-
-    db.collection("answers").onSnapshot((snapshot) => {
-        localAnswers = [];
-        snapshot.forEach(doc => localAnswers.push({ id: doc.id, ...doc.data() }));
-        renderStudentAnswerZone();
-        renderAdminAnswersAccordion();
-    }, (err) => console.error("Answers sync error:", err));
-
-    db.collection("announcements").doc("weekly-schedule").onSnapshot((doc) => {
-        if (doc.exists) {
-            const data = doc.data();
-            document.getElementById('schedule-desc').innerText = data.desc || "سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.";
-            if (data.image) {
-                document.getElementById('schedule-img-area').classList.remove('hidden');
-                document.getElementById('schedule-rendered-img').src = data.image;
-            } else {
-                document.getElementById('schedule-img-area').classList.add('hidden');
+            holidayDays = doc.data() || {};
+            // إذا كان مخزناً كـ array، نحوله إلى object
+            if (Array.isArray(holidayDays)) {
+                const obj = {};
+                holidayDays.forEach(day => obj[day] = true);
+                holidayDays = obj;
             }
+        } else {
+            // القيم الافتراضية (الجمعة عطلة)
+            holidayDays = { "5": true }; // 5 = الجمعة (0=السبت)
         }
-    }, (err) => console.error("Schedule sync error:", err));
-}
-
-// ══════════════════════════════════════════
-// ضغط الصور (مهم جداً لـ Firestore)
-// ══════════════════════════════════════════
-function compressAndConvertPhoto(file, maxWidth, maxHeight, callback) {
-    if (!file || !file.type.match('image.*')) {
-        showToast("يرجى اختيار صورة بصيغة JPG أو PNG فقط!", "⚠️");
-        return;
-    }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let w = img.width, h = img.height;
-            if (w > h) { if (w > maxWidth) { h *= maxWidth/w; w = maxWidth; } }
-            else { if (h > maxHeight) { w *= maxHeight/h; h = maxHeight; } }
-            canvas.width = Math.round(w);
-            canvas.height = Math.round(h);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            callback(canvas.toDataURL('image/jpeg', 0.72));
-        };
-        img.onerror = () => showToast("فشل قراءة الصورة", "❌");
-        img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-}
-
-function handleStudentPhoto(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    compressAndConvertPhoto(file, 300, 300, (b64) => {
-        selectedBase64Photo = b64;
-        const prev = document.getElementById('photo-preview-element');
-        prev.src = b64;
-        document.getElementById('photo-preview-container').classList.remove('hidden');
-        showToast("تمت معالجة صورة الطالب بنجاح", "⚡");
-    });
-}
-
-function handleSchedulePhoto(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    compressAndConvertPhoto(file, 1200, 1200, (b64) => {
-        selectedScheduleBase64 = b64;
-        showToast("تمت معالجة صورة الجدول بنجاح", "⚡");
     });
 }
 
 // ══════════════════════════════════════════
-// إدارة جلسة الأستاذ (7 أيام)
+// إدارة جلسة الأستاذ (localStorage)
 // ══════════════════════════════════════════
 function validateAdminState() {
     try {
@@ -496,7 +429,6 @@ function validateAdminState() {
 }
 
 function isAdminActive() {
-    // الأستاذ في وضع الإدارة الحقيقي (ليس معاينة الطلاب)
     try {
         return localStorage.getItem('isHawzaAdmin') === 'true' && !adminPreviewMode;
     } catch(e) { return false; }
@@ -504,6 +436,11 @@ function isAdminActive() {
 
 function showAdminView() {
     document.getElementById('admin-badge').classList.remove('hidden');
+    // إظهار أزرار الأستاذ
+    document.getElementById('admin-question-btn-container').classList.remove('hidden');
+    document.getElementById('admin-schedule-btn-container').classList.remove('hidden');
+    document.getElementById('admin-answers-accordion-container').classList.remove('hidden');
+    
     if (adminPreviewMode) {
         document.getElementById('admin-master-view').classList.add('hidden');
         document.getElementById('students-client-view').classList.remove('hidden');
@@ -512,27 +449,38 @@ function showAdminView() {
         document.getElementById('students-client-view').classList.add('hidden');
     }
     renderStudentAnswerZone();
+    renderAdminStudentsList();
 }
 
 function showStudentView() {
     document.getElementById('admin-badge').classList.add('hidden');
     document.getElementById('admin-master-view').classList.add('hidden');
     document.getElementById('students-client-view').classList.remove('hidden');
+    // إخفاء أزرار الأستاذ
+    document.getElementById('admin-question-btn-container').classList.add('hidden');
+    document.getElementById('admin-schedule-btn-container').classList.add('hidden');
+    document.getElementById('admin-answers-accordion-container').classList.add('hidden');
     renderStudentAnswerZone();
 }
 
 function toggleAdminPreviewMode() {
     adminPreviewMode = !adminPreviewMode;
     const btn = document.getElementById('view-toggle-btn');
-    if (adminPreviewMode) {
-        btn.innerText = "🔒";
-        showToast("معاينة لوحة الطلاب (وضع المشاهدة)", "👁️");
-    } else {
-        btn.innerText = "👁️";
-        showToast("عدت إلى لوحة تحكم الإدارة", "⚙️");
-    }
+    btn.innerText = adminPreviewMode ? "🔒" : "👁️";
+    showToast(adminPreviewMode ? "معاينة لوحة الطلاب (وضع المشاهدة)" : "عدت إلى لوحة تحكم الإدارة", "👁️");
     showAdminView();
 }
+
+// ══════════════════════════════════════════
+// تسجيل الدخول والخروج (localStorage)
+// ══════════════════════════════════════════
+const authorizedAdmins = {
+    "aaaaa": "123456",
+    "sssss": "123456",
+    "ddddd": "123456",
+    "fffff": "123456",
+    "ggggg": "123456"
+};
 
 function loginAdmin() {
     const user = document.getElementById('admin-username').value.trim();
@@ -541,7 +489,7 @@ function loginAdmin() {
         try {
             localStorage.setItem('isHawzaAdmin', 'true');
             localStorage.setItem('adminLoginTime', Date.now().toString());
-        } catch(e) { /* localStorage might be disabled */ }
+        } catch(e) {}
         adminPreviewMode = false;
         document.getElementById('view-toggle-btn').innerText = "👁️";
         closeLoginModal();
@@ -551,6 +499,12 @@ function loginAdmin() {
         document.getElementById('admin-password').value = "";
     } else {
         showToast("خطأ في اسم المستخدم أو كلمة المرور", "🔒");
+    }
+}
+
+function confirmLogout() {
+    if (confirm("هل أنت متأكد من تسجيل الخروج من لوحة تحكم الأستاذ؟")) {
+        logoutAdmin();
     }
 }
 
@@ -582,29 +536,133 @@ function showToast(text, icon = "✨") {
 }
 
 // ══════════════════════════════════════════
-// فتح / إغلاق المودالات
+// المزامنة الفورية مع Firestore
 // ══════════════════════════════════════════
-function handleSecretLogoClick() {
-    secretClickCount++;
-    if (secretClickCount >= 3) { openLoginModal(); secretClickCount = 0; }
-    else { setTimeout(() => { secretClickCount = 0; }, 2000); }
+function initLiveSync() {
+    db.collection("students").onSnapshot((snapshot) => {
+        localStudents = [];
+        snapshot.forEach(doc => localStudents.push({ id: doc.id, ...doc.data() }));
+        renderStudentsView();
+        renderAdminStudentsList();
+        renderStudentAnswerZone();
+    }, (err) => {
+        console.error("Students sync error:", err);
+        showToast("خطأ في جلب بيانات الطلاب. تحقق من الإنترنت.", "❌");
+    });
+
+    db.collection("announcements").doc("daily-question").onSnapshot((doc) => {
+        if (doc.exists) {
+            const data = doc.data();
+            currentQuestionText = data.text || "";
+            document.getElementById('current-question').innerText = currentQuestionText || "لا توجد أسئلة حالياً.";
+            document.getElementById('question-time').innerText = data.timestamp || "";
+            renderStudentAnswerZone();
+            renderAdminAnswersAccordion();
+        }
+    }, (err) => console.error("Question sync error:", err));
+
+    db.collection("answers").onSnapshot((snapshot) => {
+        localAnswers = [];
+        snapshot.forEach(doc => localAnswers.push({ id: doc.id, ...doc.data() }));
+        renderStudentAnswerZone();
+        renderAdminAnswersAccordion();
+    }, (err) => console.error("Answers sync error:", err));
+
+    db.collection("announcements").doc("weekly-schedule").onSnapshot((doc) => {
+        if (doc.exists) {
+            const data = doc.data();
+            document.getElementById('schedule-desc').innerText = data.desc || "سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.";
+            if (data.imageUrl) {
+                document.getElementById('schedule-img-area').classList.remove('hidden');
+                document.getElementById('schedule-rendered-img').src = data.imageUrl;
+                document.getElementById('schedule-rendered-img').style.display = 'block';
+                // إظهار زر عرض الصورة
+                document.getElementById('schedule-toggle-btn').classList.remove('hidden');
+                // إخفاء الصورة افتراضياً
+                document.getElementById('schedule-image-container').classList.add('hidden');
+                document.getElementById('schedule-toggle-btn').innerHTML = '▼ عرض صورة الجدول';
+            } else {
+                document.getElementById('schedule-img-area').classList.add('hidden');
+                document.getElementById('schedule-toggle-btn').classList.add('hidden');
+            }
+        }
+    }, (err) => console.error("Schedule sync error:", err));
 }
-function openLoginModal()    { document.getElementById('login-modal').classList.remove('hidden'); }
-function closeLoginModal()   { document.getElementById('login-modal').classList.add('hidden'); }
-function openStudentModal()  {
-    editingStudentId = null; selectedBase64Photo = "";
-    document.getElementById('student-modal-title').innerText = "إضافة تلميذ جديد 👦";
-    ['stu-name','stu-birth','stu-area','stu-tribe','stu-phone'].forEach(id => document.getElementById(id).value = "");
-    document.getElementById('stu-photo-file').value = "";
-    document.getElementById('photo-preview-container').classList.add('hidden');
-    document.getElementById('student-modal').classList.remove('hidden');
+
+// ══════════════════════════════════════════
+// عرض/إخفاء صورة الجدول
+// ══════════════════════════════════════════
+function toggleScheduleImage() {
+    const container = document.getElementById('schedule-image-container');
+    const btn = document.getElementById('schedule-toggle-btn');
+    container.classList.toggle('hidden');
+    if (container.classList.contains('hidden')) {
+        btn.innerHTML = '▼ عرض صورة الجدول';
+    } else {
+        btn.innerHTML = '▲ إخفاء صورة الجدول';
+    }
 }
-function closeStudentModal() { document.getElementById('student-modal').classList.add('hidden'); }
-function openQuestionModal() { document.getElementById('question-modal').classList.remove('hidden'); }
-function closeQuestionModal(){ document.getElementById('question-modal').classList.add('hidden'); }
-function openScheduleEditor(){ document.getElementById('schedule-modal').classList.remove('hidden'); }
-function closeScheduleModal(){ document.getElementById('schedule-modal').classList.add('hidden'); }
-function closePrintModal()   { document.getElementById('print-modal').classList.add('hidden'); }
+
+// ══════════════════════════════════════════
+// رفع الصور إلى Firebase Storage
+// ══════════════════════════════════════════
+function uploadFileToStorage(file, folder, callback) {
+    if (!file) { callback(null); return; }
+    const path = `${folder}/${Date.now()}_${file.name}`;
+    const ref = storage.ref(path);
+    const uploadTask = ref.put(file);
+
+    uploadTask.on('state_changed',
+        (snapshot) => {
+            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+            if (folder === 'schedules') {
+                document.getElementById('schedule-upload-progress').classList.remove('hidden');
+                document.getElementById('schedule-progress-bar').style.width = progress + '%';
+            }
+        },
+        (error) => {
+            console.error('Upload error:', error);
+            showToast("فشل رفع الصورة", "❌");
+            callback(null);
+        },
+        () => {
+            uploadTask.snapshot.ref.getDownloadURL().then(url => {
+                callback(url);
+            });
+        }
+    );
+}
+
+// ══════════════════════════════════════════
+// معالجة صورة الطالب
+// ══════════════════════════════════════════
+function handleStudentPhoto(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+        showToast("حجم الصورة كبير جداً (يجب أقل من 1MB)", "⚠️");
+        return;
+    }
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        document.getElementById('photo-preview-element').src = e.target.result;
+        document.getElementById('photo-preview-container').classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+    showToast("تم اختيار صورة الطالب", "⚡");
+}
+
+function handleSchedulePhoto(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+        showToast("حجم الصورة كبير جداً (يجب أقل من 2MB)", "⚠️");
+        return;
+    }
+    selectedScheduleFile = file;
+    showToast("تم اختيار صورة الجدول", "⚡");
+}
 
 // ══════════════════════════════════════════
 // حفظ / تعديل بيانات الطالب
@@ -621,32 +679,41 @@ async function saveStudent() {
     const btn = document.getElementById('btn-save-student');
     btn.disabled = true; btn.innerText = "جاري الحفظ...";
 
-    const payload = { name, birth, area, tribe, phone, photo: selectedBase64Photo || DEFAULT_AVATAR };
-
     try {
+        let photoUrl = null;
+        if (selectedFile) {
+            photoUrl = await new Promise((resolve) => {
+                uploadFileToStorage(selectedFile, 'students', resolve);
+            });
+        }
+
+        const payload = { name, birth, area, tribe, phone };
+        if (photoUrl) payload.photo = photoUrl;
+
         if (editingStudentId) {
             await db.collection("students").doc(editingStudentId).update(payload);
             showToast("تم تحديث معلومات التلميذ بنجاح", "✅");
         } else {
-            // حقول الحضور الجديدة للطالب (الكاملة)
-            payload.totalAttendance    = 0;  // إجمالي أيام الحضور
-            payload.totalAbsence       = 0;  // إجمالي أيام الغياب
-            payload.consecutiveStreak  = 0;  // الالتزام المتتالي الحالي
-            payload.bestStreak         = 0;  // أفضل التزام متتالي وصل إليه
-            payload.previousStreak     = 0;  // قبل آخر تسجيل (للتراجع)
-            payload.previousAbsence    = 0;  // لدعم التراجع
-            payload.questionPoints     = 0;  // نقاط الإجابات
-            payload.lastAttendanceDate = ""; // آخر يوم سُجّل
-            payload.attendanceStatus   = ""; // حالة اليوم: present / absent
+            payload.totalAttendance    = 0;
+            payload.totalAbsence       = 0;
+            payload.consecutiveStreak  = 0;
+            payload.bestStreak         = 0;
+            payload.previousStreak     = 0;
+            payload.previousAbsence    = 0;
+            payload.questionPoints     = 0;
+            payload.lastAttendanceDate = "";
+            payload.attendanceStatus   = "";
+            if (!photoUrl) payload.photo = null;
             await db.collection("students").add(payload);
             showToast("تم إضافة بطل جديد بنجاح!", "🎉");
         }
         closeStudentModal();
     } catch (err) {
         console.error(err);
-        showToast("حدث خطأ أثناء الحفظ. تحقق من حجم الصورة أو الاتصال.", "❌");
+        showToast("حدث خطأ أثناء الحفظ. تحقق من الصورة والاتصال.", "❌");
     } finally {
         btn.disabled = false; btn.innerText = "حفظ وتثبيت";
+        selectedFile = null;
     }
 }
 
@@ -662,7 +729,6 @@ function getStreakTitle(streak) {
     return "🔰 مستوى الطالب: لم يبدأ بعد";
 }
 
-// نسبة الحضور
 function calcRate(present, absent) {
     const total = present + absent;
     if (total === 0) return "لا توجد بيانات";
@@ -672,7 +738,10 @@ function calcRate(present, absent) {
 // ══════════════════════════════════════════
 // عرض بطاقات الطلاب (واجهة الجمهور)
 // ══════════════════════════════════════════
-function searchStudents() { renderStudentsView(); }
+function debouncedSearch() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(renderStudentsView, 300);
+}
 
 function renderStudentsView() {
     const container = document.getElementById('students-container-grid');
@@ -688,7 +757,6 @@ function renderStudentsView() {
         return;
     }
 
-    // ترتيب: الأعلى التزاماً ثم الأكثر نقاطاً
     filtered.sort((a, b) => (b.consecutiveStreak || 0) - (a.consecutiveStreak || 0) || (b.questionPoints || 0) - (a.questionPoints || 0));
 
     container.innerHTML = filtered.map(s => {
@@ -698,7 +766,7 @@ function renderStudentsView() {
         const points  = s.questionPoints    || 0;
         const rate    = calcRate(total, absent);
         const title   = getStreakTitle(streak);
-        const photo   = s.photo || DEFAULT_AVATAR;
+        const photo   = s.photo || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E";
 
         return `
         <div class="bg-white border border-brand-100 p-6 rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between text-center relative group">
@@ -732,13 +800,11 @@ function renderStudentsView() {
 
 // ══════════════════════════════════════════
 // منطقة إجابة الطالب على السؤال
-// (مخفية عند دخول الأستاذ للوحة التحكم)
 // ══════════════════════════════════════════
 function renderStudentAnswerZone() {
     const zone = document.getElementById('student-answer-zone');
     if (!zone) return;
 
-    // إخفاء منطقة الإجابة عند دخول الأستاذ في وضع التحكم الحقيقي
     if (isAdminActive()) {
         zone.innerHTML = "";
         return;
@@ -864,7 +930,7 @@ function renderAdminAnswersAccordion() {
     countBadge.innerText = `${current.length} طلاب أجابوا`;
 
     if (current.length === 0) {
-        content.innerHTML = `<p class="text-xs text-slate-400 text-center font-bold py-4">لا توجد إجابات على السؤال الحالي.</p>`;
+        content.innerHTML = `<p class="text-xs text-slate-200 text-center font-bold py-4">لا توجد إجابات على السؤال الحالي.</p>`;
         return;
     }
 
@@ -913,95 +979,20 @@ async function gradeStudentAnswer(answerId, studentId, isCorrect) {
 }
 
 // ══════════════════════════════════════════
-// تاريخ اليوم بصيغة YYYY-MM-DD (دقيق ولا يتأثر بالتوقيت)
+// تاريخ اليوم بصيغة YYYY-MM-DD
 // ══════════════════════════════════════════
 function getTodayDateString() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 
-// ══════════════════════════════════════════
-// جدول إدارة الطلاب (للأستاذ)
-// ══════════════════════════════════════════
-function renderAdminTableView() {
-    const body  = document.getElementById('admin-table-body');
-    if (!body) return;
-    const today = getTodayDateString();
-    body.innerHTML = '';
-
-    // ترتيب: الأعلى حضوراً أولاً
-    const sorted = [...localStudents].sort((a, b) => (b.totalAttendance || 0) - (a.totalAttendance || 0));
-
-    sorted.forEach(s => {
-        const isMarkedToday = s.lastAttendanceDate === today;
-        const statusToday   = s.attendanceStatus || "";
-        const total         = s.totalAttendance  || 0;
-        const absent        = s.totalAbsence     || 0;
-        const streak        = s.consecutiveStreak|| 0;
-        const best          = s.bestStreak       || 0;
-        const rate          = calcRate(total, absent);
-        const points        = s.questionPoints   || 0;
-        const photo         = s.photo || DEFAULT_AVATAR;
-
-        let actionCell = "";
-        if (isMarkedToday) {
-            const label = statusToday === "present"
-                ? `<span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">حاضر اليوم ✅</span>`
-                : `<span class="text-red-500 font-black text-xs bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl">غائب اليوم 🚫</span>`;
-            actionCell = `
-                <div class="flex flex-col items-center gap-1">
-                    ${label}
-                    <button onclick="undoTodayAttendance('${s.id}')" class="text-[10px] text-slate-500 underline font-bold">↩️ تراجع / تعديل</button>
-                </div>`;
-        } else {
-            actionCell = `
-                <div class="flex gap-1.5 justify-center flex-wrap">
-                    <button onclick="registerAttendance('${s.id}', true)"
-                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">✅ حاضر</button>
-                    <button onclick="registerAttendance('${s.id}', false)"
-                        class="bg-red-400 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">🚫 غائب</button>
-                </div>`;
-        }
-
-        body.innerHTML += `
-            <tr class="hover:bg-brand-50/30 transition-colors">
-                <td class="p-4 flex items-center gap-3">
-                    <img src="${photo}" class="w-10 h-10 rounded-full object-cover border border-slate-100 shadow-sm shrink-0" onerror="imgError(this)">
-                    <div>
-                        <p class="font-bold text-slate-900 text-sm">${s.name}</p>
-                        <p class="text-[10px] text-slate-400 font-bold">📞 ${s.phone || 'بلا رقم'}</p>
-                    </div>
-                </td>
-                <td class="p-4 text-center text-xs text-slate-600">
-                    <p class="font-bold">${s.tribe}</p>
-                    <p class="text-[10px] text-slate-400 mt-0.5">${s.area || 'غير محدد'}</p>
-                </td>
-                <td class="p-4 text-center text-xs space-y-1">
-                    <div class="flex justify-center gap-1 flex-wrap">
-                        <span class="bg-emerald-50 border border-emerald-100 text-emerald-700 px-2 py-1 rounded-lg font-bold">✅ ${total} حضور</span>
-                        <span class="bg-red-50 border border-red-100 text-red-500 px-2 py-1 rounded-lg font-bold">🚫 ${absent} غياب</span>
-                    </div>
-                    <div class="flex justify-center gap-1 flex-wrap mt-1">
-                        <span class="bg-brand-50 border border-brand-100 text-brand-700 px-2 py-1 rounded-lg font-bold">🔥 ${streak} متتالي</span>
-                        <span class="bg-amber-50 border border-amber-100 text-amber-600 px-2 py-1 rounded-lg font-bold">🏆 أفضل: ${best}</span>
-                    </div>
-                    <div class="text-[10px] text-slate-500 font-bold mt-1">
-                        نسبة الحضور: ${rate} | 🪙 ${points} نقطة
-                    </div>
-                </td>
-                <td class="p-4 text-center">${actionCell}</td>
-                <td class="p-4 text-center">
-                    <div class="flex justify-center gap-2">
-                        <button onclick="editStudentDetails('${s.id}')" class="text-brand-600 hover:text-brand-800 text-xs font-bold">✏️ تعديل</button>
-                        <button onclick="confirmDeleteStudent('${s.id}')" class="text-red-500 hover:text-red-700 text-xs font-bold">🗑️ حذف</button>
-                    </div>
-                </td>
-            </tr>`;
-    });
+function getDayOfWeek(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.getDay(); // 0=السبت, 1=الأحد, ..., 5=الجمعة, 6=السبت (حسب المتصفح)
 }
 
 // ══════════════════════════════════════════
-// تسجيل الحضور والغياب (المحسّن)
+// تسجيل الحضور والغياب (مع مراعاة العطلة)
 // ══════════════════════════════════════════
 async function registerAttendance(id, isPresent) {
     const s = localStudents.find(s => s.id === id);
@@ -1010,6 +1001,13 @@ async function registerAttendance(id, isPresent) {
     const today = getTodayDateString();
     if (s.lastAttendanceDate === today) {
         showToast("تم تسجيل حالة هذا الطالب لليوم بالفعل!", "⚠️");
+        return;
+    }
+
+    // التحقق من أن اليوم ليس عطلة
+    const dayOfWeek = getDayOfWeek(today);
+    if (holidayDays[dayOfWeek]) {
+        showToast("اليوم عطلة رسمية، لا يتم تسجيل حضور أو غياب", "📅");
         return;
     }
 
@@ -1027,10 +1025,10 @@ async function registerAttendance(id, isPresent) {
     if (isPresent) {
         newStreak  = oldStreak + 1;
         newTotal   = oldTotal  + 1;
-        newBest    = Math.max(oldBest, newStreak); // تحديث أفضل التزام
+        newBest    = Math.max(oldBest, newStreak);
         statusVal  = "present";
     } else {
-        newStreak  = 0;     // كسر الالتزام المتتالي
+        newStreak  = 0;
         newAbsence = oldAbsence + 1;
         statusVal  = "absent";
     }
@@ -1043,8 +1041,8 @@ async function registerAttendance(id, isPresent) {
             bestStreak        : newBest,
             lastAttendanceDate: today,
             attendanceStatus  : statusVal,
-            previousStreak    : oldStreak,   // للتراجع
-            previousAbsence   : oldAbsence,  // للتراجع
+            previousStreak    : oldStreak,
+            previousAbsence   : oldAbsence,
         });
         showToast(
             isPresent
@@ -1059,7 +1057,59 @@ async function registerAttendance(id, isPresent) {
 }
 
 // ══════════════════════════════════════════
-// التراجع عن تسجيل اليوم (المحسّن)
+// تسجيل الغياب التلقائي في نهاية اليوم
+// ══════════════════════════════════════════
+function autoRegisterAbsence() {
+    const today = getTodayDateString();
+    const dayOfWeek = getDayOfWeek(today);
+    
+    // إذا كان اليوم عطلة، لا تسجل غياب
+    if (holidayDays[dayOfWeek]) return;
+
+    localStudents.forEach(async (s) => {
+        if (s.lastAttendanceDate !== today) {
+            // الطالب لم يسجل له حضور أو غياب اليوم → غياب تلقائي
+            const oldStreak = s.consecutiveStreak || 0;
+            const oldAbsence = s.totalAbsence || 0;
+            const oldBest = s.bestStreak || 0;
+
+            try {
+                await db.collection("students").doc(s.id).update({
+                    consecutiveStreak: 0,
+                    totalAbsence: oldAbsence + 1,
+                    bestStreak: oldBest,
+                    lastAttendanceDate: today,
+                    attendanceStatus: "absent",
+                    previousStreak: oldStreak,
+                    previousAbsence: oldAbsence,
+                });
+                console.log(`تم تسجيل غياب تلقائي للطالب ${s.name}`);
+            } catch (err) {
+                console.error(`فشل تسجيل غياب تلقائي للطالب ${s.name}:`, err);
+            }
+        }
+    });
+}
+
+// تشغيل تسجيل الغياب التلقائي عند منتصف الليل
+function scheduleAutoAbsence() {
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+    const timeUntilMidnight = tomorrow - now;
+    setTimeout(() => {
+        autoRegisterAbsence();
+        // جدولة التشغيل اليومي
+        setInterval(autoRegisterAbsence, 24 * 60 * 60 * 1000);
+    }, timeUntilMidnight);
+}
+
+// بدء الجدولة عند تحميل الصفحة
+setTimeout(scheduleAutoAbsence, 1000);
+
+// ══════════════════════════════════════════
+// التراجع عن تسجيل اليوم
 // ══════════════════════════════════════════
 async function undoTodayAttendance(id) {
     const s = localStudents.find(s => s.id === id);
@@ -1067,15 +1117,12 @@ async function undoTodayAttendance(id) {
     if (!confirm(`هل تريد إلغاء تسجيل حالة ${s.name} لليوم وإعادة الضبط؟`)) return;
 
     const statusToday = s.attendanceStatus || "";
-    // نستعيد القيم السابقة المحفوظة للتراجع الدقيق
     const restoredStreak  = s.previousStreak  !== undefined ? s.previousStreak  : Math.max(0, (s.consecutiveStreak||0) - 1);
     const restoredAbsence = s.previousAbsence !== undefined ? s.previousAbsence : Math.max(0, (s.totalAbsence||0) - 1);
 
     let newTotal = s.totalAttendance || 0;
-    // إذا كان حاضراً نقلل الإجمالي
     if (statusToday === "present" && newTotal > 0) newTotal--;
 
-    // نعيد حساب أفضل streak بعد التراجع (نستخدم قيمة ما قبل)
     const newBest = Math.max(s.bestStreak || 0, restoredStreak);
 
     try {
@@ -1095,13 +1142,95 @@ async function undoTodayAttendance(id) {
 }
 
 // ══════════════════════════════════════════
+// عرض قائمة الطلاب في لوحة الأستاذ (تصميم أفقي)
+// ══════════════════════════════════════════
+function renderAdminStudentsList() {
+    const container = document.getElementById('admin-students-container');
+    if (!container) return;
+    const today = getTodayDateString();
+
+    const sorted = [...localStudents].sort((a, b) => (b.totalAttendance || 0) - (a.totalAttendance || 0));
+
+    if (sorted.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center text-slate-400 font-bold">لا يوجد طلاب مسجلون بعد.</div>`;
+        return;
+    }
+
+    container.innerHTML = sorted.map(s => {
+        const isMarkedToday = s.lastAttendanceDate === today;
+        const statusToday   = s.attendanceStatus || "";
+        const total         = s.totalAttendance  || 0;
+        const absent        = s.totalAbsence     || 0;
+        const streak        = s.consecutiveStreak|| 0;
+        const best          = s.bestStreak       || 0;
+        const rate          = calcRate(total, absent);
+        const points        = s.questionPoints   || 0;
+        const photo         = s.photo || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E";
+
+        let actionCell = "";
+        if (isMarkedToday) {
+            const label = statusToday === "present"
+                ? `<span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">حاضر ✅</span>`
+                : `<span class="text-red-500 font-black text-xs bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl">غائب 🚫</span>`;
+            actionCell = `
+                <div class="flex items-center gap-2">
+                    ${label}
+                    <button onclick="undoTodayAttendance('${s.id}')" class="text-[10px] text-slate-500 underline font-bold">↩️ تراجع</button>
+                </div>`;
+        } else {
+            actionCell = `
+                <div class="flex gap-1.5 flex-wrap">
+                    <button onclick="registerAttendance('${s.id}', true)"
+                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">✅ حاضر</button>
+                    <button onclick="registerAttendance('${s.id}', false)"
+                        class="bg-red-400 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">🚫 غائب</button>
+                </div>`;
+        }
+
+        return `
+        <div class="admin-student-row">
+            <div class="admin-row-top">
+                <div class="flex items-center gap-2 shrink-0">
+                    <img src="${photo}" class="w-8 h-8 rounded-full object-cover border border-slate-100 shadow-sm shrink-0" onerror="imgError(this)">
+                    <div>
+                        <p class="font-bold text-slate-900 text-sm">${s.name}</p>
+                        <p class="text-[10px] text-slate-400">${s.tribe} | ${s.area || 'غير محدد'}</p>
+                    </div>
+                </div>
+                <div class="text-[10px] text-slate-500 flex flex-wrap gap-1">
+                    <span>📞 ${s.phone || 'بلا رقم'}</span>
+                    <span>🎂 ${s.birth || 'غير مسجل'}</span>
+                </div>
+            </div>
+            
+            <div class="admin-row-stats">
+                <span class="stat-badge bg-emerald-50 border border-emerald-100 text-emerald-700">✅ ${total}</span>
+                <span class="stat-badge bg-red-50 border border-red-100 text-red-500">🚫 ${absent}</span>
+                <span class="stat-badge bg-brand-50 border border-brand-100 text-brand-700">🔥 ${streak}</span>
+                <span class="stat-badge bg-amber-50 border border-amber-100 text-amber-600">🏆 ${best}</span>
+                <span class="stat-badge bg-blue-50 border border-blue-100 text-blue-600">📊 ${rate}</span>
+                <span class="stat-badge bg-purple-50 border border-purple-100 text-purple-600">🪙 ${points}</span>
+            </div>
+            
+            <div class="admin-row-actions">
+                <div class="flex-1">${actionCell}</div>
+                <div class="flex gap-1">
+                    <button onclick="editStudentDetails('${s.id}')" class="text-brand-600 hover:text-brand-800 text-xs font-bold">✏️</button>
+                    <button onclick="confirmDeleteStudent('${s.id}')" class="text-red-500 hover:text-red-700 text-xs font-bold">🗑️</button>
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ══════════════════════════════════════════
 // تعديل وحذف الطالب
 // ══════════════════════════════════════════
 function editStudentDetails(id) {
     const s = localStudents.find(s => s.id === id);
     if (!s) return;
     editingStudentId = id;
-    selectedBase64Photo = s.photo || "";
+    selectedFile = null;
     document.getElementById('student-modal-title').innerText = "تعديل معلومات التلميذ ⚙️";
     document.getElementById('stu-name').value  = s.name  || "";
     document.getElementById('stu-birth').value = s.birth || "";
@@ -1109,8 +1238,8 @@ function editStudentDetails(id) {
     document.getElementById('stu-tribe').value = s.tribe || "";
     document.getElementById('stu-phone').value = s.phone || "";
     document.getElementById('stu-photo-file').value = "";
-    if (selectedBase64Photo) {
-        document.getElementById('photo-preview-element').src = selectedBase64Photo;
+    if (s.photo) {
+        document.getElementById('photo-preview-element').src = s.photo;
         document.getElementById('photo-preview-container').classList.remove('hidden');
     } else {
         document.getElementById('photo-preview-container').classList.add('hidden');
@@ -1159,88 +1288,153 @@ async function publishQuestion() {
 }
 
 // ══════════════════════════════════════════
-// نشر الجدول الدراسي
+// نشر الجدول الدراسي (مع رفع الصورة)
 // ══════════════════════════════════════════
-        async function publishSchedule() {
-            const desc = document.getElementById('schedule-desc-box').value.trim();
-            const btn = document.getElementById('btn-publish-schedule');
-            
-            btn.disabled = true;
-            btn.innerText = "جاري تثبيت الجدول...";
+async function publishSchedule() {
+    const desc = document.getElementById('schedule-desc-box').value.trim();
+    const btn = document.getElementById('btn-publish-schedule');
 
-            try {
-                await db.collection("announcements").doc("weekly-schedule").set({
-                    desc: desc || "يرجى متابعة المواعيد المحددة للدروس.",
-                    image: selectedScheduleBase64 || ""
-                });
-                showToast("تم تحديث الجدول الدراسي بنجاح ويعرض الآن للجميع", "🗓️");
-                document.getElementById('schedule-desc-box').value = "";
-                document.getElementById('schedule-file').value = "";
-                selectedScheduleBase64 = "";
-                closeScheduleModal();
-            } catch (err) {
-                console.error(err);
-                showToast("حدث خطأ أثناء تحديث الجدول", "❌");
-            } finally {
-                btn.disabled = false;
-                btn.innerText = "تثبيت الجدول";
-            }
-        }
+    btn.disabled = true;
+    btn.innerText = "جاري تثبيت الجدول...";
 
-        // استعراض بطاقة الطالب التكريمية الورقية قبل الطباعة أو الحفظ الذكي كصورة
-        function previewPrintableBadge(id) {
-            const s = localStudents.find(item => item.id === id);
-            if (s) {
-                document.getElementById('current-print-date').innerText = new Date().toLocaleDateString('ar-EG');
-                document.getElementById('print-stu-photo').src = s.photo;
-                document.getElementById('print-stu-name').innerText = s.name;
-                document.getElementById('print-stu-details').innerText = `العشيرة: ${s.tribe} | السكن: ${s.area || 'غير محدد'} | المواليد: ${s.birth || 'غير مسجلة'}`;
-                document.getElementById('print-stu-title').innerText = getStreakTitle(s.consecutiveStreak || 0);
-                document.getElementById('print-stu-points').innerText = `${s.questionPoints || 0} نقطة 🪙`;
-                document.getElementById('print-stu-streak').innerText = `${s.consecutiveStreak || 0} درس متتالي (نشاط مستمر)`;
-                document.getElementById('print-stu-total').innerText = `${s.totalAttendance || 0} يوم إجمالي الحضور`;
-
-                document.getElementById('print-modal').classList.remove('hidden');
-            }
-        }
-
-        // تحويل وتوليد بطاقة الطالب الفاخرة إلى صورة PNG حقيقية للهواتف عبر html2canvas
-        function downloadBadgeAsImage() {
-            const container = document.getElementById('print-section');
-            if (!container) return;
-
-            showToast("جاري معالجة البطاقة وتوليد الصورة...", "⚡");
-
-            html2canvas(container, {
-                useCORS: true,
-                scale: 2, // رفع دقة ووضوح الصورة لتظهر متميزة عند التنزيل
-                backgroundColor: "#ffffff"
-            }).then(canvas => {
-                const targetName = document.getElementById('print-stu-name').innerText || "تلميذ";
-                const base64Image = canvas.toDataURL("image/png");
-                
-                const downloadLink = document.createElement("a");
-                downloadLink.href = base64Image;
-                downloadLink.download = `بطاقة_درب_النور_${targetName}.png`;
-                document.body.appendChild(downloadLink);
-                downloadLink.click();
-                document.body.removeChild(downloadLink);
-
-                showToast("تم حفظ بطاقة الطالب الفخرية كصورة بنجاح! 💾", "✅");
-            }).catch(error => {
-                console.error(error);
-                showToast("عذراً، فشل توليد الصورة على هذا الهاتف", "❌");
+    try {
+        let imageUrl = null;
+        if (selectedScheduleFile) {
+            document.getElementById('schedule-upload-progress').classList.remove('hidden');
+            imageUrl = await new Promise((resolve) => {
+                uploadFileToStorage(selectedScheduleFile, 'schedules', resolve);
             });
         }
 
+        await db.collection("announcements").doc("weekly-schedule").set({
+            desc: desc || "يرجى متابعة المواعيد المحددة للدروس.",
+            imageUrl: imageUrl || ""
+        });
+        showToast("تم تحديث الجدول الدراسي بنجاح ويعرض الآن للجميع", "🗓️");
+        document.getElementById('schedule-desc-box').value = "";
+        document.getElementById('schedule-file').value = "";
+        selectedScheduleFile = null;
+        document.getElementById('schedule-upload-progress').classList.add('hidden');
+        document.getElementById('schedule-progress-bar').style.width = '0%';
+        closeScheduleModal();
+    } catch (err) {
+        console.error(err);
+        showToast("حدث خطأ أثناء تحديث الجدول", "❌");
+    } finally {
+        btn.disabled = false;
+        btn.innerText = "تثبيت الجدول";
+    }
+}
 
-</script>  ← نهاية السكربت الرئيسي
+// ══════════════════════════════════════════
+// إدارة أيام العطلة
+// ══════════════════════════════════════════
+const DAY_NAMES = [
+    "السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"
+];
 
-<!-- كود Service Worker -->
-<script>
+function openHolidayModal() {
+    const container = document.getElementById('holidays-container');
+    container.innerHTML = DAY_NAMES.map((name, index) => {
+        const isChecked = holidayDays[index] || false;
+        return `
+            <div class="flex items-center gap-3 p-2 bg-slate-50 rounded-xl">
+                <label class="flex-1 text-sm font-bold text-slate-700">${name}</label>
+                <input type="checkbox" id="holiday-${index}" ${isChecked ? 'checked' : ''} 
+                       class="w-5 h-5 text-brand-600 rounded focus:ring-brand-500">
+            </div>
+        `;
+    }).join('');
+    document.getElementById('holiday-modal').classList.remove('hidden');
+}
+
+function closeHolidayModal() {
+    document.getElementById('holiday-modal').classList.add('hidden');
+}
+
+async function saveHolidays() {
+    const newHolidays = {};
+    DAY_NAMES.forEach((_, index) => {
+        const checkbox = document.getElementById(`holiday-${index}`);
+        if (checkbox && checkbox.checked) {
+            newHolidays[index] = true;
+        }
+    });
+
+    try {
+        await db.collection("settings").doc("holidays").set(newHolidays);
+        holidayDays = newHolidays;
+        showToast("تم حفظ إعدادات العطلة بنجاح", "✅");
+        closeHolidayModal();
+    } catch (err) {
+        console.error(err);
+        showToast("فشل حفظ إعدادات العطلة", "❌");
+    }
+}
+
+// ══════════════════════════════════════════
+// استعراض بطاقة الطالب التكريمية
+// ══════════════════════════════════════════
+function previewPrintableBadge(id) {
+    const s = localStudents.find(item => item.id === id);
+    if (s) {
+        document.getElementById('current-print-date').innerText = new Date().toLocaleDateString('ar-EG');
+        document.getElementById('print-stu-photo').src = s.photo || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E";
+        document.getElementById('print-stu-name').innerText = s.name || "---";
+        document.getElementById('print-stu-details').innerText = `العشيرة: ${s.tribe || 'غير محدد'} | السكن: ${s.area || 'غير محدد'}`;
+        document.getElementById('print-stu-title').innerText = getStreakTitle(s.consecutiveStreak || 0);
+        document.getElementById('print-stu-points').innerText = `${s.questionPoints || 0} نقطة 🪙`;
+        document.getElementById('print-stu-streak').innerText = `${s.consecutiveStreak || 0} درس متتالي (نشاط مستمر)`;
+        document.getElementById('print-stu-total').innerText = `${s.totalAttendance || 0} يوم إجمالي الحضور`;
+        document.getElementById('print-stu-absent').innerText = `${s.totalAbsence || 0} يوم`;
+        document.getElementById('print-stu-rate').innerText = calcRate(s.totalAttendance || 0, s.totalAbsence || 0);
+
+        document.getElementById('print-modal').classList.remove('hidden');
+    }
+}
+
+// ══════════════════════════════════════════
+// دالة الصورة الافتراضية
+// ══════════════════════════════════════════
+function imgError(el) {
+    el.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23ede9fe'/%3E%3Ccircle cx='50' cy='36' r='19' fill='%238b5cf6'/%3E%3Cellipse cx='50' cy='88' rx='30' ry='22' fill='%238b5cf6'/%3E%3C/svg%3E";
+}
+
+// ══════════════════════════════════════════
+// فتح / إغلاق المودالات
+// ══════════════════════════════════════════
+function handleSecretLogoClick() {
+    secretClickCount++;
+    if (secretClickCount >= 3) {
+        document.getElementById('login-modal').classList.remove('hidden');
+        secretClickCount = 0;
+    } else {
+        setTimeout(() => { secretClickCount = 0; }, 2000);
+    }
+}
+function openLoginModal()    { document.getElementById('login-modal').classList.remove('hidden'); }
+function closeLoginModal()   { document.getElementById('login-modal').classList.add('hidden'); }
+function openStudentModal()  {
+    editingStudentId = null; selectedFile = null;
+    document.getElementById('student-modal-title').innerText = "إضافة تلميذ جديد 👦";
+    ['stu-name','stu-birth','stu-area','stu-tribe','stu-phone'].forEach(id => document.getElementById(id).value = "");
+    document.getElementById('stu-photo-file').value = "";
+    document.getElementById('photo-preview-container').classList.add('hidden');
+    document.getElementById('student-modal').classList.remove('hidden');
+}
+function closeStudentModal() { document.getElementById('student-modal').classList.add('hidden'); }
+function openQuestionModal() { document.getElementById('question-modal').classList.remove('hidden'); }
+function closeQuestionModal(){ document.getElementById('question-modal').classList.add('hidden'); }
+function openScheduleEditor(){ document.getElementById('schedule-modal').classList.remove('hidden'); }
+function closeScheduleModal(){ document.getElementById('schedule-modal').classList.add('hidden'); }
+function closePrintModal()   { document.getElementById('print-modal').classList.add('hidden'); }
+
+// ══════════════════════════════════════════
+// تسجيل Service Worker (PWA)
+// ══════════════════════════════════════════
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js')
-        .catch(err => console.log('SW registration failed', err));
+        .catch(err => console.log('SW registration failed:', err));
 }
 </script>
 </body>
