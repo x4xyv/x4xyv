@@ -54,6 +54,7 @@
         /* تحسين select و textarea */
         #answer-student-select { width: 100%; padding: 8px; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 14px; font-weight: bold; color: #1e293b; }
         #student-answer-text { width: 100%; padding: 10px; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 16px; min-height: 90px; resize: vertical; color: #1e293b; background-color: #f8fafc; }
+        .inline-icon { display: inline-block; width: 20px; height: 20px; object-fit: contain; vertical-align: middle; }
     </style>
 </head>
 <body class="text-slate-800 min-h-screen flex flex-col">
@@ -84,8 +85,8 @@
 <header class="bg-white border-b border-brand-50 sticky top-0 z-30 shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
         <div class="flex items-center gap-3">
-            <div onclick="handleSecretLogoClick()" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 flex items-center justify-center text-2xl shadow-md cursor-pointer select-none active:scale-95 transition-transform">
-                🕌
+            <div onclick="handleSecretLogoClick()" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 flex items-center justify-center shadow-md cursor-pointer select-none active:scale-95 transition-transform">
+                <img src="mosque (1).png" alt="مسجد" class="w-8 h-8 object-contain">
             </div>
             <div>
                 <h1 class="text-xl font-black text-brand-900 leading-none">درب النور</h1>
@@ -116,7 +117,9 @@
                     </div>
                     <!-- زر إذاعة سؤال (يظهر للأستاذ فقط) -->
                     <div id="admin-question-btn-container" class="hidden">
-                        <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📢 إذاعة سؤال</button>
+                        <button onclick="openQuestionModal()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">
+                            <img src="messages.png" alt="إذاعة" class="inline-icon w-4 h-4"> إذاعة سؤال
+                        </button>
                     </div>
                 </div>
             </div>
@@ -142,12 +145,14 @@
             <div>
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <div class="flex items-center gap-2">
-                        <span class="text-lg">🗓️</span>
+                        <img src="study-time.png" alt="جدول" class="inline-icon w-6 h-6">
                         <h4 class="font-black text-brand-950">جدول الدروس الحالي</h4>
                     </div>
                     <!-- زر تحديث الجدول (يظهر للأستاذ فقط) -->
                     <div id="admin-schedule-btn-container" class="hidden">
-                        <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">🗓️ تحديث الجدول</button>
+                        <button onclick="openScheduleEditor()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">
+                            <img src="study-time.png" alt="تحديث" class="inline-icon w-4 h-4"> تحديث الجدول
+                        </button>
                     </div>
                 </div>
                 <p id="schedule-desc" class="text-slate-500 text-sm leading-relaxed">سيقوم الأستاذ المشرف بجدولة المواعيد وتحديثها بانتظام هنا.</p>
@@ -171,7 +176,9 @@
     <section id="students-client-view" class="space-y-6">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
-                <h2 class="text-2xl font-black text-brand-950">أبطال الحوزة الصغار ⭐</h2>
+                <h2 class="text-2xl font-black text-brand-950">
+                    أبطال الحوزة الصغار <img src="student.png" alt="نجم" class="inline-icon w-6 h-6">
+                </h2>
                 <p class="text-xs text-slate-400 mt-1">اضغط على بطاقة التلميذ لمشاهدة سجل تميزه</p>
             </div>
             <input type="text" id="student-search" oninput="debouncedSearch()" placeholder="ابحث عن تلميذ..." class="w-full sm:w-64 px-4 py-3 rounded-2xl border border-brand-100 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
@@ -196,7 +203,9 @@
                 <div class="flex flex-wrap gap-2">
                     <button onclick="openStudentModal()" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">➕ إضافة تلميذ</button>
                     <!-- زر تحديد العطلة -->
-                    <button onclick="openHolidayModal()" class="bg-gray-600 hover:bg-gray-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">📅 تحديد العطلة</button>
+                    <button onclick="openHolidayModal()" class="bg-gray-600 hover:bg-gray-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-md transition-all">
+                        <img src="calendar (1).png" alt="عطلة" class="inline-icon w-4 h-4"> تحديد العطلة
+                    </button>
                 </div>
             </div>
 
@@ -271,7 +280,9 @@
 <div id="question-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
         <button onclick="closeQuestionModal()" class="absolute top-4 left-4 text-slate-400 font-bold text-lg">✕</button>
-        <h3 class="text-lg font-bold text-brand-950 mb-4">بث سؤال اليوم للطلاب 📢</h3>
+        <h3 class="text-lg font-bold text-brand-950 mb-4">
+            بث سؤال اليوم للطلاب <img src="messages.png" alt="إذاعة" class="inline-icon w-5 h-5">
+        </h3>
         <textarea id="broadcast-input-box" rows="4" class="w-full p-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 mb-4" placeholder="اكتب سؤال الدرس الجديد..."></textarea>
         <button id="btn-publish-question" onclick="publishQuestion()" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-xl shadow-md">إذاعة فورية</button>
     </div>
@@ -281,7 +292,9 @@
 <div id="schedule-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
         <button onclick="closeScheduleModal()" class="absolute top-4 left-4 text-slate-400 font-bold text-lg">✕</button>
-        <h3 class="text-lg font-bold text-brand-950 mb-4">تحديث جدول الدروس 🗓️</h3>
+        <h3 class="text-lg font-bold text-brand-950 mb-4">
+            تحديث جدول الدروس <img src="study-time.png" alt="جدول" class="inline-icon w-5 h-5">
+        </h3>
         <textarea id="schedule-desc-box" rows="3" class="w-full p-3 border border-slate-200 rounded-xl text-sm mb-3" placeholder="أدخل تفاصيل ومواعيد الدروس..."></textarea>
         <label class="text-xs font-bold text-slate-500 block mb-1">صورة الجدول (JPG / PNG فقط)</label>
         <input type="file" id="schedule-file" accept="image/jpeg,image/png,image/jpg" onchange="handleSchedulePhoto(event)" class="w-full text-xs mb-4">
@@ -296,7 +309,9 @@
 <div id="holiday-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
         <button onclick="closeHolidayModal()" class="absolute top-4 left-4 text-slate-400 font-bold text-lg">✕</button>
-        <h3 class="text-lg font-bold text-brand-950 mb-4">تحديد أيام العطلة 📅</h3>
+        <h3 class="text-lg font-bold text-brand-950 mb-4">
+            تحديد أيام العطلة <img src="calendar (1).png" alt="عطلة" class="inline-icon w-5 h-5">
+        </h3>
         <p class="text-xs text-slate-500 mb-4">اختر الأيام التي لا تداوم فيها الطلاب (لن تُحتسب في الالتزام المتتالي)</p>
         <div id="holidays-container" class="space-y-2">
             <!-- سيتم تعبئته بواسطة JavaScript -->
@@ -383,6 +398,15 @@ let adminPreviewMode = false;
 let answersAccordionExpanded = false;
 let searchTimeout = null;
 let holidayDays = {}; // تخزين أيام العطلة
+
+// أيقونات للاستخدام المتكرر
+const iconCheck = '<img src="confirmation.png" alt="تأكيد" class="inline-icon w-5 h-5">';
+const iconCancel = '<img src="cancel (1).png" alt="إلغاء" class="inline-icon w-5 h-5">';
+const iconLearning = '<img src="learning (1).png" alt="تعلم" class="inline-icon w-5 h-5">';
+const iconRocket = '<img src="rocket.png" alt="إرسال" class="inline-icon w-5 h-5">';
+const iconChange = '<img src="change.png" alt="تغيير" class="inline-icon w-5 h-5">';
+const iconHint = '<img src="hint.png" alt="تلميح" class="inline-icon w-5 h-5">';
+const iconStudent = '<img src="student.png" alt="طالب" class="inline-icon w-6 h-6">';
 
 // ══════════════════════════════════════════
 // التهيئة
@@ -829,7 +853,7 @@ function renderStudentsView() {
                 </div>
             </div>
             <div class="mt-5 pt-4 border-t border-slate-50 flex justify-between items-center text-xs">
-                <span class="text-slate-400 font-bold">🔥 ${streak} درس متتالي</span>
+                <span class="text-slate-400 font-bold">${iconChange} ${streak} درس متتالي</span>
                 <button onclick="previewPrintableBadge('${s.id}')" class="text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1">
                     📊 السجل الكامل
                 </button>
@@ -858,18 +882,18 @@ function renderStudentAnswerZone() {
     zone.innerHTML = `
         <div class="mt-4 border-t border-white/20 pt-4">
             <div class="bg-white/95 p-4 rounded-2xl shadow-sm space-y-2 text-right">
-                <label class="text-xs font-black text-brand-900 block">🧠 أرسل جوابك على السؤال:</label>
+                <label class="text-xs font-black text-brand-900 block">${iconLearning} أرسل جوابك على السؤال:</label>
                 <select id="answer-student-select" onchange="handleStudentSelectChange()"
                     class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-brand-500"
                     style="color: #1e293b; font-size: 14px;">
-                    <option value="">اختر اسمك 👦👧</option>
+                    <option value="">اختر اسمك ${iconHint}</option>
                     ${localStudents.map(s => `<option value="${s.id}">${s.name} (${s.tribe})</option>`).join('')}
                 </select>
                 <div id="answer-input-sub-container" class="space-y-2">
                     <textarea id="student-answer-text" rows="3" placeholder="اكتب إجابتك هنا..." 
                         style="width:100%; padding:10px; border-radius:12px; border:1px solid #e2e8f0; font-size:16px; min-height:90px; resize:vertical; color:#1e293b; background-color:#f8fafc;"></textarea>
                     <button onclick="submitStudentAnswer()"
-                        class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-sm shadow-md transition-all">إرسال الجواب 🚀</button>
+                        class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-sm shadow-md transition-all">إرسال الجواب ${iconRocket}</button>
                 </div>
             </div>
         </div>`;
@@ -885,7 +909,7 @@ function handleStudentSelectChange() {
         <textarea id="student-answer-text" rows="3" placeholder="اكتب إجابتك هنا..." 
             style="width:100%; padding:10px; border-radius:12px; border:1px solid #e2e8f0; font-size:16px; min-height:90px; resize:vertical; color:#1e293b; background-color:#f8fafc;"></textarea>
         <button onclick="submitStudentAnswer()"
-            class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-sm shadow-md transition-all">إرسال الجواب 🚀</button>`;
+            class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-sm shadow-md transition-all">إرسال الجواب ${iconRocket}</button>`;
 
     if (!studentId) { 
         subContainer.innerHTML = defaultInputs; 
@@ -913,7 +937,7 @@ function handleStudentSelectChange() {
         } else if (existing.status === 'correct') {
             subContainer.innerHTML = `
                 <div class="p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-xs text-emerald-800 font-bold">
-                    ✅ إجابتك صحيحة! تم منحك +1 نقطة 🪙
+                    ${iconCheck} إجابتك صحيحة! تم منحك +1 نقطة 🪙
                 </div>`;
         } else {
             subContainer.innerHTML = `
@@ -992,14 +1016,14 @@ function renderAdminAnswersAccordion() {
             action = `
                 <div class="flex gap-1.5 mt-2 md:mt-0 shrink-0">
                     <button onclick="gradeStudentAnswer('${a.id}','${a.studentId}',true)"
-                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm">✅ صحيح</button>
+                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm">${iconCheck} صحيح</button>
                     <button onclick="gradeStudentAnswer('${a.id}','${a.studentId}',false)"
-                        class="bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm">❌ خطأ</button>
+                        class="bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm">${iconCancel} خطأ</button>
                 </div>`;
         } else if (a.status === 'correct') {
-            action = `<span class="text-xs font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl shrink-0">صحيحة ✅</span>`;
+            action = `<span class="text-xs font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl shrink-0">صحيحة ${iconCheck}</span>`;
         } else {
-            action = `<span class="text-xs font-black text-red-500 bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl shrink-0">غير دقيقة ❌</span>`;
+            action = `<span class="text-xs font-black text-red-500 bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl shrink-0">غير دقيقة ${iconCancel}</span>`;
         }
         return `
             <div class="p-3 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-2">
@@ -1098,8 +1122,8 @@ async function registerAttendance(id, isPresent) {
         });
         showToast(
             isPresent
-                ? `✅ تم تسجيل حضور ${s.name} | الالتزام المتتالي: ${newStreak} درس`
-                : `🚫 تم تسجيل غياب ${s.name} | الالتزام انكسر`,
+                ? `${iconCheck} تم تسجيل حضور ${s.name} | الالتزام المتتالي: ${newStreak} درس`
+                : `${iconCancel} تم تسجيل غياب ${s.name} | الالتزام انكسر`,
             isPresent ? "✅" : "🚫"
         );
     } catch (err) {
@@ -1221,8 +1245,8 @@ function renderAdminStudentsList() {
         let actionCell = "";
         if (isMarkedToday) {
             const label = statusToday === "present"
-                ? `<span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">حاضر ✅</span>`
-                : `<span class="text-red-500 font-black text-xs bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl">غائب 🚫</span>`;
+                ? `<span class="text-emerald-600 font-black text-xs bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl">حاضر ${iconCheck}</span>`
+                : `<span class="text-red-500 font-black text-xs bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl">غائب ${iconCancel}</span>`;
             actionCell = `
                 <div class="flex items-center gap-2">
                     ${label}
@@ -1232,9 +1256,9 @@ function renderAdminStudentsList() {
             actionCell = `
                 <div class="flex gap-1.5 flex-wrap">
                     <button onclick="registerAttendance('${s.id}', true)"
-                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">✅ حاضر</button>
+                        class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">${iconCheck} حاضر</button>
                     <button onclick="registerAttendance('${s.id}', false)"
-                        class="bg-red-400 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">🚫 غائب</button>
+                        class="bg-red-400 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">${iconCancel} غائب</button>
                 </div>`;
         }
 
@@ -1256,8 +1280,8 @@ function renderAdminStudentsList() {
             </div>
             
             <div class="admin-row-stats">
-                <span class="stat-badge bg-emerald-50 border border-emerald-100 text-emerald-700">✅ حضور: ${total}</span>
-                <span class="stat-badge bg-red-50 border border-red-100 text-red-500">🚫 غياب: ${absent}</span>
+                <span class="stat-badge bg-emerald-50 border border-emerald-100 text-emerald-700">${iconCheck} حضور: ${total}</span>
+                <span class="stat-badge bg-red-50 border border-red-100 text-red-500">${iconCancel} غياب: ${absent}</span>
                 <span class="stat-badge bg-brand-50 border border-brand-100 text-brand-700">🔥 متتالي: ${streak}</span>
                 <span class="stat-badge bg-amber-50 border border-amber-100 text-amber-600">🏆 أفضل: ${best}</span>
                 <span class="stat-badge bg-blue-50 border border-blue-100 text-blue-600">📊 نسبة: ${rate}</span>
