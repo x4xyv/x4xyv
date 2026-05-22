@@ -1144,6 +1144,7 @@
 
             document.getElementById('holiday-modal')?.classList.remove('hidden');
             twemoji.parse(document.body);
+            populateAnswerDropdown();
         }
 
         function closeHolidayModal() {
@@ -1349,6 +1350,11 @@
 
             const todayStr = getBaghdadDate().string;
             body.innerHTML = '';
+
+            if (localStudents.length === 0) {
+                body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">لا توجد بيانات طلاب بعد.</td></tr>';
+                return;
+            }
 
             [...localStudents]
                 .sort((a, b) => {
@@ -1706,14 +1712,15 @@
                 adminView.classList.add('hidden');
             }
             if (studentsView) {
-                studentsView.classList.remove('hidden');
+                studentsView.classList.add('hidden');
             }
             if (answerZone) {
-                answerZone.classList.remove('hidden');
+                answerZone.classList.add('hidden');
             }
             if (gradingBox) {
                 gradingBox.classList.add('hidden');
             }
+            renderStudentsView();
         }
 
         function showAdminView() {
@@ -1734,14 +1741,16 @@
                 adminView.classList.remove('hidden');
             }
             if (studentsView) {
-                studentsView.classList.remove('hidden');
+                studentsView.classList.add('hidden');
             }
             if (answerZone) {
-                answerZone.classList.remove('hidden');
+                answerZone.classList.add('hidden');
             }
             if (gradingBox) {
                 gradingBox.classList.remove('hidden');
             }
+            renderAdminTableView();
+            renderStudentsView();
         }
 
         function showStudentPreviewOnly() {
@@ -1762,14 +1771,15 @@
                 adminView.classList.add('hidden');
             }
             if (studentsView) {
-                studentsView.classList.remove('hidden');
+                studentsView.classList.add('hidden');
             }
             if (answerZone) {
-                answerZone.classList.remove('hidden');
+                answerZone.classList.add('hidden');
             }
             if (gradingBox) {
                 gradingBox.classList.add('hidden');
             }
+            renderStudentsView();
         }
 
         function validateAdminState() {
