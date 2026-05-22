@@ -1232,6 +1232,16 @@ async function publishQuestion() {
                 showToast("عذراً، فشل توليد الصورة على هذا الهاتف", "❌");
             });
         }
-    </script>
+
+
+</script>  ← نهاية السكربت الرئيسي
+
+<!-- كود Service Worker -->
+<script>
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+        .catch(err => console.log('SW registration failed', err));
+}
+</script>
 </body>
 </html>
