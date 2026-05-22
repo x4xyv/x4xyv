@@ -1,4 +1,3 @@
-html
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -571,19 +570,26 @@ html
             };
         }
 
-        const primaryStudentsCollection = getPublicRef('students');
-        const legacyStudentsCollection = db ? db.collection('students') : createOfflineCollection();
-        const primaryConfigCollection = getPublicRef('config');
-        const legacyConfigCollection = db ? db.collection('config') : createOfflineCollection();
-        const primaryAnnouncementsCollection = getPublicRef('announcements');
-        const legacyAnnouncementsCollection = db ? db.collection('announcements') : createOfflineCollection();
-        const primaryAnswersCollection = getPublicRef('answers');
-        const legacyAnswersCollection = db ? db.collection('answers') : createOfflineCollection();
+        let studentsCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
+        let configCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
+        let announcementsCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
+        let answersCollection = createMergedCollection(createOfflineCollection(), createOfflineCollection());
 
-        const studentsCollection = createMergedCollection(primaryStudentsCollection, legacyStudentsCollection);
-        const configCollection = createMergedCollection(primaryConfigCollection, legacyConfigCollection);
-        const announcementsCollection = createMergedCollection(primaryAnnouncementsCollection, legacyAnnouncementsCollection);
-        const answersCollection = createMergedCollection(primaryAnswersCollection, legacyAnswersCollection);
+        function setupCollections() {
+            const primaryStudentsCollection = getPublicRef('students');
+            const legacyStudentsCollection = db ? db.collection('students') : createOfflineCollection();
+            const primaryConfigCollection = getPublicRef('config');
+            const legacyConfigCollection = db ? db.collection('config') : createOfflineCollection();
+            const primaryAnnouncementsCollection = getPublicRef('announcements');
+            const legacyAnnouncementsCollection = db ? db.collection('announcements') : createOfflineCollection();
+            const primaryAnswersCollection = getPublicRef('answers');
+            const legacyAnswersCollection = db ? db.collection('answers') : createOfflineCollection();
+
+            studentsCollection = createMergedCollection(primaryStudentsCollection, legacyStudentsCollection);
+            configCollection = createMergedCollection(primaryConfigCollection, legacyConfigCollection);
+            announcementsCollection = createMergedCollection(primaryAnnouncementsCollection, legacyAnnouncementsCollection);
+            answersCollection = createMergedCollection(primaryAnswersCollection, legacyAnswersCollection);
+        }
 
         const authorizedAdmins = {
             "aaaaa": "123456", "sssss": "123456", "ddddd": "123456", "fffff": "123456", "ggggg": "123456"
@@ -605,6 +611,7 @@ html
 
         window.addEventListener('DOMContentLoaded', () => {
             initializeFirebaseSafely();
+            setupCollections();
             initLiveSync();
             validateAdminState();
         });
@@ -634,6 +641,88 @@ html
                 display: `${map.year}/${map.month}/${map.day}`,
                 dayIndex: weekdayMap[weekdayKey] ?? now.getDay()
             };
+        }
+
+
+        const DEFAULT_STUDENT_PHOTO = "https://images.unsplash.com/photo-1595253638339-06d1a017a770?w=150";
+        let currentQuestionKey = "";
+
+        function escapeHtml(value = "") {
+            return String(value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function safeImageSrc(src) {
+            const value = String(src || "").trim();
+            if (!value) return DEFAULT_STUDENT_PHOTO;
+            if (/^(https?:|data:image\/|blob:)/i.test(value)) return value;
+            return DEFAULT_STUDENT_PHOTO;
+        }
+
+        function sanitizeDocId(value = "") {
+            return String(value)
+                .trim()
+                .replace(/[\/\\?#%*:|"<>.]/g, "_")
+                .replace(/\s+/g, "_")
+                .slice(0, 180) || "doc";
+        }
+
+        function resolveQuestionKey(data = {}) {
+            if (typeof data.questionKey === "string" && data.questionKey.trim()) {
+                return data.questionKey.trim();
+            }
+            if (typeof data.createdAt === "number") {
+                return `created-${data.createdAt}`;
+            }
+            if (data.text) {
+                return `legacy-${sanitizeDocId(data.text)}`;
+            }
+            return "legacy-question";
+        }
+
+        function getStudentCreationDate(student, fallbackDate = getBaghdadDate().string) {
+            if (!student || typeof student !== "object") return fallbackDate;
+
+            const directDate = typeof student.createdAtDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(student.createdAtDate)
+                ? student.createdAtDate
+                : "";
+
+            if (directDate) return directDate;
+
+            if (typeof student.createdAt === "number") {
+                const d = new Date(student.createdAt);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, "0");
+                const day = String(d.getDate()).padStart(2, "0");
+                return `${y}-${m}-${day}`;
+            }
+
+            const attendanceKeys = Object.keys(student.attendance || {})
+                .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k))
+                .sort();
+
+            if (attendanceKeys.length > 0) return attendanceKeys[0];
+
+            return fallbackDate;
+        }
+
+        function isAnswerForCurrentQuestion(answer) {
+            if (!answer) return false;
+
+            if (currentQuestionKey && answer.questionKey) {
+                return answer.questionKey === currentQuestionKey;
+            }
+
+            const currentQuestionText = document.getElementById('current-question')?.innerText?.trim() || "";
+            if (answer.questionText && currentQuestionText) {
+                return answer.questionText.trim() === currentQuestionText;
+            }
+
+            return false;
         }
 
         // نقر سري ثلاثي متتالي لفتح لوحة الأستاذة المشرفة
@@ -814,19 +903,23 @@ html
             // مزامنة وبث السؤال وتلقائياً تحديد الانتهاء بعد يوم كامل (24 ساعة)
             announcementsCollection.doc("daily-question").onSnapshot((doc) => {
                 if (doc.exists) {
-                    const data = doc.data();
+                    const data = doc.data() || {};
+                    currentQuestionKey = resolveQuestionKey(data);
                     const nowMs = Date.now();
-                    const createdMs = data.createdAt || 0;
+                    const createdMs = typeof data.createdAt === 'number' ? data.createdAt : 0;
 
-                    if (nowMs - createdMs > 24 * 60 * 60 * 1000) {
+                    if (createdMs && nowMs - createdMs > 24 * 60 * 60 * 1000) {
                         document.getElementById('current-question').innerText = "لا يوجد سؤال اليوم من الأستاذة";
                         document.getElementById('question-time').innerText = "";
+                        currentQuestionKey = "";
                     } else {
                         document.getElementById('current-question').innerText = data.text || "لا يوجد سؤال اليوم من الأستاذة";
                         document.getElementById('question-time').innerText = data.timestamp || "";
                     }
                 } else {
                     document.getElementById('current-question').innerText = "لا يوجد سؤال اليوم من الأستاذة";
+                    document.getElementById('question-time').innerText = "";
+                    currentQuestionKey = "";
                 }
                 checkAnswerStatus();
                 twemoji.parse(document.body);
@@ -873,7 +966,7 @@ html
             let limitDays = 120; // فحص 120 يوماً كحد أقصى للنشاط
             
             // تاريخ إضافة الطالب لتفادي الحساب لأيام تسبق تاريخ تواجده
-            const creationDate = student.createdAtDate || todayBaghdad.string;
+            const creationDate = getStudentCreationDate(student, todayBaghdad.string);
 
             for (let i = 0; i < limitDays; i++) {
                 const checkDate = getBaghdadDate(i);
@@ -991,6 +1084,7 @@ html
             const select = document.getElementById('ans-student-select');
             const input = document.getElementById('ans-text-input');
             const currentQuestion = document.getElementById('current-question').innerText;
+            const questionKey = currentQuestionKey || `legacy-${sanitizeDocId(currentQuestion)}`;
 
             if (!select.value || !input.value.trim()) {
                 showToast("يرجى اختيار اسمك وكتابة إجابتك أولاً!", "⚠️");
@@ -1207,7 +1301,7 @@ html
             if (!container) return;
             container.innerHTML = '';
 
-            const pending = localAnswers.filter(a => a.status === 'pending' && a.questionText === currentQuestion);
+            const pending = localAnswers.filter(a => a.status === 'pending' && isAnswerForCurrentQuestion(a));
             counter.innerText = pending.length;
 
             if (pending.length === 0) {
@@ -1219,12 +1313,12 @@ html
                 container.innerHTML += `
                     <div class="flex justify-between items-center bg-black/30 border border-white/10 p-2.5 rounded-xl text-xs gap-3">
                         <div class="text-right flex-grow">
-                            <p class="font-black text-white">${ans.studentName} <span class="text-[10px] text-brand-200">(${ans.studentTribe})</span></p>
-                            <p class="text-[11px] text-slate-100 bg-black/20 p-2 rounded-lg mt-1 break-all">${ans.answerText}</p>
+                            <p class="font-black text-white">${escapeHtml(ans.studentName || '')} <span class="text-[10px] text-brand-200">(${escapeHtml(ans.studentTribe || '')})</span></p>
+                            <p class="text-[11px] text-slate-100 bg-black/20 p-2 rounded-lg mt-1 break-all">${escapeHtml(ans.answerText || '')}</p>
                         </div>
                         <div class="flex-shrink-0 flex gap-1">
-                            <button onclick="gradeStudentAnswer('${ans.id}', '${ans.studentId}', 'correct')" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">صح ✅</button>
-                            <button onclick="gradeStudentAnswer('${ans.id}', '${ans.studentId}', 'incorrect')" class="bg-red-500 hover:bg-red-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">خطأ ❌</button>
+                            <button onclick="gradeStudentAnswer('${sanitizeDocId(ans.id)}', '${sanitizeDocId(ans.studentId)}', 'correct')" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">صح ✅</button>
+                            <button onclick="gradeStudentAnswer('${sanitizeDocId(ans.id)}', '${sanitizeDocId(ans.studentId)}', 'incorrect')" class="bg-red-500 hover:bg-red-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg">خطأ ❌</button>
                         </div>
                     </div>
                 `;
@@ -1315,7 +1409,7 @@ html
 
             const todayStr = getBaghdadDate().string;
             document.getElementById('history-today-date').innerText = `تاريخ الاستخراج: ${getBaghdadDate().display}`;
-            document.getElementById('history-stu-photo').src = s.photo;
+            document.getElementById('history-stu-photo').src = safeImageSrc(s.photo);
             document.getElementById('history-stu-name').innerText = s.name;
 
             const formattedBirth = s.birth ? s.birth.replace(/-/g, '/') : 'غير مسجل';
@@ -1329,7 +1423,7 @@ html
             const dayNames = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
             // استخراج التواريخ من تاريخ إضافة الطالب وحتى اليوم
-            const creationDate = s.createdAtDate || getBaghdadDate(30).string; // افتراضاً آخر 30 يوماً إن لم يتوفر تاريخ الإضافة
+            const creationDate = getStudentCreationDate(s, getBaghdadDate(30).string);
             const datesList = [];
 
             let tempOffset = 0;
@@ -1500,18 +1594,23 @@ html
                 area,
                 tribe,
                 phone,
-                photo: selectedBase64Photo || "https://images.unsplash.com/photo-1595253638339-06d1a017a770?w=150"
+                photo: safeImageSrc(selectedBase64Photo)
             };
 
             try {
                 if (editingStudentId) {
-                    await studentsCollection.doc(editingStudentId).update(payload);
+                    await studentsCollection.doc(editingStudentId).update({
+                        ...payload,
+                        updatedAt: Date.now()
+                    });
                     showToast("تم تحديث معلومات التلميذ بنجاح", "✅");
                 } else {
                     payload.totalAttendance = 0;
                     payload.consecutiveStreak = 0;
                     payload.points = 0; // رصيد النقاط
+                    payload.createdAt = Date.now();
                     payload.createdAtDate = getBaghdadDate().string; // تاريخ التسجيل لحساب الالتزام بدقة من اليوم الأول
+                    payload.updatedAt = Date.now();
                     await studentsCollection.add(payload);
                     showToast("تم إضافة بطل جديد بنجاح", "🎉");
                 }
@@ -1529,7 +1628,7 @@ html
             const s = localStudents.find(item => item.id === id);
             if (s) {
                 editingStudentId = id;
-                selectedBase64Photo = s.photo || "";
+                selectedBase64Photo = safeImageSrc(s.photo || "");
 
                 document.getElementById('student-modal-title').innerText = "تعديل معلومات التلميذ ⚙️";
                 document.getElementById('stu-name').value = s.name;
@@ -1581,7 +1680,8 @@ html
                 await announcementsCollection.doc("daily-question").set({
                     text: text,
                     timestamp: timeStr,
-                    createdAt: Date.now()
+                    createdAt: Date.now(),
+                    questionKey: getBaghdadDate().string
                 });
                 showToast("تم تعميم وبث السؤال بنجاح للطلاب", "📢");
                 document.getElementById('broadcast-input-box').value = "";
@@ -1627,7 +1727,7 @@ html
             if (s) {
                 const computed = calculateStreakAndAttendance(s);
                 document.getElementById('current-print-date').innerText = getBaghdadDate().display;
-                document.getElementById('print-stu-photo').src = s.photo;
+                document.getElementById('print-stu-photo').src = safeImageSrc(s.photo);
                 document.getElementById('print-stu-name').innerText = s.name;
                 document.getElementById('print-stu-details').innerText = `العشيرة: ${s.tribe} | السكن: ${s.area || 'غير حدد'} | المواليد: ${s.birth ? s.birth.replace(/-/g, '/') : 'غير مسجلة'}`;
                 document.getElementById('print-stu-title').innerText = getStreakTitle(computed.consecutiveStreak);
