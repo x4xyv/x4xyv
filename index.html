@@ -169,6 +169,9 @@
                 </div>
                 <div id="schedule-img-area" class="hidden mt-4 rounded-xl overflow-hidden border border-brand-100 bg-brand-50 flex flex-col items-center p-2">
                     <img id="schedule-rendered-img" class="w-full h-auto object-contain max-h-[350px] rounded-xl" src="" alt="جدول الدروس">
+                    <a id="download-schedule-btn" href="#" download="schedule-darb-alnoor.png" class="mt-2 text-xs font-black text-brand-600 hover:text-brand-800 flex items-center gap-1 bg-brand-50 px-3 py-1.5 rounded-xl border border-brand-100">
+                        📥 حفظ وتنزيل الجدول على الهاتف
+                    </a>
                 </div>
             </div>
         </section>
@@ -679,6 +682,40 @@
             return DEFAULT_STUDENT_PHOTO;
         }
 
+        function compressImageToDataUrl(file, maxWidth, maxHeight, quality = 0.75) {
+            return new Promise((resolve, reject) => {
+                if (!file || !file.type || !file.type.startsWith('image/')) {
+                    reject(new Error('invalid-image'));
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('read-error'));
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('image-decode-error'));
+                    img.onload = () => {
+                        let { width, height } = img;
+
+                        if (width > maxWidth || height > maxHeight) {
+                            const ratio = Math.min(maxWidth / width, maxHeight / height);
+                            width = Math.round(width * ratio);
+                            height = Math.round(height * ratio);
+                        }
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = String(reader.result || '');
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
         function sanitizeDocId(value = "") {
             return String(value)
                 .trim()
@@ -799,44 +836,56 @@
             document.getElementById('student-modal').classList.remove('hidden');
         }
 
-        function handleStudentPhoto(event) {
+        async function handleStudentPhoto(event) {
             const file = event?.target?.files?.[0];
             if (!file) return;
-            if (!/^image\/(jpeg|png|jpg)$/.test(file.type)) {
+
+            if (!/^image\/(jpeg|png|jpg)$/i.test(file.type)) {
                 showToast('الصورة يجب أن تكون JPG أو PNG فقط', '⚠️');
                 event.target.value = '';
                 return;
             }
-            const reader = new FileReader();
-            reader.onload = () => {
-                selectedBase64Photo = String(reader.result || '');
+
+            try {
+                selectedBase64Photo = await compressImageToDataUrl(file, 360, 360, 0.8);
                 const preview = document.getElementById('photo-preview-container');
                 const previewImg = document.getElementById('photo-preview-element');
                 if (preview && previewImg) {
                     previewImg.src = selectedBase64Photo;
                     preview.classList.remove('hidden');
                 }
-            };
-            reader.readAsDataURL(file);
+                showToast('تم ضغط صورة الطالب وحفظها بنجاح', '🖼️');
+            } catch (error) {
+                console.error(error);
+                showToast('تعذر معالجة صورة الطالب', '❌');
+                event.target.value = '';
+            }
         }
 
-        function handleSchedulePhoto(event) {
+        async function handleSchedulePhoto(event) {
             const file = event?.target?.files?.[0];
             if (!file) return;
-            if (!/^image\/(jpeg|png|jpg)$/.test(file.type)) {
+
+            if (!/^image\/(jpeg|png|jpg)$/i.test(file.type)) {
                 showToast('صورة الجدول يجب أن تكون JPG أو PNG فقط', '⚠️');
                 event.target.value = '';
                 return;
             }
-            const reader = new FileReader();
-            reader.onload = () => {
-                selectedScheduleBase64 = String(reader.result || '');
-                showToast('تم تحميل صورة الجدول بنجاح', '🗓️');
-            };
-            reader.readAsDataURL(file);
+
+            try {
+                selectedScheduleBase64 = await compressImageToDataUrl(file, 1280, 1280, 0.82);
+                const link = document.getElementById('download-schedule-btn');
+                if (link) link.href = selectedScheduleBase64;
+                showToast('تم ضغط صورة الجدول بنجاح', '🗓️');
+            } catch (error) {
+                console.error(error);
+                showToast('تعذر معالجة صورة الجدول', '❌');
+                event.target.value = '';
+            }
         }
 
         function showStudentView() {
+
             const adminBadge = document.getElementById('admin-badge');
             const adminView = document.getElementById('admin-master-view');
             const studentsView = document.getElementById('students-client-view');
@@ -1036,9 +1085,11 @@
             const currentSelected = select.value;
             select.innerHTML = '<option value="">اختر اسمك (بطاقتك الخاصة)...</option>';
             
-            localStudents.sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar')).forEach(s => {
-                select.innerHTML += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || '')} (${escapeHtml(s.tribe || '')})</option>`;
-            });
+            [...localStudents]
+                .sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar'))
+                .forEach(s => {
+                    select.innerHTML += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || '')} (${escapeHtml(s.tribe || '')})</option>`;
+                });
             select.value = currentSelected;
         }
 
@@ -1173,7 +1224,9 @@
             const searchVal = document.getElementById('student-search').value.toLowerCase().trim();
             container.innerHTML = '';
 
-            const filtered = localStudents.filter(s => (s.name || '').toLowerCase().includes(searchVal) || (s.tribe || '').toLowerCase().includes(searchVal));
+            const filtered = [...localStudents]
+                .filter(s => (s.name || '').toLowerCase().includes(searchVal) || (s.tribe || '').toLowerCase().includes(searchVal))
+                .sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar'));
 
             if (filtered.length === 0) {
                 container.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">لا يوجد تلاميذ يطابقون البحث حالياً.</div>`;
@@ -1220,7 +1273,9 @@
             body.innerHTML = '';
             const todayStr = getBaghdadDate().string;
 
-            localStudents.forEach(s => {
+            [...localStudents]
+                .sort((a, b) => (a.name || '').localeCompare((b.name || ''), 'ar'))
+                .forEach(s => {
                 const computed = calculateStreakAndAttendance(s);
                 const currentStatus = s.attendance ? s.attendance[todayStr] : undefined;
                 
@@ -1701,7 +1756,7 @@
                     text: text,
                     timestamp: timeStr,
                     createdAt: Date.now(),
-                    questionKey: getBaghdadDate().string
+                    questionKey: `question-${Date.now()}`
                 });
                 showToast("تم تعميم وبث السؤال بنجاح للطلاب", "📢");
                 document.getElementById('broadcast-input-box').value = "";
@@ -1728,6 +1783,8 @@
                     desc: desc || "يرجى متابعة المواعيد المحددة للدروس.",
                     image: selectedScheduleBase64 || ""
                 });
+                const link = document.getElementById('download-schedule-btn');
+                if (link) link.href = selectedScheduleBase64 || "#";
                 showToast("تم تحديث الجدول الدراسي بنجاح ويعرض الآن للجميع", "🗓️");
                 document.getElementById('schedule-desc-box').value = "";
                 document.getElementById('schedule-file').value = "";
