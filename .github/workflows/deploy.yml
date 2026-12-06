@@ -1,0 +1,40 @@
+name: Deploy server/ via SFTP
+
+on:
+  push:
+    branches:
+      - main
+
+# Do not run two deployments at the same time
+concurrency:
+  group: sftp-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install lftp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+      - name: Upload server/ contents to SFTP root (/)
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          lftp <<LFTP_SCRIPT
+          set cmd:fail-exit yes
+          set net:max-retries 3
+          set net:timeout 30
+          set sftp:auto-confirm yes
+          open --env-password -u "$SFTP_USERNAME" -p 2022 "sftp://$SFTP_HOST"
+          mirror --reverse --verbose --parallel=4 ./server/ /
+          bye
+          LFTP_SCRIPT
