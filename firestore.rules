@@ -1,0 +1,861 @@
+rules_version = '2';
+
+// ===============================================================
+// نموذج البيانات المفترض
+// ===============================================================
+// profiles/{uid}   ملف عام يقرؤه المسجّلون (بلا بريد أو هاتف). النجوم والساعات لا تتغير
+//                  إلا عبر عملية موصوفة في lastOp ويتحقق منها الخادم هنا.
+//   name, avatar, tag, grade, branch, province, bio, color, sticker : string
+//   stars,totalSec,daySec,dayNum,weekSec,weekNum,seasonSec,streak,bestStreak,
+//   lastDay,freezeDay,sessions,cancels,exams,farmDay,farmSold : int
+//   seasonId, schoolId, schoolName : string   banned : bool   createdAt : timestamp
+//   lastOp {id,t,ref,d,sec,at}
+// users/{uid}      بيانات خاصة: settings, fcmTokens, telegram (البوت فقط), seen
+//   sessions, ledger, inventory, farm, certs, comps, ach, gifts, daily, team,
+//   tasks, notes, schedule, videos, questions, exams, blocks, inbox, warnings
+// live/{uid}       الجلسة الجارية (واحدة لكل مستخدم، وقتها من الخادم)
+// days/{uid_day}   ساعات اليوم، أساس المنافسات
+// schools, friendships, chats, groups, duels, teams, leaves, tickets, reports,
+// announcements, library, questions, catalog, config, gifts, admins, adminLog,
+// guardians, parentInvites, linkRequests, challenges, challengeJoins, deletions
+// البوت يعمل عبر Admin SDK فيتجاوز هذه القواعد.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- أدوات ----------
+    function authed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isMe(u) { return authed() && request.auth.uid == u; }
+    function prof(u) { return /databases/$(database)/documents/profiles/$(u); }
+    function priv(u, c, id) { return /databases/$(database)/documents/users/$(u)/$(c)/$(id); }
+    function liveDoc(u) { return /databases/$(database)/documents/live/$(u); }
+    function active() { return authed() && get(prof(me())).data.banned == false; }
+
+    function hasRole(roles) {
+      return authed()
+        && exists(/databases/$(database)/documents/admins/$(me()))
+        && get(/databases/$(database)/documents/admins/$(me())).data.role in roles;
+    }
+    function isAdmin() { return hasRole(['owner', 'admin']); }
+    function isMod() { return hasRole(['owner', 'admin', 'mod', 'support']); }
+    function isEditor() { return hasRole(['owner', 'admin', 'content']); }
+
+    function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
+    function nat(v, hi) { return v is int && v >= 0 && v <= hi; }
+    function inc() { return request.resource.data; }
+    function only(keys) { return inc().keys().hasOnly(keys) && inc().keys().hasAll(keys); }
+    function changed(keys) { return inc().diff(resource.data).affectedKeys().hasOnly(keys); }
+    function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+
+    // اليوم الدراسي يبدأ 11:30 ليلاً بتوقيت بغداد
+    function today() { return int((request.time.toMillis() + 12600000) / 86400000); }
+    function week(d) { return int((d + 6) / 7); }
+    function season() {
+      return exists(/databases/$(database)/documents/config/app)
+        ? get(/databases/$(database)/documents/config/app).data.get('seasonId', 's1') : 's1';
+    }
+
+    function guardianOf(uid) {
+      return authed()
+        && exists(/databases/$(database)/documents/guardians/$(uid + '_' + me()))
+        && get(/databases/$(database)/documents/guardians/$(uid + '_' + me())).data.status == 'accepted';
+    }
+
+    // ---------- الاقتصاد (نظير js/econ.js) ----------
+    function basePrice() {
+      return {
+        't_blue': 50, 't_red': 100, 't_pink': 150, 't_green': 200, 't_violet': 250,
+        't_dark': 300, 't_matrix': 400, 't_ember': 500,
+        'c_pink': 150, 'c_brown': 200, 'c_silver': 400, 'c_gold': 600, 'c_diamond': 1200,
+        'c_storm': 1800, 'c_galaxy': 3000, 'c_galaxy2': 5000,
+        's_book': 40, 's_butterfly': 60, 's_earth': 80, 's_car': 120, 's_rocket': 200, 's_crown': 300,
+        'a_aurora': 50, 'a_coral': 100, 'a_cloud': 150, 'a_phoenix': 200,
+        'open_timer': 300,
+        'farm_4': 100, 'farm_5': 200, 'farm_6': 400, 'farm_7': 700, 'farm_8': 1000
+      };
+    }
+    function catalogDoc(id) { return /databases/$(database)/documents/catalog/$(id); }
+    // يستطيع المسؤول تغيير سعر عنصر أو إيقافه من مجموعة catalog
+    function priceOk(id, paid) {
+      return id in basePrice()
+        && (exists(catalogDoc(id))
+            ? (get(catalogDoc(id)).data.active == true && get(catalogDoc(id)).data.price == paid)
+            : basePrice()[id] == paid);
+    }
+    function colorBonus() {
+      return { 'default': 0, 'c_pink': 1, 'c_brown': 1, 'c_silver': 2, 'c_gold': 2,
+               'c_diamond': 3, 'c_storm': 4, 'c_galaxy': 5, 'c_galaxy2': 6 };
+    }
+    function crops() {
+      return { 'wheat': [5, 60, 9], 'tomato': [10, 120, 19], 'rose': [20, 240, 38],
+               'palm': [40, 480, 78], 'pomegranate': [80, 900, 155] };
+    }
+    function compSec() { return { 'hour': 3600, 'school': 7200, 'inst': 7200, 'both': 10800 }; }
+    function compMin() { return { 'hour': 0, 'school': 5, 'inst': 5, 'both': 6 }; }
+    function certPrice() { return { 'official': 1, 'rosy': 2, 'space': 3, 'fantasy': 3, 'royal': 3 }; }
+    function achTable() {
+      return {
+        'first_session': ['sessions', 1, 5], 'ten_sessions': ['sessions', 10, 15],
+        'hundred_sessions': ['sessions', 100, 80],
+        'h10': ['totalSec', 36000, 10], 'h50': ['totalSec', 180000, 40],
+        'h100': ['totalSec', 360000, 80], 'h500': ['totalSec', 1800000, 300],
+        'streak3': ['bestStreak', 3, 5], 'streak7': ['bestStreak', 7, 20], 'streak30': ['bestStreak', 30, 100],
+        'exam1': ['exams', 1, 10], 'exam10': ['exams', 10, 40]
+      };
+    }
+    function starsFor(sec, focus) {
+      return focus == 'deep' ? int(int(sec / 300) * 14 / 10) : int(sec / 300);
+    }
+    function penaltyOf(focus) { return { 'normal': 2, 'light': 50, 'deep': 100 }[focus]; }
+
+    // العملية الجارية على ملف المستخدم كما ستُحفظ في نهاية هذه المعاملة
+    function opAfter(u) { return getAfter(prof(u)).data.lastOp; }
+    function opIs(u, t, ref) {
+      let o = opAfter(u);
+      return o.at == request.time && o.t == t && o.ref == ref;
+    }
+
+    // ---------- الملف العام ----------
+    match /profiles/{uid} {
+      function validPublic() {
+        return str(inc().name, 2, 40) && str(inc().avatar, 1, 16)
+          && inc().tag.matches('^[A-Z0-9]{6}$')
+          && str(inc().grade, 0, 30) && str(inc().branch, 0, 30) && str(inc().province, 0, 30)
+          && str(inc().bio, 0, 160) && str(inc().color, 1, 20) && str(inc().sticker, 0, 20);
+      }
+      function zero(k) { return inc()[k] == 0; }
+      function op() { return inc().lastOp; }
+
+      function validOp() {
+        return op().keys().hasOnly(['id', 't', 'ref', 'd', 'sec', 'at'])
+          && str(op().id, 8, 40) && str(op().ref, 0, 60)
+          && op().at == request.time && resource.data.lastOp.at < request.time
+          && op().d is int && op().d == inc().stars - resource.data.stars
+          && op().sec is int && inc().stars is int && inc().stars >= 0
+          && resource.data.banned == false
+          && (op().d == 0 || existsAfter(priv(uid, 'ledger', op().id)));
+      }
+
+      // محرك القواعد يعيد حساب المتغيرات عند كل استعمال، وللطلب حد 1000 تعبير.
+      // لذلك نتحقق من اليوم والأسبوع والموسم والستريك مرة واحدة ثم نستعمل القيم المتحقق منها.
+      function addTime(sec) {
+        let n = inc(); let o = resource.data;
+        return op().sec == sec
+          && n.dayNum == today() && n.weekNum == week(n.dayNum) && n.seasonId == season()
+          && n.totalSec == o.totalSec + sec
+          && n.daySec == (o.dayNum == n.dayNum ? o.daySec : 0) + sec && n.daySec <= 72000
+          && n.weekSec == (o.weekNum == n.weekNum ? o.weekSec : 0) + sec
+          && n.seasonSec == (o.seasonId == n.seasonId ? o.seasonSec : 0) + sec;
+      }
+      function streakOk() {
+        let n = inc(); let o = resource.data;
+        return n.lastDay == n.dayNum
+          && n.streak == (o.lastDay == n.lastDay ? o.streak
+               : (n.lastDay - o.lastDay <= 2 || n.lastDay - o.freezeDay <= 2 ? o.streak + 1 : 1))
+          && n.bestStreak == (n.streak > o.bestStreak ? n.streak : o.bestStreak);
+      }
+      function firstBonus() {
+        return resource.data.lastDay == inc().lastDay ? 0
+          : (inc().streak < 7 ? inc().streak : 7) + colorBonus()[resource.data.color];
+      }
+
+      function opSession() {
+        let s = getAfter(priv(uid, 'sessions', op().id)).data;
+        return s.endedAt == request.time && op().ref == op().id
+          && addTime(s.sec) && streakOk()
+          && op().d == s.stars + firstBonus()
+          && inc().sessions == resource.data.sessions + 1
+          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
+                      'streak', 'bestStreak', 'lastDay', 'sessions', 'lastOp']);
+      }
+      function opCancel() {
+        let l = get(liveDoc(uid)).data;
+        let early = request.time < l.startedAt + duration.value(60, 's');
+        let pen = early ? 0 : penaltyOf(l.focus);
+        let cut = (!early && l.focus == 'deep') ? 7200 : 0;
+        let o = resource.data;
+        return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().ref == l.sid
+          && inc().stars == (o.stars > pen ? o.stars - pen : 0)
+          && inc().seasonSec == (o.seasonSec > cut ? o.seasonSec - cut : 0)
+          && inc().cancels == o.cancels + 1
+          && changed(['stars', 'seasonSec', 'cancels', 'lastOp']);
+      }
+      // جلسة تُركت مفتوحة بعد انتهائها بوقت طويل: تُغلق بلا احتساب ولا غرامة
+      function opExpire() {
+        let l = get(liveDoc(uid)).data;
+        return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().ref == l.sid && op().d == 0
+          && request.time > l.startedAt + duration.value(l.planSec * 2 + 10800, 's')
+          && changed(['lastOp']);
+      }
+      function opBuy() {
+        return op().sec == 0 && op().d < 0 && priceOk(op().ref, -op().d)
+          && !exists(priv(uid, 'inventory', op().ref)) && existsAfter(priv(uid, 'inventory', op().ref))
+          && changed(['stars', 'lastOp']);
+      }
+      function opComp() {
+        let c = getAfter(priv(uid, 'comps', string(today()))).data;
+        return c.at == request.time && op().ref == c.type && op().d == 0
+          && resource.data.stars >= compMin()[c.type]
+          && addTime(compSec()[c.type])
+          && changed(['totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp']);
+      }
+      function opTasks() {
+        return op().sec == 0 && op().d == 10 && op().ref == string(today())
+          && resource.data.dayNum == today() && resource.data.daySec >= 1800
+          && !exists(priv(uid, 'daily', op().ref)) && existsAfter(priv(uid, 'daily', op().ref))
+          && changed(['stars', 'lastOp']);
+      }
+      function opPlant() {
+        let p = getAfter(priv(uid, 'farm', op().ref)).data;
+        return op().sec == 0 && p.at == request.time && op().d == -crops()[p.crop][0]
+          && changed(['stars', 'lastOp']);
+      }
+      function opHarvest() {
+        let p = get(priv(uid, 'farm', op().ref)).data;
+        let c = crops()[p.crop];
+        let sold = (resource.data.farmDay == today() ? resource.data.farmSold : 0) + c[2];
+        return op().sec == 0 && !existsAfter(priv(uid, 'farm', op().ref))
+          && resource.data.totalSec - p.atSec >= c[1] * 60 && op().d == c[2]
+          && inc().farmDay == today() && inc().farmSold == sold && sold <= 200
+          && changed(['stars', 'farmDay', 'farmSold', 'lastOp']);
+      }
+      function opCert() {
+        let c = getAfter(priv(uid, 'certs', op().id)).data;
+        return op().sec == 0 && c.at == request.time && op().ref == c.tpl && op().d == -certPrice()[c.tpl]
+          && changed(['stars', 'lastOp']);
+      }
+      function opAch() {
+        let a = achTable()[op().ref];
+        return op().sec == 0 && resource.data[a[0]] >= a[1] && op().d == a[2]
+          && !exists(priv(uid, 'ach', op().ref)) && existsAfter(priv(uid, 'ach', op().ref))
+          && changed(['stars', 'lastOp']);
+      }
+      function opGift() {
+        let g = get(/databases/$(database)/documents/gifts/$(op().ref)).data;
+        return op().sec == 0 && op().d == g.stars && g.used < g.max && request.time < g.exp
+          && !exists(priv(uid, 'gifts', op().ref)) && existsAfter(priv(uid, 'gifts', op().ref))
+          && getAfter(/databases/$(database)/documents/gifts/$(op().ref)).data.used == g.used + 1
+          && changed(['stars', 'lastOp']);
+      }
+      function opExam() {
+        return op().sec == 0 && op().d == 0 && op().ref == op().id
+          && getAfter(priv(uid, 'exams', op().id)).data.at == request.time
+          && inc().exams == resource.data.exams + 1
+          && changed(['exams', 'lastOp']);
+      }
+      function opSchool() {
+        let before = resource.data.schoolId;
+        let sc = getAfter(/databases/$(database)/documents/schools/$(op().ref)).data;
+        return op().sec == 0 && sc.at == request.time && (
+          (op().t == 'sch_new' && before == '' && op().d == -500 && inc().schoolId == op().ref
+            && sc.owner == uid && sc.members == 1 && inc().schoolName == sc.name
+            && !exists(/databases/$(database)/documents/schools/$(op().ref)))
+          || (op().t == 'sch_join' && before == '' && op().d == -50 && inc().schoolId == op().ref
+            && inc().schoolName == sc.name)
+          || (op().t == 'sch_leave' && before == op().ref && op().d == -300 && sc.owner != uid
+            && inc().schoolId == '' && inc().schoolName == '')
+          || (op().t == 'sch_up' && before == op().ref && op().d == -5000 && sc.owner == uid && sc.cap == 60
+            && inc().schoolId == before && inc().schoolName == resource.data.schoolName)
+        ) && changed(['stars', 'schoolId', 'schoolName', 'lastOp']);
+      }
+
+      function runOp() {
+        return (op().t == 'session' && opSession())
+          || (op().t == 'cancel' && opCancel())
+          || (op().t == 'expire' && opExpire())
+          || (op().t == 'buy' && opBuy())
+          || (op().t == 'comp' && opComp())
+          || (op().t == 'tasks' && opTasks())
+          || (op().t == 'plant' && opPlant())
+          || (op().t == 'harvest' && opHarvest())
+          || (op().t == 'cert' && opCert())
+          || (op().t == 'ach' && opAch())
+          || (op().t == 'gift' && opGift())
+          || (op().t == 'exam' && opExam())
+          || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && opSchool());
+      }
+
+      function isEdit() {
+        return resource.data.banned == false
+          && changed(['name', 'avatar', 'grade', 'branch', 'province', 'bio', 'color', 'sticker'])
+          && validPublic()
+          && (inc().color == resource.data.color || inc().color == 'default'
+              || (inc().color in colorBonus() && exists(priv(uid, 'inventory', inc().color))))
+          && (inc().sticker == resource.data.sticker || inc().sticker == ''
+              || (inc().sticker.matches('^s_.*') && exists(priv(uid, 'inventory', inc().sticker))));
+      }
+      function isAdminEdit() {
+        return isAdmin()
+          && changed(['stars', 'banned', 'freezeDay', 'name', 'bio', 'schoolId', 'schoolName'])
+          && nat(inc().stars, 100000000) && inc().banned is bool && nat(inc().freezeDay, 200000)
+          && str(inc().name, 2, 40) && str(inc().bio, 0, 160)
+          && str(inc().schoolId, 0, 40) && str(inc().schoolName, 0, 80)
+          // لا يحظر مسؤولٌ مالكاً أو نفسه
+          && (inc().banned == resource.data.banned
+              || !exists(/databases/$(database)/documents/admins/$(uid)));
+      }
+
+      allow read: if authed();
+      allow create: if isMe(uid) && validPublic()
+        && only(['name', 'avatar', 'tag', 'grade', 'branch', 'province', 'bio', 'color', 'sticker',
+                 'stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
+                 'streak', 'bestStreak', 'lastDay', 'freezeDay', 'sessions', 'cancels', 'exams',
+                 'farmDay', 'farmSold', 'schoolId', 'schoolName', 'banned', 'createdAt', 'lastOp'])
+        && inc().stars == 20 && inc().color == 'default' && inc().sticker == ''
+        && zero('totalSec') && zero('daySec') && zero('dayNum') && zero('weekSec') && zero('weekNum')
+        && zero('seasonSec') && zero('streak') && zero('bestStreak') && zero('lastDay') && zero('freezeDay')
+        && zero('sessions') && zero('cancels') && zero('exams') && zero('farmDay') && zero('farmSold')
+        && inc().seasonId == '' && inc().schoolId == '' && inc().schoolName == ''
+        && inc().banned == false && inc().createdAt == request.time
+        && inc().lastOp == { 'id': 'init', 't': 'init', 'ref': '', 'd': 20, 'sec': 0, 'at': request.time };
+      allow update: if isMe(uid)
+        && (inc().lastOp == resource.data.lastOp ? isEdit() : (validOp() && runOp()));
+      allow update: if isAdminEdit();
+      // لا يستطيع المحظور أو الممثّل حذف ملفه وإعادة إنشائه للتهرّب
+      allow delete: if isMe(uid) && resource.data.banned == false && resource.data.schoolId == ''
+        && !exists(liveDoc(uid));
+    }
+
+    // ---------- الجلسة الجارية ----------
+    match /live/{uid} {
+      allow read: if isMe(uid) || (authed() && resource.data.pub == true);
+      allow create: if isMe(uid) && active()
+        && only(['uid', 'name', 'avatar', 'subject', 'mode', 'focus', 'planSec', 'workMin', 'breakMin',
+                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'])
+        && inc().uid == uid && inc().name == get(prof(uid)).data.name && inc().avatar == get(prof(uid)).data.avatar
+        && str(inc().subject, 1, 40) && inc().startedAt == request.time && str(inc().sid, 12, 40)
+        && inc().pub is bool && inc().pausedAt == null && inc().pausedMs == 0
+        && inc().focus in ['normal', 'light', 'deep']
+        && nat(inc().workMin, 240) && nat(inc().breakMin, 60)
+        && inc().planSec is int
+        && ((inc().mode == 'timer' && inc().planSec >= 300 && inc().planSec <= 14400)
+            || (inc().mode == 'open' && inc().planSec == 21600 && inc().focus == 'normal'
+                && exists(priv(uid, 'inventory', 'open_timer'))));
+      allow update: if isMe(uid) && inc().pub is bool && (
+        changed(['pub'])
+        || (resource.data.focus == 'normal' && resource.data.pausedAt == null
+            && changed(['pausedAt']) && inc().pausedAt == request.time)
+        || (resource.data.pausedAt != null && inc().pausedAt == null && changed(['pausedAt', 'pausedMs'])
+            && inc().pausedMs is int
+            && inc().pausedMs >= resource.data.pausedMs
+               + request.time.toMillis() - resource.data.pausedAt.toMillis() - 5000));
+      // لا تُحذف إلا ضمن إنهاء أو إلغاء محسوب
+      allow delete: if isMe(uid) && opAfter(uid).at == request.time
+        && opAfter(uid).t in ['session', 'cancel', 'expire'] && opAfter(uid).ref == resource.data.sid;
+    }
+
+    match /days/{id} {
+      function base(k) { return resource == null ? 0 : resource.data[k]; }
+      allow read: if authed();
+      allow create, update: if authed()
+        && id == me() + '_' + string(today())
+        && only(['uid', 'dayNum', 'sec', 'sessions', 'at'])
+        && inc().uid == me() && inc().dayNum == today() && inc().at == request.time
+        && (resource == null || resource.data.at < request.time)
+        && opAfter(me()).at == request.time && opAfter(me()).t in ['session', 'comp']
+        && inc().sec == base('sec') + opAfter(me()).sec
+        && inc().sessions == base('sessions') + (opAfter(me()).t == 'session' ? 1 : 0);
+    }
+
+    // ---------- بيانات المستخدم الخاصة ----------
+    match /users/{uid} {
+      allow read: if isMe(uid);
+      allow create: if isMe(uid) && inc().keys().hasOnly(['settings', 'fcmTokens', 'seen'])
+        && validPriv();
+      allow update: if isMe(uid) && changed(['settings', 'fcmTokens', 'seen']) && validPriv();
+      function validPriv() {
+        return inc().settings is map && inc().settings.size() <= 40
+          && inc().fcmTokens is list && inc().fcmTokens.size() <= 10
+          && inc().fcmTokens.toSet().size() == inc().fcmTokens.size()
+          && (inc().fcmTokens.size() == 0 || inc().fcmTokens.join('').size() <= 4000);
+      }
+      allow delete: if isMe(uid);
+
+      match /sessions/{sid} {
+        function ok() {
+          let l = get(liveDoc(uid)).data; let d = inc();
+          let ms = request.time.toMillis() - l.startedAt.toMillis();
+          return sid == l.sid && d.subject == l.subject && d.focus == l.focus && d.mode == l.mode
+            && d.planSec == l.planSec && d.startedAt == l.startedAt && d.endedAt == request.time
+            && l.pausedAt == null
+            && d.sec is int && d.sec >= 60 && d.sec <= l.planSec
+            && d.sec * 1000 <= ms - l.pausedMs + 3000
+            && ms <= (l.planSec * 2 + 10800) * 1000
+            && (l.focus == 'normal' || d.sec == l.planSec)
+            && d.stars == starsFor(d.sec, l.focus) && d.dayNum == today()
+            && !existsAfter(liveDoc(uid));
+        }
+        allow read: if isMe(uid) || guardianOf(uid) || isMod();
+        allow create: if isMe(uid)
+          && only(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note'])
+          && str(inc().note, 0, 200) && ok();
+      }
+      match /ledger/{id} {
+        allow read: if isMe(uid) || isMod();
+        allow create: if isMe(uid) && only(['t', 'ref', 'd', 'after', 'at'])
+          && opAfter(uid).id == id && opAfter(uid).at == request.time && inc().at == request.time
+          && inc().t == opAfter(uid).t && inc().ref == opAfter(uid).ref
+          && inc().d == opAfter(uid).d && inc().after == getAfter(prof(uid)).data.stars;
+        // تعديل إداري للرصيد: يظهر للطالب في سجله
+        allow create: if isAdmin() && only(['t', 'ref', 'd', 'after', 'at']) && inc().t == 'admin'
+          && str(inc().ref, 0, 60) && inc().at == request.time && inc().d is int
+          && inc().after == getAfter(prof(uid)).data.stars
+          && inc().d == inc().after - get(prof(uid)).data.stars;
+      }
+      match /inventory/{item} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && only(['price', 'at']) && inc().at == request.time
+          && opIs(uid, 'buy', item) && inc().price == -opAfter(uid).d;
+      }
+      match /farm/{plot} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && only(['crop', 'atSec', 'at']) && inc().at == request.time
+          && plot in ['1', '2', '3', '4', '5', '6', '7', '8']
+          && (plot in ['1', '2', '3'] || exists(priv(uid, 'inventory', 'farm_' + plot)))
+          && inc().crop in crops() && inc().atSec == getAfter(prof(uid)).data.totalSec
+          && opIs(uid, 'plant', plot);
+        allow delete: if isMe(uid) && opIs(uid, 'harvest', plot);
+      }
+      match /certs/{id} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && only(['tpl', 'name', 'title', 'kind', 'sec', 'dayNum', 'at'])
+          && inc().at == request.time && inc().tpl in certPrice() && str(inc().name, 2, 60) && str(inc().title, 2, 80)
+          && inc().dayNum == today() && inc().kind in ['daySec', 'seasonSec', 'totalSec']
+          && inc().sec == get(prof(uid)).data[inc().kind] && inc().sec > 0
+          && (inc().kind != 'daySec' || get(prof(uid)).data.dayNum == today())
+          && opAfter(uid).id == id && opIs(uid, 'cert', inc().tpl);
+      }
+      match /comps/{day} {
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create: if isMe(uid) && day == string(today()) && only(['type', 'n', 'at'])
+          && inc().type in compSec() && inc().n == 1 && inc().at == request.time && opIs(uid, 'comp', inc().type);
+        allow update: if isMe(uid) && day == string(today()) && changed(['n', 'at'])
+          && resource.data.type == 'hour' && resource.data.n == 1 && inc().n == 2
+          && inc().at == request.time && opIs(uid, 'comp', 'hour');
+      }
+      match /ach/{id} {
+        allow read: if authed();
+        allow create: if isMe(uid) && only(['at']) && inc().at == request.time && opIs(uid, 'ach', id);
+      }
+      match /gifts/{code} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && only(['at']) && inc().at == request.time && opIs(uid, 'gift', code);
+      }
+      match /daily/{day} {
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create: if isMe(uid) && only(['n', 'at']) && inc().at == request.time
+          && inc().n is int && inc().n >= 3 && inc().n <= 15 && opIs(uid, 'tasks', day);
+      }
+      match /exams/{id} {
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create: if isMe(uid)
+          && only(['title', 'subject', 'score', 'count', 'right', 'half', 'sec', 'wrong', 'at'])
+          && str(inc().title, 1, 120) && str(inc().subject, 1, 40) && inc().score is number
+          && inc().score >= 0 && inc().score <= 100 && nat(inc().count, 200) && nat(inc().right, 200)
+          && nat(inc().half, 200) && nat(inc().sec, 86400)
+          && inc().wrong is list && inc().wrong.size() <= 100
+          && (inc().wrong.size() == 0 || inc().wrong.join('').size() <= 6000)
+          && inc().at == request.time && opIs(uid, 'exam', id);
+        allow delete: if isMe(uid);
+      }
+      match /tasks/{id} {
+        function ok() {
+          return only(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at'])
+            && str(inc().text, 1, 80) && str(inc().subject, 0, 40) && str(inc().note, 0, 300)
+            && inc().prio in [0, 1, 2] && inc().state in ['todo', 'doing', 'done', 'later']
+            && nat(inc().dayNum, 200000) && inc().at is timestamp;
+        }
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create, update: if isMe(uid) && ok();
+        allow delete: if isMe(uid);
+      }
+      match /notes/{id} {
+        function ok() {
+          return only(['title', 'body', 'subject', 'video', 'at'])
+            && str(inc().title, 1, 120) && str(inc().body, 0, 30000) && str(inc().subject, 0, 40)
+            && str(inc().video, 0, 40) && inc().at == request.time;
+        }
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && ok();
+      }
+      match /schedule/{id} {
+        function ok() {
+          return id == 'main' && only(['items', 'exams', 'at'])
+            && inc().items is list && inc().items.size() <= 80
+            && inc().exams is list && inc().exams.size() <= 40 && inc().at == request.time;
+        }
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create, update: if isMe(uid) && ok();
+      }
+      match /videos/{id} {
+        function ok() {
+          return only(['yt', 'list', 'title', 'teacher', 'subject', 'pos', 'dur', 'done', 'at'])
+            && str(inc().yt, 0, 20) && str(inc().list, 0, 64) && str(inc().title, 1, 160)
+            && str(inc().teacher, 0, 80) && str(inc().subject, 0, 40)
+            && nat(inc().pos, 100000) && nat(inc().dur, 100000) && inc().done is bool && inc().at == request.time;
+        }
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && ok();
+      }
+      match /questions/{id} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && validQuestion();
+      }
+      match /blocks/{other} {
+        allow read, delete: if isMe(uid);
+        allow create: if isMe(uid) && other != uid && only(['name', 'at'])
+          && str(inc().name, 0, 40) && inc().at == request.time;
+      }
+      match /team/{day} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) && day == string(today()) && only(['room']) && str(inc().room, 5, 40)
+          && me() in getAfter(/databases/$(database)/documents/teams/$(inc().room)).data.members;
+      }
+      match /inbox/{id} {
+        allow read, delete: if isMe(uid);
+        allow update: if isMe(uid) && changed(['read']) && inc().read == true;
+        allow create: if isMod() && only(['title', 'body', 'url', 'type', 'read', 'at'])
+          && str(inc().title, 1, 120) && str(inc().body, 0, 1500) && str(inc().url, 0, 80)
+          && inc().type in ['star', 'info', 'warn'] && inc().read == false && inc().at == request.time;
+      }
+      match /warnings/{id} {
+        allow read: if isMe(uid) || isMod();
+        allow create: if isMod() && only(['kind', 'reason', 'at', 'by', 'appeal'])
+          && str(inc().kind, 1, 40) && str(inc().reason, 1, 300) && inc().at == request.time
+          && inc().by == me() && inc().appeal == '';
+        allow update: if isMe(uid) && changed(['appeal']) && resource.data.appeal == '' && str(inc().appeal, 1, 300);
+        allow delete: if isMod();
+      }
+    }
+
+    function validQuestion() {
+      let d = inc();
+      return only(['grade', 'subject', 'chapter', 'type', 'q', 'options', 'answer', 'steps', 'at', 'by'])
+        && str(d.grade, 0, 30) && str(d.subject, 1, 40) && str(d.chapter, 1, 80)
+        && d.type in ['mcq', 'tf', 'text'] && str(d.q, 3, 1000)
+        && d.options is list && d.options.size() <= 6
+        && (d.options.size() == 0 || d.options.join('').size() <= 1200)
+        && str(d.answer, 1, 2000) && str(d.steps, 0, 3000) && d.at == request.time && d.by == me();
+    }
+
+    // ---------- المؤسسات ----------
+    match /schools/{id} {
+      function validMeta() {
+        return str(inc().name, 3, 80) && inc().kind in ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد']
+          && inc().gov in ['حكومية', 'أهلية'] && str(inc().province, 2, 30);
+      }
+      // resource.at يمنع كتابة المؤسسة مرتين داخل معاملة واحدة
+      function fresh() { return inc().at == request.time && resource.data.at < request.time; }
+      function addHours() {
+        let w = week(today()); let o = resource.data; let same = o.weekNum == w; let p = getAfter(prof(me())).data;
+        return changed(['weekSec', 'weekNum', 'prevSec', 'prevWeek', 'totalSec', 'at'])
+          && p.schoolId == id && p.lastOp.at == request.time && p.lastOp.t in ['session', 'comp']
+          && inc().weekNum == w && inc().weekSec == (same ? o.weekSec : 0) + p.lastOp.sec
+          && inc().prevSec == (same ? o.prevSec : o.weekSec) && inc().prevWeek == (same ? o.prevWeek : o.weekNum)
+          && inc().totalSec == o.totalSec + p.lastOp.sec;
+      }
+      allow read: if authed();
+      allow create: if active() && validMeta()
+        && only(['name', 'kind', 'gov', 'province', 'owner', 'ownerName', 'members', 'cap',
+                 'weekSec', 'weekNum', 'prevSec', 'prevWeek', 'totalSec', 'at'])
+        && inc().owner == me() && inc().ownerName == get(prof(me())).data.name
+        && inc().members == 1 && inc().cap == 30 && inc().weekSec == 0 && inc().weekNum == 0
+        && inc().prevSec == 0 && inc().prevWeek == 0 && inc().totalSec == 0
+        && inc().at == request.time && opIs(me(), 'sch_new', id);
+      allow update: if authed() && fresh() && (
+          addHours()
+          || (opIs(me(), 'sch_join', id) && changed(['members', 'at'])
+              && inc().members == resource.data.members + 1 && inc().members <= resource.data.cap)
+          || (opIs(me(), 'sch_leave', id) && changed(['members', 'at']) && inc().members == resource.data.members - 1)
+          || (opIs(me(), 'sch_up', id) && changed(['cap', 'at']) && resource.data.cap == 30 && inc().cap == 60)
+          || (isAdmin() && changed(['name', 'kind', 'gov', 'province', 'cap', 'members', 'owner', 'ownerName', 'at'])
+              && validMeta() && nat(inc().cap, 500) && nat(inc().members, 500)
+              && str(inc().owner, 1, 128) && str(inc().ownerName, 0, 40)));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- الأصدقاء والدردشة ----------
+    match /friendships/{id} {
+      function mine() { return authed() && me() in resource.data.users; }
+      allow read: if authed() && (resource == null || me() in resource.data.users);
+      allow create: if active() && only(['users', 'by', 'names', 'status', 'at'])
+        && inc().users.size() == 2 && inc().users[0] < inc().users[1] && me() in inc().users
+        && id == inc().users[0] + '_' + inc().users[1]
+        && inc().by == me() && inc().status == 'pending' && inc().at == request.time
+        && inc().names is map && inc().names.keys().hasOnly(inc().users)
+        && inc().names[inc().users[0]] == get(prof(inc().users[0])).data.name
+        && inc().names[inc().users[1]] == get(prof(inc().users[1])).data.name
+        && !exists(priv(inc().users[0], 'blocks', me())) && !exists(priv(inc().users[1], 'blocks', me()));
+      allow update: if mine() && resource.data.by != me() && resource.data.status == 'pending'
+        && changed(['status']) && inc().status == 'accepted';
+      allow delete: if mine();
+    }
+    function areFriends(a, b) {
+      return exists(/databases/$(database)/documents/friendships/$(pairId(a, b)))
+        && get(/databases/$(database)/documents/friendships/$(pairId(a, b))).data.status == 'accepted';
+    }
+    function validMsg() {
+      return only(['by', 'name', 'text', 'at', 'react']) && inc().by == me()
+        && inc().name == get(prof(me())).data.name && str(inc().text, 1, 1000)
+        && inc().at == request.time && inc().react == {};
+    }
+    // كل عضو يضيف تفاعله هو فقط
+    function reacting() {
+      return changed(['react']) && inc().react is map && inc().react.size() <= 100
+        && inc().react.diff(resource.data.react).affectedKeys().hasOnly([me()])
+        && (!(me() in inc().react) || inc().react[me()] in ['👍', '❤️', '🔥', '👏', '😂', '🤲']);
+    }
+
+    match /chats/{id} {
+      function other() { return inc().users[0] == me() ? inc().users[1] : inc().users[0]; }
+      function head() {
+        return str(inc().last, 0, 80) && inc().lastAt == request.time && inc().lastBy == me();
+      }
+      allow read: if authed() && (resource == null || me() in resource.data.users);
+      allow create: if active() && only(['users', 'names', 'last', 'lastAt', 'lastBy']) && head()
+        && inc().users.size() == 2 && me() in inc().users && id == pairId(inc().users[0], inc().users[1])
+        && areFriends(inc().users[0], inc().users[1])
+        && inc().names == get(/databases/$(database)/documents/friendships/$(id)).data.names;
+      allow update: if active() && me() in resource.data.users && changed(['last', 'lastAt', 'lastBy']) && head()
+        && areFriends(resource.data.users[0], resource.data.users[1])
+        && !exists(priv(other(), 'blocks', me()));
+      match /messages/{mid} {
+        function chat() { return getAfter(/databases/$(database)/documents/chats/$(id)).data; }
+        allow read: if authed() && me() in get(/databases/$(database)/documents/chats/$(id)).data.users;
+        // الرسالة تُكتب مع ترويسة المحادثة، والترويسة هي التي تتحقق من الصداقة والحظر
+        allow create: if active() && me() in chat().users && chat().lastAt == request.time
+          && chat().lastBy == me() && validMsg();
+        allow update: if authed() && me() in chat().users && reacting();
+        allow delete: if authed() && resource.data.by == me();
+      }
+    }
+
+    match /groups/{id} {
+      function isMember() { return me() in resource.data.members; }
+      function meta() {
+        return str(inc().name, 2, 60) && str(inc().desc, 0, 300) && str(inc().subject, 0, 40)
+          && str(inc().grade, 0, 30) && inc().pub is bool;
+      }
+      // get بالرمز مسموح للانضمام؛ القائمة للعامة والأعضاء فقط
+      allow get: if authed();
+      allow list: if authed() && (resource.data.pub == true || me() in resource.data.members);
+      allow create: if active() && id.matches('^[A-Z0-9]{8}$') && meta()
+        && only(['name', 'desc', 'subject', 'grade', 'pub', 'owner', 'members', 'bot', 'last', 'lastAt', 'lastBy', 'at'])
+        && inc().owner == me() && inc().members == [me()] && inc().bot == false
+        && inc().last == '' && inc().lastAt == request.time && inc().lastBy == '' && inc().at == request.time;
+      allow update: if active() && (
+        (changed(['members']) && !isMember() && inc().members.size() <= 50
+          && inc().members == resource.data.members.concat([me()]))
+        || (changed(['members']) && isMember() && resource.data.owner != me()
+          && inc().members == resource.data.members.removeAll([me()]))
+        || (changed(['members']) && resource.data.owner == me() && me() in inc().members
+          && resource.data.members.hasAll(inc().members) && inc().members.size() == resource.data.members.size() - 1)
+        || (changed(['name', 'desc', 'subject', 'grade', 'pub']) && resource.data.owner == me() && meta())
+        || (changed(['last', 'lastAt', 'lastBy']) && isMember() && str(inc().last, 0, 80)
+          && inc().lastAt == request.time && str(inc().lastBy, 1, 40)));
+      allow delete: if authed() && (resource.data.owner == me() || isMod());
+      match /messages/{mid} {
+        function inGroup() { return me() in get(/databases/$(database)/documents/groups/$(id)).data.members; }
+        allow read: if authed() && inGroup();
+        allow create: if active() && inGroup() && validMsg();
+        allow update: if authed() && inGroup() && reacting();
+        allow delete: if authed() && (resource.data.by == me()
+          || get(/databases/$(database)/documents/groups/$(id)).data.owner == me() || isMod());
+      }
+    }
+
+    // ---------- المنافسات (النتائج والجوائز يحسبها البوت) ----------
+    match /duels/{id} {
+      allow read: if authed() && me() in resource.data.users;
+      allow create: if active()
+        && only(['users', 'from', 'to', 'names', 'days', 'status', 'startDay', 'endDay', 'at', 'notified'])
+        && inc().from == me() && inc().to != me() && inc().users == [inc().from, inc().to]
+        && areFriends(inc().from, inc().to)
+        && inc().names == get(/databases/$(database)/documents/friendships/$(pairId(inc().from, inc().to))).data.names
+        && inc().days in [1, 3, 7] && inc().status == 'pending' && inc().startDay == 0 && inc().endDay == 0
+        && inc().at == request.time && inc().notified == false;
+      allow update: if active() && resource.data.status == 'pending' && resource.data.to == me()
+        && changed(['status', 'startDay', 'endDay'])
+        && ((inc().status == 'active' && inc().startDay == today() + 1 && inc().endDay == today() + resource.data.days)
+            || (inc().status == 'declined' && inc().startDay == 0 && inc().endDay == 0));
+      allow delete: if authed() && resource.data.status == 'pending' && resource.data.from == me();
+    }
+    match /teams/{id} {
+      // a وb قائمتا الفريقين، وmembers اتحادهما
+      function slot() { return exists(priv(me(), 'team', string(today()))); }
+      function booked() { return !slot() && getAfter(priv(me(), 'team', string(today()))).data.room == id; }
+      function named(before) {
+        return inc().names.diff(before).affectedKeys().hasOnly([me()])
+          && inc().names[me()] == get(prof(me())).data.name;
+      }
+      allow read: if authed();
+      allow create: if active() && booked() && named({})
+        && only(['dayNum', 'tier', 'n', 'a', 'b', 'members', 'names', 'status', 'at'])
+        && inc().dayNum == today() && inc().tier in ['mid', 'strong'] && nat(inc().n, 500)
+        && id == string(inc().dayNum) + '_' + inc().tier + '_' + string(inc().n)
+        && inc().a == [me()] && inc().b == [] && inc().members == [me()]
+        && inc().status == 'open' && inc().at == request.time;
+      allow update: if active() && booked() && named(resource.data.names)
+        && resource.data.status == 'open' && resource.data.dayNum == today()
+        && changed(['a', 'b', 'members', 'names'])
+        && !(me() in resource.data.members)
+        && inc().members == resource.data.members.concat([me()])
+        && ((inc().a == resource.data.a.concat([me()]) && inc().b == resource.data.b)
+            || (inc().b == resource.data.b.concat([me()]) && inc().a == resource.data.a))
+        && inc().a.size() <= 10 && inc().b.size() <= 10;
+    }
+
+    // ---------- تحدي البوت ----------
+    match /challenges/{id} { allow read: if authed(); }
+    match /challengeJoins/{id} {
+      function cur() { return get(/databases/$(database)/documents/challenges/current).data; }
+      allow read: if authed() && (resource == null || resource.data.uid == me());
+      allow create: if active() && only(['uid', 'cid', 'answer', 'at'])
+        && inc().uid == me() && inc().cid == cur().challengeId && id == inc().cid + '_' + me()
+        && inc().answer == '' && inc().at == request.time
+        && cur().status == 'active' && request.time.toMillis() < cur().joinUntilUnix * 1000;
+      allow update: if active() && resource.data.uid == me() && resource.data.answer == ''
+        && changed(['answer']) && inc().answer in ['done', 'missed']
+        && cur().challengeId == resource.data.cid && cur().status == 'completed';
+    }
+    match /linkRequests/{uid} {
+      allow read: if isMe(uid);
+      allow create, update: if isMe(uid) && only(['code', 'status', 'at'])
+        && inc().code.matches('^[A-Z0-9]{8}$') && inc().status == 'pending' && inc().at == request.time
+        && (resource == null || resource.data.status != 'pending'
+            || resource.data.at < request.time - duration.value(10, 's'));
+      allow delete: if isMe(uid);
+    }
+
+    // طلب حذف الحساب: البوت يمسح ما تبقى من بيانات المستخدم
+    match /deletions/{uid} {
+      allow create, update: if isMe(uid) && only(['at']) && inc().at == request.time;
+    }
+
+    // ---------- ولي الأمر ----------
+    match /parentInvites/{code} {
+      allow get: if authed();
+      allow create: if active() && code.matches('^[A-Z0-9]{10}$') && only(['uid', 'name', 'exp'])
+        && inc().uid == me() && inc().name == get(prof(me())).data.name
+        && inc().exp > request.time && inc().exp < request.time + duration.value(2, 'h');
+      allow delete: if authed() && resource.data.uid == me();
+    }
+    match /guardians/{id} {
+      allow read: if authed() && (resource == null || resource.data.student == me() || resource.data.parent == me());
+      allow create: if authed() && only(['student', 'parent', 'studentName', 'parentName', 'status', 'code', 'at'])
+        && inc().parent == me() && inc().student != me() && id == inc().student + '_' + me()
+        && inc().status == 'pending' && inc().at == request.time && str(inc().code, 10, 10)
+        && get(/databases/$(database)/documents/parentInvites/$(inc().code)).data.uid == inc().student
+        && get(/databases/$(database)/documents/parentInvites/$(inc().code)).data.exp > request.time
+        && inc().studentName == get(prof(inc().student)).data.name
+        && inc().parentName == get(prof(me())).data.name;
+      allow update: if authed() && resource.data.student == me() && resource.data.status == 'pending'
+        && changed(['status']) && inc().status == 'accepted';
+      allow delete: if authed() && (resource.data.student == me() || resource.data.parent == me());
+    }
+
+    // ---------- الدعم والإشراف ----------
+    match /tickets/{id} {
+      allow read: if authed() && (resource.data.uid == me() || isMod());
+      allow create: if authed() && only(['uid', 'name', 'kind', 'text', 'status', 'reply', 'at', 'notified'])
+        && inc().uid == me() && str(inc().name, 1, 40) && inc().kind in ['مشكلة', 'اقتراح', 'سؤال', 'اعتراض']
+        && str(inc().text, 5, 1500) && inc().status == 'new' && inc().reply == ''
+        && inc().at == request.time && inc().notified == false;
+      allow update: if isMod() && changed(['status', 'reply', 'notified'])
+        && inc().status in ['new', 'open', 'closed'] && str(inc().reply, 0, 1500) && inc().notified is bool;
+    }
+    match /reports/{id} {
+      allow read: if isMod();
+      allow create: if active() && only(['by', 'target', 'targetName', 'kind', 'text', 'status', 'at', 'notified'])
+        && inc().by == me() && str(inc().target, 1, 128) && str(inc().targetName, 0, 60)
+        && inc().kind in ['إساءة', 'تحرش', 'انتحال', 'رسائل مزعجة', 'غش', 'محتوى تعليمي خاطئ', 'أخرى']
+        && str(inc().text, 0, 1200) && inc().status == 'new' && inc().at == request.time && inc().notified == false;
+      allow update: if isMod() && changed(['status']) && inc().status in ['new', 'done', 'dismissed'];
+    }
+    match /leaves/{id} {
+      allow read: if authed() && (resource.data.uid == me() || isMod());
+      allow create: if active() && only(['uid', 'name', 'kind', 'fromDay', 'toDay', 'reason', 'status', 'at', 'note'])
+        && inc().uid == me() && inc().name == get(prof(me())).data.name
+        && inc().kind in ['مرض', 'سفر', 'ظرف عائلي', 'امتحانات', 'أخرى']
+        && inc().fromDay is int && inc().toDay is int && inc().fromDay >= today() - 1
+        && inc().toDay >= inc().fromDay && inc().toDay <= inc().fromDay + 14
+        && str(inc().reason, 3, 300) && inc().status == 'new' && inc().at == request.time && inc().note == '';
+      allow update: if (isMod() && changed(['status', 'note']) && inc().status in ['accepted', 'rejected'] && str(inc().note, 0, 200))
+        || (authed() && resource.data.uid == me() && resource.data.status == 'new'
+            && changed(['status']) && inc().status == 'cancelled');
+    }
+
+    // ---------- المحتوى ----------
+    match /announcements/{id} {
+      function ok() {
+        return only(['title', 'body', 'kind', 'pinned', 'toTelegram', 'sent', 'by', 'at'])
+          && str(inc().title, 2, 120) && str(inc().body, 1, 3000) && inc().kind in ['إعلان', 'فعالية', 'خبر', 'تنبيه']
+          && inc().pinned is bool && inc().toTelegram is bool && inc().sent is bool
+          && str(inc().by, 1, 60) && inc().at is timestamp;
+      }
+      allow read: if authed();
+      allow create: if isEditor() && ok() && inc().at == request.time && inc().sent == false;
+      allow update: if isEditor() && ok() && inc().at == resource.data.at && inc().sent == resource.data.sent;
+      allow delete: if isEditor();
+    }
+    match /library/{id} {
+      function ok() {
+        return only(['yt', 'list', 'title', 'teacher', 'subject', 'grade', 'chapter', 'at'])
+          && str(inc().yt, 0, 20) && str(inc().list, 0, 64) && str(inc().title, 2, 160)
+          && str(inc().teacher, 1, 80) && str(inc().subject, 1, 40) && str(inc().grade, 0, 30)
+          && str(inc().chapter, 0, 80) && inc().at == request.time;
+      }
+      allow read: if authed();
+      allow create, update: if isEditor() && ok();
+      allow delete: if isEditor();
+    }
+    match /questions/{id} {
+      allow read: if authed();
+      allow create, update: if hasRole(['owner', 'admin', 'content', 'exams']) && validQuestion();
+      allow delete: if hasRole(['owner', 'admin', 'content', 'exams']);
+    }
+    match /catalog/{id} {
+      allow read: if authed();
+      allow create, update: if isAdmin() && id in basePrice() && only(['price', 'active'])
+        && nat(inc().price, 10000000) && inc().price > 0 && inc().active is bool;
+      allow delete: if isAdmin();
+    }
+    match /config/{id} {
+      allow read: if authed();
+      allow create, update: if isAdmin() && id == 'app'
+        && only(['seasonId', 'seasonName', 'seasonEnd', 'notice'])
+        && inc().seasonId.matches('^[a-z0-9]{1,20}$') && str(inc().seasonName, 1, 60)
+        && str(inc().seasonEnd, 0, 10) && str(inc().notice, 0, 300);
+    }
+    match /gifts/{code} {
+      allow get: if authed();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && code.matches('^[A-Z0-9]{10}$') && only(['stars', 'max', 'used', 'exp', 'at'])
+        && nat(inc().stars, 5000) && inc().stars > 0 && nat(inc().max, 10000) && inc().max > 0
+        && inc().used == 0 && inc().exp is timestamp && inc().at == request.time;
+      allow update: if authed() && changed(['used']) && inc().used == resource.data.used + 1
+        && inc().used <= resource.data.max && opIs(me(), 'gift', code)
+        && !exists(priv(me(), 'gifts', code)) && existsAfter(priv(me(), 'gifts', code));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- الإدارة ----------
+    match /admins/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      // المالك وحده يوزّع الأدوار، ولا ينشئ مالكاً آخر. أول مالك يعيّنه البوت.
+      allow create, update: if hasRole(['owner']) && uid != me() && only(['role', 'name', 'at'])
+        && inc().role in ['admin', 'mod', 'support', 'content', 'exams'] && str(inc().name, 1, 60)
+        && inc().at == request.time;
+      allow delete: if hasRole(['owner']) && uid != me();
+    }
+    match /adminLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isMod() && only(['by', 'byName', 'act', 'target', 'detail', 'at'])
+        && inc().by == me() && str(inc().byName, 1, 60) && str(inc().act, 1, 60)
+        && str(inc().target, 0, 128) && str(inc().detail, 0, 500) && inc().at == request.time;
+    }
+  }
+}

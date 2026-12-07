@@ -1,0 +1,17 @@
+{
+  "indexes": [
+    { "collectionGroup": "profiles", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "dayNum", "order": "ASCENDING" }, { "fieldPath": "daySec", "order": "DESCENDING" } ] },
+    { "collectionGroup": "profiles", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "weekNum", "order": "ASCENDING" }, { "fieldPath": "weekSec", "order": "DESCENDING" } ] },
+    { "collectionGroup": "profiles", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "seasonId", "order": "ASCENDING" }, { "fieldPath": "seasonSec", "order": "DESCENDING" } ] },
+    { "collectionGroup": "schools", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "weekNum", "order": "ASCENDING" }, { "fieldPath": "weekSec", "order": "DESCENDING" } ] },
+    { "collectionGroup": "days", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "dayNum", "order": "ASCENDING" } ] },
+    { "collectionGroup": "live", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "pub", "order": "ASCENDING" }, { "fieldPath": "startedAt", "order": "DESCENDING" } ] }
+  ],
+  "fieldOverrides": []
+}

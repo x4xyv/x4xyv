@@ -1,0 +1,183 @@
+// قوالب آمنة (كل قيمة تُهرَّب تلقائياً)، أيقونات، نوافذ، تنسيق أرقام وأوقات.
+const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => MAP[c]);
+class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
+export const raw = s => new Raw(s);
+const part = v => Array.isArray(v) ? v.map(part).join('') : v instanceof Raw ? v.s : v === false || v == null ? '' : esc(v);
+export const html = (s, ...v) => new Raw(s.reduce((a, x, i) => a + x + (i < v.length ? part(v[i]) : ''), ''));
+export const $ = (q, r = document) => r.querySelector(q);
+export const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+export const put = (el, h) => { if (el) el.innerHTML = part(h); return el; };
+
+const P = {
+  orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>',
+  trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8 5v14M16 5v14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M9 5l7 7-7 7"/>', go: '<path d="M15 5l-7 7 7 7"/>', star: '<path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/>',
+  flame: '<path d="M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 1.500 1.500 2 2 2C10.500 8 11 5 12 3z"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>', cal: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  chart: '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>', medal: '<circle cx="12" cy="15" r="5"/><path d="M8.500 10.500L6 3h4l2 5 2-5h4l-2.500 7.500"/>',
+  cert: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 8h7M7 11h4M15 16v5l2-1.500L19 21v-5"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  swords: '<path d="M5 4l10 10M19 4L9 14M4 16l4 4M20 16l-4 4M6 18l3-3M18 18l-3-3"/>', school: '<path d="M3 20h18M5 20V10l7-5 7 5v10M10 20v-5h4v5"/>',
+  sprout: '<path d="M12 21v-9M12 12C12 8 9 6 5 6c0 4 3 6 7 6M12 14c0-4 3-6 7-6 0 4-3 6-7 6"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  bag: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14a6 6 0 0 1 3.500 6"/>',
+  video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500v5l4.500-2.500z"/>', exam: '<path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4M9 18h6"/>',
+  note: '<path d="M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 12h5"/>', file: '<path d="M4 6h6l2 2h8v11H4z"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .8-1 1.700M12 17h.01"/>', shield: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',
+  send: '<path d="M20 4L4 11l6 2.500L12.500 20z"/>', flag: '<path d="M5 21V4h12l-2 4 2 4H5"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', gift: '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10 2.500 12 7c2-4.500 5-4 5-2.500S15 7 12 7"/>', link: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
+  share: '<path d="M12 15V4M8 7.500L12 4l4 3.500M5 13v7h14v-7"/>', print: '<path d="M7 9V4h10v5M6 17H4V9h16v8h-2M7 14h10v6H7z"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  float: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M5 19l1.400-1.400M17.600 6.400L19 5"/>',
+  out: '<path d="M14 4h5v16h-5M4 12h11M8 8l-4 4 4 4"/>', search: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l5 5"/>', camera: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>', tg: '<path d="M21 4L3 11.500l5.500 2L18 7l-7 8 6.500 5z"/>',
+};
+export const icon = (n, c = '') => raw(`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`);
+
+// ---- تنسيق ----
+const nf = new Intl.NumberFormat('en-US');
+export const num = n => nf.format(Math.round(n || 0));
+/** عدد مع معدود عربي صحيح: [مفرد، مثنى، جمع (3–10)، تمييز (11+)] */
+export function count(n, [one, two, few, many]) {
+  n = Math.round(n);
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const r = n % 100;
+  return `${num(n)} ${r >= 3 && r <= 10 ? few : r === 0 || r === 1 || r === 2 ? one.split(' ')[0] : many}`;
+}
+export const STAR = ['نجمة واحدة', 'نجمتان', 'نجوم', 'نجمة'];
+export const DAY = ['يوم واحد', 'يومان', 'أيام', 'يوماً'];
+export const stars = n => count(n, STAR);
+export const hm = sec => {
+  const m = Math.floor((sec || 0) / 60), h = Math.floor(m / 60);
+  return h ? (m % 60 ? `${num(h)}س ${m % 60}د` : `${num(h)}س`) : `${m}د`;
+};
+export const mmss = sec => {
+  const s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600), p = x => String(x).padStart(2, '0');
+  return (h ? h + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+};
+export const WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const toDate = t => t?.toDate ? t.toDate() : new Date(t);
+export const dateStr = t => t ? toDate(t).toLocaleDateString('ar-IQ-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+export const dateUTC = d => d.toLocaleDateString('ar-IQ-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const timeStr = t => t ? toDate(t).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '';
+export function ago(t) {
+  if (!t) return 'الآن';
+  const m = Math.floor((Date.now() - toDate(t)) / 60000);
+  if (m < 1) return 'الآن';
+  if (m < 60) return `قبل ${m} د`;
+  if (m < 1440) return `قبل ${Math.floor(m / 60)} س`;
+  return m < 10080 ? `قبل ${Math.floor(m / 1440)} ي` : dateStr(t);
+}
+
+// ---- إشعار سفلي ونوافذ ----
+let tt;
+export function toast(msg, bad) {
+  const e = $('#toast');
+  e.textContent = msg;
+  e.className = 'on' + (bad ? ' bad' : '');
+  clearTimeout(tt);
+  tt = setTimeout(() => { e.className = ''; }, bad ? 5200 : 3200);
+}
+
+const FB_ERR = {
+  'permission-denied': 'رفض الخادم العملية. حدّث الصفحة ثم أعد المحاولة.',
+  unavailable: 'لا يوجد اتصال بالإنترنت. أعد المحاولة عند عودته.',
+  'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحين.',
+  'auth/email-already-in-use': 'هذا البريد مسجل. ادخل بدل إنشاء حساب.',
+  'auth/weak-password': 'كلمة المرور قصيرة. اكتب 6 أحرف أو أكثر.',
+  'auth/invalid-email': 'صيغة البريد غير صحيحة.',
+  'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت.',
+  'auth/too-many-requests': 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.',
+  'auth/requires-recent-login': 'سجّل الخروج ثم ادخل من جديد قبل هذه العملية.',
+  'auth/operation-not-allowed': 'طريقة الدخول هذه غير مفعّلة في المشروع.',
+  'auth/configuration-not-found': 'خدمة الحسابات غير مفعّلة في مشروع Firebase.',
+};
+export const errText = e => e?.constructor?.name === 'OpError' ? e.message : FB_ERR[e?.code] || 'تعذر إتمام العملية. أعد المحاولة.';
+/** يشغّل عملية مع تعطيل الزر وعرض الخطأ. يعيد undefined عند الفشل. */
+export async function busy(btn, fn, okMsg) {
+  if (btn?.disabled) return undefined;
+  if (btn) { btn.disabled = true; btn.classList.add('wait'); }
+  try {
+    const r = await fn();
+    if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+    return r ?? true;
+  } catch (e) {
+    console.warn(e);
+    toast(errText(e), true);
+    return undefined;
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('wait'); }
+  }
+}
+
+export function sheet(title, body, { wide } = {}) {
+  const d = document.createElement('dialog');
+  d.className = 'sheet' + (wide ? ' wide' : '');
+  put(d, html`<header><h2>${title}</h2><button class="ib" data-close aria-label="إغلاق">${icon('x')}</button></header><div class="sb">${body}</div>`);
+  document.body.append(d);
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+  return d;
+}
+export const ask = (title, text, yes = 'تأكيد', danger = false) => new Promise(res => {
+  const d = sheet(title, html`<p class="lead">${text}</p><div class="row end"><button class="btn" data-close>رجوع</button><button class="btn ${danger ? 'danger' : 'pri'}" data-yes>${yes}</button></div>`);
+  let ok = false;
+  $('[data-yes]', d).onclick = () => { ok = true; d.close(); };
+  d.addEventListener('close', () => res(ok));
+});
+
+/** نموذج في نافذة. fields: [{k,label,type,opts,val,max,min,ph,req}] ؛ onSave يعيد false لإبقاء النافذة. */
+export function form(title, fields, saveLabel, onSave) {
+  const d = sheet(title, html`<form class="form">${fields.map(field)}<button class="btn pri block">${saveLabel}</button></form>`);
+  $('form', d).onsubmit = async e => {
+    e.preventDefault();
+    const v = readForm(e.target, fields);
+    if (await busy(e.submitter, () => onSave(v)) !== undefined) d.close();
+  };
+  return d;
+}
+export function field(f) {
+  const a = raw(`name="${esc(f.k)}" id="f_${esc(f.k)}" ${f.req === false ? '' : 'required'} ${f.max ? `${f.type === 'number' ? 'max' : 'maxlength'}="${f.max}"` : ''} ${f.min != null ? `${f.type === 'number' ? 'min' : 'minlength'}="${f.min}"` : ''} ${f.ltr ? 'dir="ltr"' : ''}`);
+  const v = f.val ?? '';
+  if (f.type === 'check') return html`<label class="chk"><input type="checkbox" name="${f.k}" ${v ? raw('checked') : ''}><span>${f.label}</span></label>`;
+  const ctl = f.type === 'select'
+    ? html`<select ${a}>${f.opts.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return html`<option value="${ov}" ${String(ov) === String(v) ? raw('selected') : ''}>${ol}</option>`; })}</select>`
+    : f.type === 'area' ? html`<textarea ${a} rows="${f.rows || 4}" placeholder="${f.ph}">${v}</textarea>`
+      : html`<input ${a} type="${f.type || 'text'}" value="${v}" placeholder="${f.ph}" ${f.list ? raw(`list="l_${esc(f.k)}"`) : ''}>${f.list ? html`<datalist id="l_${f.k}">${f.list.map(x => html`<option value="${x}">`)}</datalist>` : ''}`;
+  return html`<label class="fld"><span>${f.label}</span>${ctl}${f.hint ? html`<small>${f.hint}</small>` : ''}</label>`;
+}
+export const readForm = (form, fields) => Object.fromEntries(fields.map(f => {
+  const el = form.elements[f.k];
+  return [f.k, f.type === 'check' ? el.checked : f.type === 'number' ? Number(el.value) : el.value.trim()];
+}));
+
+export const empty = (ic, title, text, btn) => html`<div class="empty">${icon(ic)}<h3>${title}</h3><p>${text}</p>${btn || ''}</div>`;
+export const head = (title, sub, act) => html`<header class="vh"><div><h1>${title}</h1>${sub ? html`<p>${sub}</p>` : ''}</div>${act || ''}</header>`;
+export const bar = (pct, cls = '') => html`<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, pct * 100)).toFixed(1)}%"></i></div>`;
+
+/** المدار: العنصر البصري المميز. الكوكب يدور على مداره بقدر التقدم، والأقمار علامات الجلسات. */
+export function orbit(pct, { size = 280, moons = [], inner = '', cls = '' } = {}) {
+  const r = 120, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct)), at = (x, rr = r) => { const a = x * 2 * Math.PI - Math.PI / 2; return [140 + rr * Math.cos(a), 140 + rr * Math.sin(a)]; };
+  const [px, py] = at(p);
+  return html`<div class="orbit ${cls}" style="--sz:${size}px"><svg viewBox="0 0 280 280" aria-hidden="true">
+    <circle class="o3" cx="140" cy="140" r="137"/><circle class="o2" cx="140" cy="140" r="104"/><circle class="o1" cx="140" cy="140" r="${r}"/>
+    <circle class="op" cx="140" cy="140" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${(c * (1 - p)).toFixed(2)}" transform="rotate(-90 140 140)"/>
+    ${moons.map(m => { const [x, y] = at(Math.min(1, m)); return raw(`<circle class="om" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.500"/>`); })}
+    <g class="pl" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><circle r="11"/><ellipse rx="18" ry="5" transform="rotate(-24)"/></g></svg><div class="oi">${inner}</div></div>`;
+}
+
+export function download(name, text, type = 'text/plain') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+export async function share(text, url = location.origin) {
+  try { if (navigator.share) return await navigator.share({ text, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  await navigator.clipboard?.writeText(`${text}\n${url}`);
+  toast('نُسخ النص. الصقه حيث تريد.');
+}
+export async function copy(t) { await navigator.clipboard?.writeText(t); toast('تم النسخ.'); }

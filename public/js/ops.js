@@ -1,0 +1,407 @@
+// كل العمليات التي تغيّر النجوم أو الساعات. كل دالة معاملة واحدة ذرّية،
+// وfirestore.rules يعيد حساب النتيجة نفسها ويرفض أي اختلاف.
+import {
+  db, doc, collection, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, getDoc,
+  writeBatch, increment,
+} from './fb.js';
+import * as E from './econ.js';
+
+// ---- ساعة الخادم ----
+export const clock = { offset: 0, now() { return Date.now() + this.offset; } };
+export const today = () => E.dayNumOf(clock.now());
+
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function randCode(n) {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(b, x => ALPHA[x % 32]).join('');
+}
+const newId = () => randCode(20);
+
+export class OpError extends Error {}
+const fail = m => { throw new OpError(m); };
+
+export const R = {
+  profile: u => doc(db, 'profiles', u),
+  user: u => doc(db, 'users', u),
+  live: u => doc(db, 'live', u),
+  sub: (u, c, id) => doc(db, 'users', u, c, String(id)),
+  subs: (u, c) => collection(db, 'users', u, c),
+};
+
+async function syncClock(uid) {
+  // فرق ساعة الجهاز عن الخادم يُقاس بكتابة طابع زمني وقراءته
+  const t0 = Date.now();
+  await updateDoc(R.user(uid), { seen: serverTimestamp() });
+  const t1 = Date.now();
+  const s = await getDoc(R.user(uid));
+  const ms = s.data()?.seen?.toMillis?.();
+  if (ms) clock.offset = ms - (t0 + t1) / 2;
+}
+
+export async function ensureAccount(uid, info) {
+  const u = await getDoc(R.user(uid));
+  if (!u.exists()) await setDoc(R.user(uid), { settings: {}, fcmTokens: [], seen: serverTimestamp() });
+  const p = await getDoc(R.profile(uid));
+  if (!p.exists()) {
+    if (!info) return false;
+    await setDoc(R.profile(uid), {
+      name: info.name, avatar: info.avatar || '🧑‍🚀', tag: randCode(6),
+      grade: info.grade || '', branch: info.branch || '', province: info.province || '', bio: '',
+      color: 'default', sticker: '', stars: E.WELCOME_STARS,
+      totalSec: 0, daySec: 0, dayNum: 0, weekSec: 0, weekNum: 0, seasonSec: 0, seasonId: '',
+      streak: 0, bestStreak: 0, lastDay: 0, freezeDay: 0, sessions: 0, cancels: 0, exams: 0,
+      farmDay: 0, farmSold: 0, schoolId: '', schoolName: '', banned: false, createdAt: serverTimestamp(),
+      lastOp: { id: 'init', t: 'init', ref: '', d: E.WELCOME_STARS, sec: 0, at: serverTimestamp() },
+    });
+  }
+  await syncClock(uid).catch(() => {});
+  return true;
+}
+
+// ---- نواة العمليات ----
+async function seasonId(tx) {
+  const c = await tx.get(doc(db, 'config', 'app'));
+  return c.exists() ? c.data().seasonId || E.SEASON_DEFAULT : E.SEASON_DEFAULT;
+}
+
+function commit(tx, uid, p, { id = newId(), t, ref = '', stars = p.stars, sec = 0, patch = {} }) {
+  const d = stars - p.stars;
+  if (stars < 0) fail(`رصيدك ${p.stars} نجمة ولا يكفي لهذه العملية.`);
+  const at = serverTimestamp();
+  tx.update(R.profile(uid), { ...patch, stars, lastOp: { id, t, ref: String(ref), d, sec, at } });
+  if (d !== 0) tx.set(R.sub(uid, 'ledger', id), { t, ref: String(ref), d, after: stars, at });
+  return d;
+}
+
+function timePatch(p, sec, season, day) {
+  const week = E.weekNumOf(day);
+  const daySec = (p.dayNum === day ? p.daySec : 0) + sec;
+  if (daySec > E.MAX_DAY_SEC) fail('بلغت الحد الأعلى لساعات اليوم (20 ساعة).');
+  return {
+    totalSec: p.totalSec + sec, dayNum: day, daySec,
+    weekNum: week, weekSec: (p.weekNum === week ? p.weekSec : 0) + sec,
+    seasonId: season, seasonSec: (p.seasonId === season ? p.seasonSec : 0) + sec,
+  };
+}
+
+// يقرأ مستندات الساعات قبل أي كتابة ثم يعيد دالة تكتبها
+async function timeDocs(tx, uid, p, day) {
+  const dRef = doc(db, 'days', `${uid}_${day}`);
+  const d = await tx.get(dRef);
+  const sRef = p.schoolId ? doc(db, 'schools', p.schoolId) : null;
+  const s = sRef ? await tx.get(sRef) : null;
+  return (sec, isSession) => {
+    const at = serverTimestamp();
+    tx.set(dRef, {
+      uid, dayNum: day, sec: (d.data()?.sec || 0) + sec,
+      sessions: (d.data()?.sessions || 0) + (isSession ? 1 : 0), at,
+    });
+    if (s?.exists()) {
+      const o = s.data(), week = E.weekNumOf(day), same = o.weekNum === week;
+      tx.update(sRef, {
+        weekNum: week, weekSec: (same ? o.weekSec : 0) + sec,
+        prevSec: same ? o.prevSec : o.weekSec, prevWeek: same ? o.prevWeek : o.weekNum,
+        totalSec: o.totalSec + sec, at,
+      });
+    }
+  };
+}
+
+// ضغطتان سريعتان على زرين مختلفين تتصادمان على الملف نفسه، فننفذ العمليات واحدة تلو الأخرى
+let queue = Promise.resolve();
+const run = fn => { const r = queue.then(() => runTransaction(db, fn)); queue = r.catch(() => {}); return r; };
+async function profileIn(tx, uid) {
+  const s = await tx.get(R.profile(uid));
+  if (!s.exists()) fail('تعذر العثور على حسابك.');
+  if (s.data().banned) fail('حسابك موقوف. راسل الدعم للاعتراض.');
+  return s.data();
+}
+
+// ---- الجلسات ----
+export async function startSession(uid, o) {
+  return run(async tx => {
+    const p = await profileIn(tx, uid);
+    if ((await tx.get(R.live(uid))).exists()) fail('لديك جلسة جارية. أنهها أولاً.');
+    const open = o.mode === 'open';
+    tx.set(R.live(uid), {
+      uid, name: p.name, avatar: p.avatar, subject: o.subject, mode: o.mode, focus: open ? 'normal' : o.focus,
+      planSec: open ? E.OPEN_CAP : o.planSec, workMin: o.workMin || 0, breakMin: o.breakMin || 0,
+      startedAt: serverTimestamp(), sid: newId(), pub: o.pub !== false, pausedAt: null, pausedMs: 0,
+    });
+  });
+}
+
+export const setPaused = (uid, live, on) => updateDoc(R.live(uid), on
+  ? { pausedAt: serverTimestamp() }
+  : { pausedAt: null, pausedMs: Math.round(live.pausedMs + clock.now() - live.pausedAt.toMillis() + 1500) });
+
+export const setLivePublic = (uid, pub) => updateDoc(R.live(uid), { pub });
+
+/** ثواني التركيز الفعلية ومرحلة المؤقت الحالية، من المستند نفسه دون أي عدّاد محلي. */
+export function sessionState(l, now = clock.now()) {
+  const start = l.startedAt?.toMillis?.() ?? now;
+  const pausedNow = l.pausedAt ? now - l.pausedAt.toMillis() : 0;
+  const run = Math.max(0, (now - start - l.pausedMs - pausedNow) / 1000);
+  const w = l.workMin * 60, b = l.breakMin * 60;
+  let focus, phase = 'work', left, round = 1;
+  if (!w || !b) { focus = Math.min(run, l.planSec); left = l.planSec - focus; } else {
+    const cyc = w + b, k = Math.floor(run / cyc), r = run - k * cyc;
+    focus = Math.min(k * w + Math.min(r, w), l.planSec);
+    round = k + 1;
+    if (r < w) left = Math.min(w - r, l.planSec - focus);
+    else { phase = 'break'; left = cyc - r; }
+  }
+  const done = focus >= l.planSec;
+  const expired = now - start > (l.planSec * 2 + E.FINISH_GRACE) * 1000;
+  return { focus: Math.floor(focus), total: l.planSec, phase: done ? 'done' : phase, left: Math.max(0, left), round, done, expired, paused: !!l.pausedAt, elapsed: (now - start) / 1000 };
+}
+
+export async function finishSession(uid, note = '') {
+  return run(async tx => {
+    const p = await profileIn(tx, uid);
+    const ls = await tx.get(R.live(uid));
+    if (!ls.exists()) fail('لا توجد جلسة جارية.');
+    const l = ls.data(), st = sessionState(l);
+    if (st.expired) fail('انتهت صلاحية هذه الجلسة.');
+    if (st.paused) fail('استأنف الجلسة قبل إنهائها.');
+    const sec = st.focus;
+    if (sec < 60) fail('لا تُحفظ جلسة أقل من دقيقة.');
+    if (l.focus !== 'normal' && sec < l.planSec) fail('هذا النمط لا يُنهى قبل اكتمال المدة.');
+    const day = today(), season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
+    const streak = E.nextStreak(p, day), stars = E.starsFor(sec, l.focus), bonus = E.dayBonus(p, day, streak);
+    tx.set(R.sub(uid, 'sessions', l.sid), {
+      subject: l.subject, focus: l.focus, mode: l.mode, planSec: l.planSec, startedAt: l.startedAt,
+      endedAt: serverTimestamp(), sec, stars, dayNum: day, note: note.slice(0, 200),
+    });
+    commit(tx, uid, p, {
+      id: l.sid, t: 'session', ref: l.sid, stars: p.stars + stars + bonus, sec,
+      patch: {
+        ...timePatch(p, sec, season, day), streak, lastDay: day,
+        bestStreak: Math.max(streak, p.bestStreak), sessions: p.sessions + 1,
+      },
+    });
+    writeTime(sec, true);
+    tx.delete(R.live(uid));
+    return { sec, stars, bonus, streak, subject: l.subject, focus: l.focus };
+  });
+}
+
+export async function cancelSession(uid) {
+  return run(async tx => {
+    const p = await profileIn(tx, uid);
+    const ls = await tx.get(R.live(uid));
+    if (!ls.exists()) fail('لا توجد جلسة جارية.');
+    const l = ls.data(), st = sessionState(l);
+    tx.delete(R.live(uid));
+    if (st.expired) { commit(tx, uid, p, { t: 'expire', ref: l.sid }); return { pen: 0, expired: true }; }
+    const early = st.elapsed < 60, f = E.FOCUS[l.focus];
+    const pen = early ? 0 : f.pen, cut = early ? 0 : f.penSec || 0;
+    const stars = Math.max(0, p.stars - pen);
+    commit(tx, uid, p, {
+      t: 'cancel', ref: l.sid, stars,
+      patch: { cancels: p.cancels + 1, seasonSec: Math.max(0, p.seasonSec - cut) },
+    });
+    return { pen: p.stars - stars, cut };
+  });
+}
+
+// ---- التعويض والمهام والشهادات والإنجازات ----
+export async function compensate(uid, type) {
+  const c = E.COMP[type];
+  return run(async tx => {
+    const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'comps', day);
+    const cur = (await tx.get(ref)).data();
+    if (cur && cur.type !== type) fail('استخدمت نوعاً آخر من التعويض اليوم.');
+    if (cur && cur.n >= c.max) fail('استنفدت تعويض اليوم.');
+    if (p.stars < c.min) fail(`يشترط رصيد ${c.min} نجوم أو أكثر.`);
+    const season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
+    if (cur) tx.update(ref, { n: cur.n + 1, at: serverTimestamp() });
+    else tx.set(ref, { type, n: 1, at: serverTimestamp() });
+    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, patch: timePatch(p, c.sec, season, day) });
+    writeTime(c.sec, false);
+    return c.sec;
+  });
+}
+
+export const claimTasks = (uid, n) => run(async tx => {
+  const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'daily', day);
+  if ((await tx.get(ref)).exists()) fail('استلمت مكافأة مهام اليوم.');
+  if (n < E.TASK_MIN) fail(`أكمل ${E.TASK_MIN} مهام على الأقل.`);
+  if (p.dayNum !== day || p.daySec < E.TASK_MIN_SEC) fail('ادرس 30 دقيقة اليوم لاستلام المكافأة.');
+  tx.set(ref, { n: Math.min(n, E.TASK_MAX), at: serverTimestamp() });
+  return commit(tx, uid, p, { t: 'tasks', ref: day, stars: p.stars + E.TASK_REWARD });
+});
+
+export const makeCert = (uid, { tpl, name, title, kind }) => run(async tx => {
+  const p = await profileIn(tx, uid), id = newId(), day = today();
+  const sec = kind === 'daySec' && p.dayNum !== day ? 0 : p[kind];
+  if (!sec) fail('لا توجد ساعات مسجلة لهذه الفترة بعد.');
+  const c = { tpl, name, title, kind, sec, dayNum: day };
+  tx.set(R.sub(uid, 'certs', id), { ...c, at: serverTimestamp() });
+  commit(tx, uid, p, { id, t: 'cert', ref: tpl, stars: p.stars - E.CERTS[tpl].price });
+  return { id, ...c };
+});
+
+export const claimAch = (uid, id) => run(async tx => {
+  const p = await profileIn(tx, uid), a = E.ACH[id], ref = R.sub(uid, 'ach', id);
+  if ((await tx.get(ref)).exists()) fail('استلمت هذا الإنجاز.');
+  if (p[a.f] < a.n) fail('لم تكتمل شروط الإنجاز بعد.');
+  tx.set(ref, { at: serverTimestamp() });
+  return commit(tx, uid, p, { t: 'ach', ref: id, stars: p.stars + a.s });
+});
+
+export const saveExam = (uid, r) => run(async tx => {
+  const p = await profileIn(tx, uid), id = newId();
+  tx.set(R.sub(uid, 'exams', id), { ...r, at: serverTimestamp() });
+  commit(tx, uid, p, { id, t: 'exam', ref: id, patch: { exams: p.exams + 1 } });
+  return id;
+});
+
+export const redeemGift = (uid, code) => run(async tx => {
+  const p = await profileIn(tx, uid), g = await tx.get(doc(db, 'gifts', code));
+  if (!g.exists()) fail('رمز الهدية غير صحيح.');
+  const d = g.data(), mine = R.sub(uid, 'gifts', code);
+  if ((await tx.get(mine)).exists()) fail('استلمت هذه الهدية من قبل.');
+  if (d.used >= d.max) fail('نفدت هذه الهدية.');
+  if (d.exp.toMillis() < clock.now()) fail('انتهت صلاحية هذه الهدية.');
+  tx.set(mine, { at: serverTimestamp() });
+  tx.update(g.ref, { used: d.used + 1 });
+  return commit(tx, uid, p, { t: 'gift', ref: code, stars: p.stars + d.stars });
+});
+
+// ---- المتجر والمزرعة ----
+export const buy = (uid, item) => run(async tx => {
+  const p = await profileIn(tx, uid), ref = R.sub(uid, 'inventory', item);
+  const c = await tx.get(doc(db, 'catalog', item));
+  if ((await tx.get(ref)).exists()) fail('تملك هذا العنصر.');
+  if (c.exists() && !c.data().active) fail('هذا العنصر متوقف حالياً.');
+  const price = c.exists() ? c.data().price : E.ITEM[item].price;
+  tx.set(ref, { price, at: serverTimestamp() });
+  return commit(tx, uid, p, { t: 'buy', ref: item, stars: p.stars - price });
+});
+
+export const plant = (uid, plot, crop) => run(async tx => {
+  const p = await profileIn(tx, uid), ref = R.sub(uid, 'farm', plot);
+  if ((await tx.get(ref)).exists()) fail('هذه القطعة مزروعة.');
+  tx.set(ref, { crop, atSec: p.totalSec, at: serverTimestamp() });
+  return commit(tx, uid, p, { t: 'plant', ref: plot, stars: p.stars - E.CROPS[crop].cost });
+});
+
+export const harvest = (uid, plot) => run(async tx => {
+  const p = await profileIn(tx, uid), ref = R.sub(uid, 'farm', plot), f = (await tx.get(ref)).data();
+  if (!f) fail('القطعة فارغة.');
+  const c = E.CROPS[f.crop], day = today();
+  if (p.totalSec - f.atSec < c.min * 60) fail('لم ينضج المحصول بعد.');
+  const sold = (p.farmDay === day ? p.farmSold : 0) + c.value;
+  if (sold > E.FARM_DAILY_CAP) fail('بلغت حد البيع اليومي. عد غداً.');
+  tx.delete(ref);
+  return commit(tx, uid, p, { t: 'harvest', ref: plot, stars: p.stars + c.value, patch: { farmDay: day, farmSold: sold } });
+});
+
+// ---- المؤسسات ----
+export const createSchool = (uid, m) => run(async tx => {
+  const p = await profileIn(tx, uid);
+  if (p.schoolId) fail('أنت عضو في مؤسسة. غادرها أولاً.');
+  const id = newId();
+  tx.set(doc(db, 'schools', id), {
+    ...m, owner: uid, ownerName: p.name, members: 1, cap: E.SCHOOL.cap,
+    weekSec: 0, weekNum: 0, prevSec: 0, prevWeek: 0, totalSec: 0, at: serverTimestamp(),
+  });
+  commit(tx, uid, p, { t: 'sch_new', ref: id, stars: p.stars - E.SCHOOL.create, patch: { schoolId: id, schoolName: m.name } });
+  return id;
+});
+
+export const schoolOp = (uid, id, what) => run(async tx => {
+  const p = await profileIn(tx, uid), ref = doc(db, 'schools', id), s = (await tx.get(ref)).data();
+  if (!s) fail('المؤسسة غير موجودة.');
+  const at = serverTimestamp();
+  if (what === 'join') {
+    if (p.schoolId) fail('أنت عضو في مؤسسة. غادرها أولاً.');
+    if (s.members >= s.cap) fail('اكتملت مقاعد هذه المؤسسة.');
+    tx.update(ref, { members: s.members + 1, at });
+    return commit(tx, uid, p, { t: 'sch_join', ref: id, stars: p.stars - E.SCHOOL.join, patch: { schoolId: id, schoolName: s.name } });
+  }
+  if (what === 'leave') {
+    if (s.owner === uid) fail('ممثل المؤسسة لا يستطيع المغادرة.');
+    tx.update(ref, { members: s.members - 1, at });
+    return commit(tx, uid, p, { t: 'sch_leave', ref: id, stars: p.stars - E.SCHOOL.leave, patch: { schoolId: '', schoolName: '' } });
+  }
+  tx.update(ref, { cap: E.SCHOOL.capUp, at });
+  return commit(tx, uid, p, { t: 'sch_up', ref: id, stars: p.stars - E.SCHOOL.upgrade });
+});
+
+// ---- التحدي الجماعي 10 ضد 10 ----
+export async function joinTeam(uid, tier) {
+  const day = today();
+  for (let n = 0; n < 60; n++) {
+    const id = `${day}_${tier}_${n}`;
+    const ok = await run(async tx => {
+      const p = await profileIn(tx, uid), slot = R.sub(uid, 'team', day), ref = doc(db, 'teams', id);
+      if ((await tx.get(slot)).exists()) fail('اخترت تحدي اليوم من قبل.');
+      const s = await tx.get(ref), t = s.data();
+      if (t && t.members.length >= 20) return false;
+      tx.set(slot, { room: id });
+      if (!t) {
+        tx.set(ref, { dayNum: day, tier, n, a: [uid], b: [], members: [uid], names: { [uid]: p.name }, status: 'open', at: serverTimestamp() });
+      } else {
+        const side = t.a.length <= t.b.length ? 'a' : 'b';
+        tx.update(ref, { [side]: [...t[side], uid], members: [...t.members, uid], names: { ...t.names, [uid]: p.name } });
+      }
+      return true;
+    });
+    if (ok) return id;
+  }
+  fail('كل الغرف ممتلئة الآن. حاول لاحقاً.');
+}
+
+// ---- التواصل ----
+export const pairId = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+
+export async function requestFriend(me, meName, uid, name) {
+  const users = [me, uid].sort();
+  await setDoc(doc(db, 'friendships', pairId(me, uid)), {
+    users, by: me, names: { [me]: meName, [uid]: name }, status: 'pending', at: serverTimestamp(),
+  });
+}
+
+export async function sendDM(me, meName, friendship, text) {
+  const id = pairId(...friendship.users), ref = doc(db, 'chats', id), b = writeBatch(db);
+  const head = { last: text.slice(0, 80), lastAt: serverTimestamp(), lastBy: me };
+  if ((await getDoc(ref)).exists()) b.update(ref, head);
+  else b.set(ref, { users: friendship.users, names: friendship.names, ...head });
+  b.set(doc(collection(ref, 'messages')), { by: me, name: meName, text, at: serverTimestamp(), react: {} });
+  await b.commit();
+}
+
+export async function sendGroup(me, meName, gid, text) {
+  const ref = doc(db, 'groups', gid), b = writeBatch(db);
+  b.set(doc(collection(ref, 'messages')), { by: me, name: meName, text, at: serverTimestamp(), react: {} });
+  b.update(ref, { last: text.slice(0, 80), lastAt: serverTimestamp(), lastBy: meName });
+  await b.commit();
+}
+
+export async function createGroup(uid, g) {
+  const id = randCode(8);
+  await setDoc(doc(db, 'groups', id), {
+    ...g, owner: uid, members: [uid], bot: false, last: '', lastAt: serverTimestamp(), lastBy: '', at: serverTimestamp(),
+  });
+  return id;
+}
+export const groupMembers = (gid, fn) => run(async tx => {
+  const ref = doc(db, 'groups', gid), g = (await tx.get(ref)).data();
+  if (!g) fail('لا توجد مجموعة بهذا الرمز.');
+  const members = fn(g.members);
+  if (members.length > 50) fail('المجموعة ممتلئة.');
+  if (members.length !== g.members.length) tx.update(ref, { members });
+});
+
+// ---- ربط تيليغرام وتحدي البوت ----
+export const requestLink = (uid, code) =>
+  setDoc(doc(db, 'linkRequests', uid), { code, status: 'pending', at: serverTimestamp() });
+
+export const joinChallenge = (uid, cid) =>
+  setDoc(doc(db, 'challengeJoins', `${cid}_${uid}`), { uid, cid, answer: '', at: serverTimestamp() });
+export const answerChallenge = (uid, cid, answer) =>
+  updateDoc(doc(db, 'challengeJoins', `${cid}_${uid}`), { answer });
+
+export { increment, deleteDoc };

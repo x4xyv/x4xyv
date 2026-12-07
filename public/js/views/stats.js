@@ -1,0 +1,48 @@
+import { S, setting } from '../store.js';
+import { R, today } from '../ops.js';
+import { dayToDate, shownStreak } from '../econ.js';
+import { db, collection, query, where, orderBy, limit, getDocs, startAfter } from '../fb.js';
+import { $, html, put, head, empty, hm, num, bar, WD, dateUTC, dateStr, timeStr, busy, download } from '../ui.js';
+import { FOCUS } from '../econ.js';
+
+const OPS = { session: 'جلسة دراسة', cancel: 'إلغاء جلسة', buy: 'شراء من المتجر', tasks: 'مكافأة المهام', plant: 'زراعة', harvest: 'بيع محصول', cert: 'شهادة', ach: 'إنجاز', gift: 'هدية', sch_new: 'إنشاء مؤسسة', sch_join: 'انضمام لمؤسسة', sch_leave: 'مغادرة مؤسسة', sch_up: 'رفع السعة', bot: 'مكافأة البوت', duel: 'تحدي صديق', team: 'تحدٍّ جماعي', school: 'جائزة المدارس', admin: 'تعديل إداري', merge: 'دمج حساب تيليغرام' };
+
+export default async function (root, [tab = 'sum'], { alive }) {
+  const p = S.me, d = today();
+  put(root, html`${head('الإحصائيات')}<div class="seg">${[['sum', 'الملخص'], ['log', 'سجل الجلسات'], ['stars', 'سجل النجوم']].map(([k, t]) => html`<a href="#/stats/${k}" ${k === tab ? 'aria-current' : ''}>${t}</a>`)}</div><div id="c"><div class="sk"></div></div>`);
+  const c = $('#c', root);
+  if (tab !== 'sum') {
+    const isLog = tab === 'log', col = R.subs(S.uid, isLog ? 'sessions' : 'ledger'), key = isLog ? 'endedAt' : 'at';
+    let rows = [], last;
+    const load = async () => { const s = await getDocs(query(col, orderBy(key, 'desc'), limit(30), ...(last ? [startAfter(last)] : []))); rows.push(...s.docs.map(x => x.data())); last = s.size === 30 ? s.docs.at(-1) : null; };
+    const draw = () => {
+      put(c, rows.length ? html`<div class="card">${rows.map(r => isLog ? html`<div class="li"><span class="grow"><b>${r.subject}</b><small>${dateStr(r.startedAt)}، ${timeStr(r.startedAt)} – ${timeStr(r.endedAt)}، ${FOCUS[r.focus].name}</small></span><span><b class="n">${hm(r.sec)}</b><small class="gold n">+${r.stars}</small></span></div>` : html`<div class="li"><span class="grow"><b>${OPS[r.t] || r.t}</b><small>${dateStr(r.at)}، ${timeStr(r.at)}. الرصيد بعدها ${num(r.after)}</small></span><b class="n ltr ${r.d > 0 ? 'ok' : 'badc'}">${r.d > 0 ? '+' : ''}${num(r.d)}</b></div>`)}</div>${last ? html`<button class="btn block" id="more" style="margin-top:12px">عرض المزيد</button>` : ''}`
+        : empty('clock', isLog ? 'لا جلسات محفوظة بعد' : 'لا عمليات بعد', isLog ? 'كل جلسة تنهيها تُسجل هنا بوقتها ونجومها.' : 'كل زيادة أو خصم في رصيدك يظهر هنا.'));
+      $('#more', c)?.addEventListener('click', e => busy(e.target, load).then(draw));
+    };
+    await load(); if (alive()) draw();
+    return;
+  }
+  const since = new Date(Date.now() - 30 * 864e5);
+  const [ds, ss, ts] = await Promise.all([
+    getDocs(query(collection(db, 'days'), where('uid', '==', S.uid), where('dayNum', '>', d - 35), orderBy('dayNum'))),
+    getDocs(query(R.subs(S.uid, 'sessions'), where('endedAt', '>', since), orderBy('endedAt', 'desc'), limit(400))),
+    getDocs(query(R.subs(S.uid, 'tasks'), where('dayNum', '>', d - 30))),
+  ]);
+  if (!alive()) return;
+  const map = new Map(ds.docs.map(x => [x.data().dayNum, x.data()])), sec = n => map.get(n)?.sec || 0;
+  const wk = Array.from({ length: 7 }, (_, i) => d - 6 + i), max = Math.max(...wk.map(sec), 3600);
+  const ses = ss.docs.map(x => x.data()), subj = {};
+  ses.forEach(x => { subj[x.subject] = (subj[x.subject] || 0) + x.sec; });
+  const top = Object.entries(subj).sort((a, b) => b[1] - a[1]), act = [...map.keys()].filter(n => n > d - 30).length;
+  const td = ses.filter(x => x.dayNum === d), tk = ts.docs.map(x => x.data()), sum = a => a.reduce((x, y) => x + y, 0);
+  const w1 = sum(wk.map(sec)), w0 = sum(wk.map(n => sec(n - 7))), first = dayToDate(d - 27).getUTCDay(), goal = setting('goalMin') * 60;
+  put(c, html`<div class="stack lg"><section class="card"><h2>اليوم</h2><div class="stats"><div class="stat"><b class="n">${hm(sec(d))}</b><span>وقت الدراسة</span></div><div class="stat"><b class="n">${td.length}</b><span>جلسات</span></div><div class="stat"><b class="n">${hm(td.length ? sum(td.map(x => x.sec)) / td.length : 0)}</b><span>متوسط الجلسة</span></div><div class="stat"><b class="n gold">${sum(td.map(x => x.stars))}</b><span>نجوم الجلسات</span></div></div></section>
+    <section class="card stack"><div class="row sb"><h2>آخر 7 أيام</h2><span class="mut">${hm(w1)}${w0 ? `، ${w1 >= w0 ? 'أعلى' : 'أقل'} من الأسبوع السابق بـ ${hm(Math.abs(w1 - w0))}` : ''}</span></div>
+      <div class="bars" role="img" aria-label="ساعات آخر سبعة أيام">${wk.map(n => html`<div class="${n === d ? 'now' : ''}"><span class="n">${sec(n) ? hm(sec(n)) : ''}</span><i style="height:${sec(n) / max * 110}px"></i><span>${WD[dayToDate(n).getUTCDay()]}</span></div>`)}</div></section>
+    <div class="g2"><section class="card stack"><h2>المواد خلال 30 يوماً</h2>${top.length ? top.slice(0, 8).map(([k, v]) => html`<div><div class="row sb"><span>${k}</span><b class="n">${hm(v)}</b></div>${bar(v / top[0][1], 't')}</div>`) : html`<p class="mut">تظهر المواد بعد أول جلسة.</p>`}</section>
+    <section class="card stack"><h2>تاريخ الاستمرار</h2><p class="mut">الستريك الحالي ${num(shownStreak(p, d))}، وأعلى ستريك ${num(p.bestStreak)}.</p><div class="heat">${[0, 1, 2, 3, 4, 5, 6].map(i => html`<span class="wd">${WD[(first + i) % 7].replace('ال', '').slice(0, 3)}</span>`)}${Array.from({ length: 28 }, (_, i) => { const n = d - 27 + i, s = sec(n); return html`<span class="${s ? (s >= goal ? 'a3' : s >= goal / 2 ? 'a2' : 'a1') : ''} ${n === d ? 'td' : ''}" title="${dateUTC(dayToDate(n))}: ${hm(s)}">${dayToDate(n).getUTCDate()}</span>`; })}</div></section></div>
+    <section class="card"><h2>الموسم والإجمالي</h2><div class="stats"><div class="stat"><b class="n">${hm(p.seasonSec)}</b><span>ساعات الموسم</span></div><div class="stat"><b class="n">${hm(p.totalSec)}</b><span>منذ البداية</span></div><div class="stat"><b class="n">${num(p.sessions)}</b><span>جلسات ناجحة</span></div><div class="stat"><b class="n">${num(p.cancels)}</b><span>جلسات ملغاة</span></div><div class="stat"><b class="n">${act} / 30</b><span>أيام نشطة</span></div><div class="stat"><b class="n">${tk.length ? Math.round(tk.filter(x => x.state === 'done').length / tk.length * 100) : 0}%</b><span>إكمال المهام</span></div></div></section>
+    <button class="btn" id="csv">تنزيل سجل 30 يوماً (CSV)</button></div>`);
+  $('#csv', c).onclick = () => download('study-log.csv', '﻿التاريخ,المادة,الدقائق,النجوم\n' + ses.map(x => [x.endedAt.toDate().toISOString(), `"${x.subject.replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`, Math.round(x.sec / 60), x.stars].join(',')).join('\n'), 'text/csv');
+}
