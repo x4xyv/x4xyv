@@ -1,5 +1,6 @@
 import { S, on, friendsOk, other, botOnline } from '../store.js';
-import { R, today, joinTeam, joinChallenge, clock } from '../ops.js';
+import { R, today, joinTeam, joinChallenge, leaveChallenge, clock } from '../ops.js';
+import { askBotChallenge, myBotChallenge } from '../guard.js';
 import { TEAM, dayToDate, dayEndMs } from '../econ.js';
 import { APP } from '../config.js';
 import { db, doc, collection, query, where, onSnapshot, getDoc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp } from '../fb.js';
@@ -30,8 +31,8 @@ export default async function (root, [tab = 'friends'], { off, alive }) {
     };
     put(c, html`<div class="stack"><button class="btn pri" id="new" ${friendsOk().length ? '' : 'disabled'}>${icon('swords', 'sm')}تحدٍّ جديد</button>${all.length ? all.map(row) : empty('swords', 'لا تحديات بعد', friendsOk().length ? 'ادعُ صديقاً وتنافسا على ساعات الدراسة.' : 'أضف صديقاً أولاً ثم ادعه إلى تحدٍّ.', friendsOk().length ? '' : html`<a class="btn" href="#/people">إضافة صديق</a>`)}</div>`);
     const F = i => all.find(x => x.id === i);
-    $('#new', c).onclick = create;
-    $$('[data-y]', c).forEach(b => { b.onclick = () => busy(b, () => updateDoc(F(b.dataset.y).ref, { status: 'active', startDay: today() + 1, endDay: today() + F(b.dataset.y).days }), 'قبلت التحدي. يبدأ العد 11:30 الليلة.'); });
+    $('#new', c).onclick = async () => { if (await askBotChallenge('تحدي صديق') === 'ok') create(); };
+    $$('[data-y]', c).forEach(b => { b.onclick = async () => { if (await askBotChallenge('تحدي صديقك') === 'ok') busy(b, () => updateDoc(F(b.dataset.y).ref, { status: 'active', startDay: today() + 1, endDay: today() + F(b.dataset.y).days }), 'قبلت التحدي. يبدأ العد 11:30 الليلة.'); }; });
     $$('[data-n]', c).forEach(b => { b.onclick = () => busy(b, () => updateDoc(F(b.dataset.n).ref, { status: 'declined', startDay: 0, endDay: 0 })); });
     $$('[data-x]', c).forEach(b => { b.onclick = () => busy(b, () => deleteDoc(F(b.dataset.x).ref)); });
   }));
@@ -49,18 +50,29 @@ async function teamTab(c, off, alive) {
     put(box, html`<div class="stack"><div class="row sb"><div><h2>${T.name}</h2><span class="mut">${t.dayNum === d ? html`ينتهي بعد ${hm((dayEndMs(d) - clock.now()) / 1000)}` : 'تحدي أمس'}</span></div>${t.status === 'done' ? html`<span class="tag ${t.winner === my ? 'k' : ''}">${t.winner === my ? 'فاز فريقك' : t.winner ? 'خسر فريقك' : 'تعادل'}</span>` : t.dayNum < d ? html`<span class="tag g">بانتظار النتيجة من البوت</span>` : ''}</div>${bar(A + B ? A / (A + B) : .5)}<div class="g2">${side('a', 'الفريق الأول', A)}${side('b', 'الفريق الثاني', B)}</div></div>`);
   }));
   put(c, html`<div class="stack lg"><div id="now">${slot.exists() ? '' : html`<div class="g2">${Object.entries(TEAM).map(([k, t]) => html`<div class="card stack"><h2>${t.name}</h2><p class="mut">ادرس اليوم بين ${t.min} و${t.cap} ساعة. ما فوق السقف لا يُحسب للفريق.</p><div class="row"><span class="tag k">الفوز +${t.win}</span><span class="tag b">دون الحد الأدنى −${t.pen}</span></div><button class="btn pri" data-t="${k}">انضم</button></div>`)}</div>`}</div><div id="old"></div></div>`);
-  $$('[data-t]', c).forEach(b => { b.onclick = async () => { const t = TEAM[b.dataset.t]; if (await ask(t.name, `نمط واحد في اليوم ولا يمكن تغييره. إن درست أقل من ${t.min} ساعة تُخصم ${stars(t.pen)}.`, 'انضم')) { const r = await busy(b, () => joinTeam(S.uid, b.dataset.t), 'دخلت الفريق. بالتوفيق.'); if (r) card(r, $('#now', c)); } }; });
+  $$('[data-t]', c).forEach(b => { b.onclick = async () => { const t = TEAM[b.dataset.t]; if (await askBotChallenge(t.name) === 'ok' && await ask(t.name, `نمط واحد في اليوم ولا يمكن تغييره. إن درست أقل من ${t.min} ساعة تُخصم ${stars(t.pen)}.`, 'انضم')) { const r = await busy(b, () => joinTeam(S.uid, b.dataset.t), 'دخلت الفريق. بالتوفيق.'); if (r) card(r, $('#now', c)); } }; });
   if (slot.exists()) card(slot.data().room, $('#now', c));
   if (prev.exists()) card(prev.data().room, $('#old', c));
 }
 
 function botTab(c, off) {
+  let shown = '';
   const draw = () => {
-    const x = S.challenge, now = clock.now() / 1000, act = x?.status === 'active' && x.endAtUnix > now, can = act && !S.join && x.joinUntilUnix > now;
-    put(c, html`<div class="stack"><p class="mut">تحديات البوت جماعية: 50 دقيقة دراسة ثم 10 استراحة على مدار اليوم. انضم من هنا أو من تيليغرام، وسيرن هاتفك عند الانتهاء.</p>
-      ${!botOnline() ? html`<p class="note b">البوت غير متصل الآن. تعود التحديات عند تشغيله.</p>` : act ? html`<div class="card stack"><div class="row sb"><h2>التحدي الجاري</h2><b class="n ltr gold">${mmss(x.endAtUnix - now)}</b></div>${bar(1 - (x.endAtUnix - now) / x.durationSeconds, 't')}<div class="row sb"><span class="mut">${count(x.count || 0, ['مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركاً'])}</span>${S.join ? html`<span class="tag k">أنت مشارك</span>` : can ? html`<button class="btn pri" id="j">انضم</button>` : html`<span class="tag">أُغلق الانضمام</span>`}</div></div>` : html`<div class="card row sb"><span>${x?.status === 'completed' ? 'انتهى التحدي. استراحة الآن.' : 'لا يوجد تحدٍّ جارٍ.'}</span>${x?.nextAtUnix > now ? html`<span>القادم بعد <b class="n ltr">${mmss(x.nextAtUnix - now)}</b></span>` : ''}</div>`}
+    const x = S.challenge, now = clock.now() / 1000, act = x?.status === 'active' && x.endAtUnix > now, can = act && !S.join && x.joinUntilUnix > now, off2 = !botOnline() && !myBotChallenge();
+    // العدّاد يتحرك كل ثانية، وبقية الصفحة تُرسم عند تغير الحالة فقط حتى لا تضيع الضغطة على الزر
+    const k = JSON.stringify([x?.challengeId, x?.status, x?.count, act, can, !!S.join, off2, !!S.priv?.telegram, x?.nextAtUnix > now]), left = act ? x.endAtUnix - now : (x?.nextAtUnix || 0) - now;
+    if (k === shown) { const e = $('#lf', c); if (e) e.textContent = mmss(left); if (act && !off2) put($('#br', c), bar(1 - left / x.durationSeconds, 't')); return; }
+    shown = k;
+    put(c, html`<div class="stack"><p class="mut">تحديات البوت جماعية: ${Math.round((x?.durationSeconds || 3000) / 60)} دقيقة دراسة ثم استراحة، على مدار اليوم. انضم من هنا أو من تيليغرام، وسيرن هاتفك عند الانتهاء.</p>
+      ${off2 ? html`<p class="note b">البوت غير متصل الآن. تعود التحديات عند تشغيله.</p>` : act ? html`<div class="card stack"><div class="row sb"><h2>التحدي الجاري</h2><b class="n ltr gold" id="lf">${mmss(left)}</b></div><div id="br">${bar(1 - left / x.durationSeconds, 't')}</div><div class="row sb"><span class="mut">${count(x.count || 0, ['مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركاً'])}</span>${S.join ? html`<span class="row"><span class="tag k">أنت مشترك</span><button class="btn s" id="lv">إلغاء الاشتراك</button></span>` : can ? html`<button class="btn pri" id="j">انضم</button>` : html`<span class="tag">أُغلق الانضمام</span>`}</div></div>` : html`<div class="card row sb"><span>${x?.status === 'completed' ? 'انتهى التحدي. استراحة الآن.' : 'لا يوجد تحدٍّ جارٍ.'}</span>${x?.nextAtUnix > now ? html`<span>القادم بعد <b class="n ltr" id="lf">${mmss(left)}</b></span>` : ''}</div>`}
+      ${act && !S.join && !S.priv?.telegram ? html`<p class="note">انضممت من تيليغرام ولا يظهر اشتراكك هنا؟ اربط حسابك أولاً ليتعرف عليك التطبيق.</p>` : ''}
       <div class="row"><a class="btn" href="https://t.me/${APP.bot}" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح البوت</a><a class="btn" href="https://t.me/${APP.channel}" target="_blank" rel="noopener">القناة</a>${S.priv?.telegram ? '' : html`<a class="btn" href="#/link">ربط حسابي</a>`}</div></div>`);
     $('#j', c)?.addEventListener('click', e => busy(e.target, () => joinChallenge(S.uid, x.challengeId), 'انضممت إلى التحدي.'));
   };
-  draw(); off(on('challenge bot tick', draw));
+  c.onclick = async e => {
+    if (!e.target.closest('#lv')) return;
+    const x = myBotChallenge();
+    if (x && await ask('إلغاء اشتراكك؟', 'لن يسألك البوت عند نهايته ولن تُحسب لك نقطته. يُلغى من تيليغرام أيضاً.', 'إلغاء الاشتراك', true)) busy(null, () => leaveChallenge(S.uid, x.challengeId), 'أُلغي اشتراكك.');
+  };
+  draw(); off(on('challenge bot priv tick', draw));
 }

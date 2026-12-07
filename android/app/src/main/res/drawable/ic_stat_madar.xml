@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- أيقونة شريط الحالة: لون واحد، وأندرويد يلوّنها -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="450"
+    android:viewportHeight="450">
+    <group
+        android:translateX="-95"
+        android:translateY="-97">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M250.2,120.75L259.4,136.75L236.1,150.25L226.8,134.25A13.5,13.5 0 0 1 250.2,120.75Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M389.8,120.75L380.6,136.75L403.9,150.25L413.2,134.25A13.5,13.5 0 0 0 389.8,120.75Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M182,268A138,138 0 1 1 458,268A138,138 0 1 1 182,268ZM304,180V275L362,333L385,310L336,261V180Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M134,430H288A24,24 0 0 1 308,450V478H134Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M506,430H352A24,24 0 0 0 332,450V478H506Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M115,510A14,14 0 0 1 129,496H511A14,14 0 0 1 525,510V530H115Z" />
+    </group>
+</vector>

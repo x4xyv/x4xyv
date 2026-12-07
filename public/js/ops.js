@@ -44,6 +44,7 @@ export async function ensureAccount(uid, info) {
   const p = await getDoc(R.profile(uid));
   if (!p.exists()) {
     if (!info) return false;
+    if ((await getDoc(doc(db, 'config', 'ctl')).catch(() => null))?.data()?.closed) throw new OpError('التسجيل الجديد متوقف حالياً. حاول لاحقاً.');
     await setDoc(R.profile(uid), {
       name: info.name, avatar: info.avatar || '🧑‍🚀', tag: randCode(6),
       grade: info.grade || '', branch: info.branch || '', province: info.province || '', bio: '',
@@ -401,6 +402,9 @@ export const requestLink = (uid, code) =>
 
 export const joinChallenge = (uid, cid) =>
   setDoc(doc(db, 'challengeJoins', `${cid}_${uid}`), { uid, cid, answer: '', at: serverTimestamp() });
+/** يلغي الاشتراك قبل نهاية التحدي. البوت يحذفه من تيليغرام أيضاً، ويمكن الانضمام من جديد ما دام الباب مفتوحاً. */
+export const leaveChallenge = (uid, cid) =>
+  updateDoc(doc(db, 'challengeJoins', `${cid}_${uid}`), { answer: 'left' });
 export const answerChallenge = (uid, cid, answer) =>
   updateDoc(doc(db, 'challengeJoins', `${cid}_${uid}`), { answer });
 

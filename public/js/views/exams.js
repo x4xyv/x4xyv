@@ -3,12 +3,15 @@ import { R, saveExam, clock } from '../ops.js';
 import { SUBJECTS, GRADES } from '../econ.js';
 import { db, collection, getDocs, query, orderBy, limit, addDoc, deleteDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, raw, head, empty, icon, form, busy, ask, toast, sheet, mmss, hm, bar, dateStr, num } from '../ui.js';
+import { printSheet } from '../native.js';
 import { back } from '../parts.js';
 
 const TIMES = [[0, 'دون وقت'], [30, '30 دقيقة'], [60, 'ساعة'], [90, 'ساعة ونصف'], [120, 'ساعتان'], [150, 'ساعتان ونصف']];
 const TYPE = { mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', text: 'سؤال مقالي أو مسألة' };
 const G = { 1: 'صحيح', 0.5: 'نصف', 0: 'خطأ' };
-let bank, run; // run: الاختبار الجاري، يبقى في الذاكرة عند التنقل بين الصفحات
+let bank, run; // run: الاختبار الجاري، محفوظ على الجهاز فلا يضيع بإغلاق الصفحة
+const keep = () => { try { if (run) localStorage.setItem('exam', JSON.stringify({ u: S.uid, run })); else localStorage.removeItem('exam'); } catch { /* المساحة ممتلئة */ } };
+const stored = () => { try { const x = JSON.parse(localStorage.getItem('exam')); return x?.u === S.uid ? x.run : undefined; } catch { return undefined; } };
 
 async function loadBank(force) {
   if (bank && !force) return bank;
@@ -24,6 +27,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 export default async function (root, args, ctx) {
   await loadBank();
   if (!ctx.alive()) return;
+  run ??= stored();
   const [p, a] = args;
   if (p === 'new') return build(root, a, ctx);
   if (p === 'take') return run ? take(root, ctx) : ctx.go('#/exams');
@@ -71,7 +75,7 @@ function build(root, preset, ctx) {
     $$('[data-rm]', root).forEach(b => { b.onclick = () => { o.sec.splice(b.dataset.rm, 1); draw(); }; });
     $$('[data-up]', root).forEach(b => { b.onclick = () => { const i = Number(b.dataset.up); [o.sec[i - 1], o.sec[i]] = [o.sec[i], o.sec[i - 1]]; draw(); }; });
     $('#adds', root)?.addEventListener('click', () => { if (o.sec.length < 12) o.sec.push({ t: 'text', n: 1, w: Math.max(1, 100 - tot) }); draw(); });
-    $('#go', root).onclick = () => { const e = make(); if (e) { run = e; ctx.go('#/exams/take'); } };
+    $('#go', root).onclick = () => { const e = make(); if (e) { run = e; keep(); ctx.go('#/exams/take'); } };
     $('#pv', root).onclick = () => { const e = make(); if (e) preview(e); };
   };
   function make() {
@@ -94,22 +98,22 @@ function preview(e) {
   const d = sheet('معاينة الورقة', html`<div class="stack"><div style="text-align:center"><h1>${e.title}</h1><p>${e.chapters.join('، ')}${e.min ? `. الوقت: ${TIMES.find(t => t[0] === e.min)[1]}` : ''}. الدرجة: 100</p><p>الاسم: ................................ التاريخ: ....................</p></div>
     ${each(e, (q, j) => html`<div class="q"><p class="qt">${j + 1}) ${q.q}</p>${q.type === 'mcq' ? html`<p>${q.options.map((x, k) => `${'أبجدهو'[k]}) ${x}`).join('    ')}</p>` : q.type === 'tf' ? html`<p>(      )</p>` : raw('<div style="height:70px"></div>')}</div>`)}
     <div class="row noprint"><button class="btn pri" id="pr">${icon('print', 'sm')}طباعة أو حفظ PDF</button></div></div>`, { wide: true });
-  $('#pr', d).onclick = () => { document.body.classList.add('pc'); print(); document.body.classList.remove('pc'); };
+  $('#pr', d).onclick = () => busy(null, () => printSheet(e.title));
 }
 
 // ---- الحل والتصحيح ----
 function take(root, { off, go }) {
   const e = run, all = e.secs.flatMap(s => s.qs), end = e.min ? e.t0 + e.min * 60_000 : 0;
-  put(root, html`<div class="row sb" style="position:sticky;top:0;background:var(--bg);z-index:5;padding-block:10px"><h1>${e.title}</h1><b class="n ltr gold" id="tm" style="font-size:1.3rem"></b></div><form class="card">${each(e, (q, j) => html`<div class="q"><p class="qt">${j + 1}. ${q.q}</p>
+  put(root, html`<div class="row sb" style="position:sticky;top:var(--st,0px);background:var(--bg);z-index:5;padding-block:10px"><h1>${e.title}</h1><b class="n ltr gold" id="tm" style="font-size:1.3rem"></b></div><form class="card">${each(e, (q, j) => html`<div class="q"><p class="qt">${j + 1}. ${q.q}</p>
     ${q.type === 'text' ? html`<textarea data-q="${q.id}" rows="3" placeholder="اكتب إجابتك هنا، أو حلها على ورقة ثم قارنها بالحل">${e.ans[q.id] || ''}</textarea>` : (q.type === 'tf' ? ['صح', 'خطأ'] : q.options).map(x => html`<label class="chk"><input type="radio" name="${q.id}" value="${x}" ${e.ans[q.id] === x ? 'checked' : ''}><span>${x}</span></label>`)}</div>`)}</form>
     <div class="row" style="margin-top:16px"><button class="btn pri big" id="ok">تسليم الاختبار</button><button class="btn big" id="no">إلغاء</button></div>`);
-  root.oninput = ev => { const t = ev.target; if (t.dataset.q || t.name) e.ans[t.dataset.q || t.name] = t.value; };
+  root.oninput = ev => { const t = ev.target; if (t.dataset.q || t.name) { e.ans[t.dataset.q || t.name] = t.value; keep(); } };
   off(() => { root.oninput = null; clearInterval(iv); });
   const submit = () => { clearInterval(iv); e.sec = Math.min(86400, Math.round((clock.now() - e.t0) / 1000)); all.forEach(q => { if (q.type !== 'text') e.grade[q.id] = e.ans[q.id] === q.answer ? 1 : 0; }); scrollTo(0, 0); mark(root, go); };
   const tick = () => { const b = $('#tm', root); if (!b) return; if (!end) { b.textContent = mmss((clock.now() - e.t0) / 1000); return; } const left = (end - clock.now()) / 1000; b.textContent = mmss(left); if (left <= 0) { toast('انتهى الوقت وسُلّم الاختبار.'); submit(); } };
   const iv = setInterval(tick, 1000); tick();
   $('#ok', root).onclick = async () => { const left = all.filter(q => q.type !== 'text' && !e.ans[q.id]).length; if (!left || await ask('تسليم الاختبار؟', `بقي ${left} دون إجابة.`, 'تسليم')) submit(); };
-  $('#no', root).onclick = async () => { if (await ask('إلغاء الاختبار؟', 'لن تُحفظ إجاباتك.', 'إلغاء الاختبار', true)) { run = null; go('#/exams'); } };
+  $('#no', root).onclick = async () => { if (await ask('إلغاء الاختبار؟', 'لن تُحفظ إجاباتك.', 'إلغاء الاختبار', true)) { run = null; keep(); go('#/exams'); } };
 }
 function mark(root, go) {
   const e = run, all = e.secs.flatMap(s => s.qs);
@@ -123,7 +127,7 @@ function mark(root, go) {
     const miss = all.filter(q => e.grade[q.id] == null).length;
     if (miss) { toast(`قدّر ${miss} من الأسئلة المقالية أولاً.`, true); return; }
     const v = Object.values(e.grade), ok = await busy(ev.currentTarget, () => saveExam(S.uid, { title: (e.title + (e.chapters.length ? `: ${e.chapters.join('، ')}` : '')).slice(0, 120), subject: e.subject, score: Math.round(score() * 10) / 10, count: all.length, right: v.filter(x => x === 1).length, half: v.filter(x => x === .5).length, sec: e.sec, wrong: all.filter(q => e.grade[q.id] < 1).map(q => q.id).slice(0, 100) }), 'حُفظت النتيجة في سجلك.');
-    if (ok) { run = null; go('#/exams'); }
+    if (ok) { run = null; keep(); go('#/exams'); }
   };
 }
 

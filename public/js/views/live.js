@@ -14,7 +14,7 @@ export default async function (root, _a, { off }) {
     const v = ok.filter(x => (f === 'all' || fr.has(x.l.uid)) && (!subj || x.l.subject === subj));
     put($('#c', root), html`<div class="seg"><button data-f="all" aria-selected="${f === 'all'}">الكل (${ok.length})</button><button data-f="fr" aria-selected="${f === 'fr'}">الأصدقاء</button></div>
       ${subs.length > 1 ? html`<div class="chips" style="margin-bottom:16px"><button class="chip" data-s="" aria-pressed="${!subj}">كل المواد</button>${subs.map(s => html`<button class="chip" data-s="${s}" aria-pressed="${s === subj}">${s}</button>`)}</div>` : ''}
-      ${v.length ? html`<div class="card">${v.map(({ l, st }) => html`<a class="li" href="#/u/${l.uid}">${avatar(l)}<span class="grow"><b>${l.name}</b><small>${l.subject}، ${st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'في استراحة' : 'يدرس'}</small></span><b class="n">${hm(st.focus)}</b></a>`)}</div>`
+      ${v.length ? html`<div class="card">${v.map(({ l, st }) => html`<a class="li" href="#/u/${l.uid}">${avatar(l)}<span class="grow"><b>${l.name}</b><small>${l.subject} · ${st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'في استراحة' : 'يدرس'}</small></span><b class="n">${hm(st.focus)}</b></a>`)}</div>`
         : empty('users', f === 'fr' ? 'لا أحد من أصدقائك يدرس الآن' : 'كن أول من يدرس الآن', 'ابدأ جلسة ليظهر اسمك هنا.', html`<a class="btn pri" href="#/timer">ابدأ جلسة</a>`)}`);
     $$('[data-f]', root).forEach(b => { b.onclick = () => { f = b.dataset.f; draw(); }; });
     $$('[data-s]', root).forEach(b => { b.onclick = () => { subj = b.dataset.s; draw(); }; });

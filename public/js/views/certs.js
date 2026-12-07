@@ -3,9 +3,10 @@ import { R, makeCert, today } from '../ops.js';
 import { CERTS, dayToDate } from '../econ.js';
 import { APP } from '../config.js';
 import { onSnapshot, query, orderBy, limit } from '../fb.js';
-import { $, $$, html, put, raw, esc, head, icon, hm, form, sheet, stars } from '../ui.js';
+import { $, $$, html, put, raw, esc, head, icon, hm, form, sheet, stars, busy, download } from '../ui.js';
+import { printSheet } from '../native.js';
 
-const SK = { official: ['#ffffff', '#1c2b55', '#a67c1f'], rosy: ['#fff2f7', '#9c2a5f', '#f19bc0'], space: ['#0b1230', '#f3f6ff', '#f5b83d'], fantasy: ['#1d1240', '#f7edff', '#7fe3d4'], royal: ['#fdf8ea', '#3c1220', '#b8902c'] };
+const SK = { official: ['#ffffff', '#1c2b55', '#a67c1f'], rosy: ['#fff2f7', '#9c2a5f', '#f19bc0'], space: ['#202833', '#f2f5f8', '#3dff8b'], fantasy: ['#1d1240', '#f7edff', '#7fe3d4'], royal: ['#fdf8ea', '#3c1220', '#b8902c'] };
 const KIND = { daySec: 'ساعات اليوم', seasonSec: 'ساعات الموسم', totalSec: 'مجموع الساعات' };
 export function certSVG(c) {
   const [bg, ink, ac] = SK[c.tpl], t = (y, s, f, x, w = 400) => `<text x="421" y="${y}" font-size="${s}" fill="${f}" font-weight="${w}" text-anchor="middle" direction="rtl">${esc(x)}</text>`;
@@ -16,10 +17,10 @@ export function certSVG(c) {
 }
 function show(c) {
   const d = sheet('الشهادة', html`<div class="stack"><div class="certp">${raw(certSVG(c))}</div><div class="row end noprint"><button class="btn" id="dl">حفظ صورة</button><button class="btn pri" id="pr">${icon('print', 'sm')}طباعة أو PDF</button></div></div>`, { wide: true });
-  $('#pr', d).onclick = () => { document.body.classList.add('pc'); print(); document.body.classList.remove('pc'); };
+  $('#pr', d).onclick = () => busy(null, () => printSheet('شهادة', true));
   $('#dl', d).onclick = () => {
     const i = new Image(), u = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(certSVG(c));
-    i.onload = () => { const v = document.createElement('canvas'); v.width = 1684; v.height = 1190; v.getContext('2d').drawImage(i, 0, 0, 1684, 1190); const a = document.createElement('a'); a.href = v.toDataURL('image/png'); a.download = 'certificate.png'; a.click(); };
+    i.onload = () => { const v = document.createElement('canvas'); v.width = 1684; v.height = 1190; v.getContext('2d').drawImage(i, 0, 0, 1684, 1190); v.toBlob(b => download('certificate.png', b), 'image/png'); };
     i.src = u;
   };
 }

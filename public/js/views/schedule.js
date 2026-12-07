@@ -4,7 +4,7 @@ import { SUBJECTS } from '../econ.js';
 import { onSnapshot, setDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, empty, icon, form, WD, toast, ask, share, count, DAY } from '../ui.js';
 
-const COL = ['#f5b83d', '#63d3dc', '#ff8fc0', '#8fd46b', '#a78bfa', '#ff8a5e', '#7fb0ff'];
+const COL = [['#ff8f3a', 'برتقالي'], ['#2fb56a', 'أخضر'], ['#8a9a5b', 'زيتي'], ['#949ca7', 'رمادي'], ['#3f8fd2', 'أزرق'], ['#d9534f', 'أحمر'], ['#c98bb9', 'وردي']];
 const ORD = [6, 0, 1, 2, 3, 4, 5];
 const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
 const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -20,7 +20,7 @@ export default async function (root, _a, { off }) {
       { k: 'subj', label: 'المادة', list: SUBJECTS, max: 40, val: v?.subj }, { k: 'd', label: 'اليوم', type: 'select', opts: ORD.map(x => [x, WD[x]]), val: v?.d ?? wd },
       { k: 's', label: 'من', type: 'time', val: v?.s || '16:00' }, { k: 'e', label: 'إلى', type: 'time', val: v?.e || '17:00' },
       { k: 'teacher', label: 'المدرس', req: false, max: 60, val: v?.teacher }, { k: 'place', label: 'المكان أو نوع النشاط', req: false, max: 60, val: v?.place },
-      { k: 'c', label: 'اللون', type: 'select', opts: COL.map((c, n) => [c, ['ذهبي', 'سماوي', 'وردي', 'أخضر', 'بنفسجي', 'برتقالي', 'أزرق'][n]]), val: v?.c },
+      { k: 'c', label: 'اللون', type: 'select', opts: COL, val: v?.c },
     ], 'حفظ', async n => {
       n.d = Number(n.d);
       if (n.e <= n.s) { const { OpError } = await import('../ops.js'); throw new OpError('وقت النهاية يجب أن يكون بعد البداية.'); }
@@ -41,7 +41,7 @@ export default async function (root, _a, { off }) {
     $$('[data-t]', root).forEach(b => { b.onclick = () => { tab = b.dataset.t; draw(); }; });
     $$('[data-d]', root).forEach(b => { b.onclick = () => { wd = Number(b.dataset.d); draw(); }; });
     $$('[data-e]', root).forEach(b => { b.onclick = () => edit(Number(b.dataset.e)); });
-    $$('[data-x]', root).forEach(b => { b.onclick = () => { D.items.splice(Number(b.dataset.x), 1); save(); }; });
+    $$('[data-x]', root).forEach(b => { b.onclick = async () => { const x = D.items[b.dataset.x]; if (await ask('حذف الموعد؟', `${x.subj}، ${WD[x.d]} ${t12(x.s)}. يُحذف من كل الأسابيع.`, 'حذف', true)) { D.items.splice(D.items.indexOf(x), 1); save(); } }; });
     $$('[data-xe]', root).forEach(b => { b.onclick = () => { D.exams.splice(Number(b.dataset.xe), 1); save(); }; });
     $('#clr', root)?.addEventListener('click', async () => { if (await ask('حذف الجدول كله؟', 'ستُحذف كل المواعيد الأسبوعية.', 'حذف', true)) { D.items = []; save(); } });
     $('#shr', root)?.addEventListener('click', () => share('جدولي الأسبوعي\n' + ORD.filter(d => by(d).length).map(d => `${WD[d]}: ${by(d).map(x => `${x.subj} ${t12(x.s)}`).join('، ')}`).join('\n')));

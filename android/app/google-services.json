@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1036452466858",
+    "project_id": "x4xyv-b2abb",
+    "storage_bucket": "x4xyv-b2abb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1036452466858:android:62bf40c4cb771a8f6480d3",
+        "android_client_info": {
+          "package_name": "com.x4xyv.madar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzS4ij0NAmEuUbAvz-LToOeIC5xREV9DU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

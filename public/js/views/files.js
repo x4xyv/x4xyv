@@ -2,15 +2,17 @@ import { S } from '../store.js';
 import { files, shrink } from '../local.js';
 import { OpError } from '../ops.js';
 import { $, $$, html, put, head, empty, icon, busy, ask, sheet, dateStr, timeStr, form } from '../ui.js';
+import { native, openFile } from '../native.js';
 
 const KIND = { file: 'ملفات', photo: 'توثيق الدراسة', draw: 'رسومات' };
 export default async function (root, [tab = 'file'], { off, alive }) {
   let urls = [];
   const free = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; };
   off(free);
-  put(root, html`${head('ملفاتي', 'تُحفظ على هذا الجهاز فقط ولا تُرفع إلى الإنترنت. مسح بيانات المتصفح يحذفها.')}<div class="seg">${Object.entries(KIND).map(([k, t]) => html`<a href="#/files/${k}" ${k === tab ? 'aria-current' : ''}>${t}</a>`)}</div>
+  put(root, html`${head('ملفاتي', `تُحفظ على هذا الجهاز فقط ولا تُرفع إلى الإنترنت. ${native ? 'حذف التطبيق يحذفها.' : 'مسح بيانات المتصفح يحذفها.'}`)}<div class="seg">${Object.entries(KIND).map(([k, t]) => html`<a href="#/files/${k}" ${k === tab ? 'aria-current' : ''}>${t}</a>`)}</div>
     <div class="stack"><div class="row">${tab === 'draw' ? html`<button class="btn pri" id="dr">${icon('edit', 'sm')}رسم جديد</button>` : html`<label class="btn pri">${icon(tab === 'photo' ? 'camera' : 'plus', 'sm')}${tab === 'photo' ? 'التقط صورة' : 'إضافة PDF أو صورة'}<input type="file" hidden id="fi" accept="${tab === 'photo' ? 'image/*' : 'application/pdf,image/*'}" ${tab === 'photo' ? 'capture=environment' : 'multiple'}></label>`}</div><div id="c"></div></div>`);
   const show = f => {
+    if (native && f.blob.type === 'application/pdf') { busy(null, () => openFile(/\.pdf$/i.test(f.name) ? f.name : `${f.name}.pdf`, f.blob).catch(e => { throw new OpError(e.code ? e.message : 'تعذر فتح الملف.'); })); return; }
     const u = URL.createObjectURL(f.blob);
     if (f.blob.type === 'application/pdf') { window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60_000); return; }
     sheet(f.name, html`<img src="${u}" alt="${f.name}" style="width:100%;border-radius:12px">`, { wide: true }).addEventListener('close', () => URL.revokeObjectURL(u));
@@ -42,10 +44,10 @@ export default async function (root, [tab = 'file'], { off, alive }) {
 }
 
 function board(done) {
-  const d = sheet('رسم جديد', html`<div class="stack"><canvas class="draw"></canvas><div class="row">${['#141b38', '#c2362a', '#1769c2', '#157a4c'].map((c, i) => html`<button class="chip" data-c="${c}" aria-pressed="${!i}" aria-label="لون" style="background:${c};width:44px;padding:0"></button>`)}<button class="chip" data-c="erase" aria-pressed="false">ممحاة</button><button class="btn s" id="u">تراجع</button><button class="btn s" id="cl">مسح الكل</button><button class="btn pri s" id="sv">حفظ</button></div></div>`, { wide: true });
+  const d = sheet('رسم جديد', html`<div class="stack"><canvas class="draw"></canvas><div class="row">${['#202833', '#c2362a', '#1769c2', '#157a4c'].map((c, i) => html`<button class="chip" data-c="${c}" aria-pressed="${!i}" aria-label="لون" style="background:${c};width:44px;padding:0"></button>`)}<button class="chip" data-c="erase" aria-pressed="false">ممحاة</button><button class="btn s" id="u">تراجع</button><button class="btn s" id="cl">مسح الكل</button><button class="btn pri s" id="sv">حفظ</button></div></div>`, { wide: true });
   const c = $('canvas', d), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), lines = [];
   c.width = c.clientWidth * k; c.height = c.clientHeight * k;
-  let color = '#141b38', cur = null;
+  let color = '#202833', cur = null;
   const paint = () => {
     g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round';
     for (const l of lines) { g.strokeStyle = l.c === 'erase' ? '#fff' : l.c; g.lineWidth = (l.c === 'erase' ? 26 : 3) * k; g.beginPath(); l.p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); }

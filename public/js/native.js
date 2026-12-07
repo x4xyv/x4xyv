@@ -1,0 +1,60 @@
+// جسر تطبيق أندرويد. على الموقع native = false ولا يُستدعى شيء مما هنا.
+const C = globalThis.Capacitor;
+export const native = !!C?.isNativePlatform?.();
+/** إضافات الهاتف. Madar إضافتنا في android/app، والبقية من Capacitor. */
+export const P = native ? C.Plugins : {};
+const quiet = p => p?.catch?.(e => console.warn('native', e?.message));
+
+// ---- الشاشة ----
+/** يبقي الشاشة مضاءة حتى release()، بصيغة navigator.wakeLock نفسها. */
+export async function keepAwake() {
+  await P.Madar.awake({ on: true });
+  return { release: () => quiet(P.Madar.awake({ on: false })) };
+}
+/** لون أيقونات شريط الحالة ولون ما خلف الواجهة. */
+export function paintBars(theme, color) {
+  if (!native) return;
+  quiet(P.SystemBars.setStyle({ style: theme === 'light' ? 'LIGHT' : 'DARK' }));
+  quiet(P.Madar.paint({ color })); // بعد setStyle لأنه يعيد لون النافذة الأصلي
+}
+
+// ---- الملفات ----
+const b64 = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result.split(',')[1] || '');
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+const STEP = 768 * 1024; // نمرر الملف أجزاء، فملف 60 ميغابايت دفعة واحدة يملأ الذاكرة
+async function stash(name, blob) {
+  const path = `out/${name.replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 80) || 'file'}`, at = { path, directory: 'CACHE' };
+  const { uri } = await P.Filesystem.writeFile({ ...at, data: await b64(blob.slice(0, STEP)), recursive: true });
+  for (let i = STEP; i < blob.size; i += STEP) await P.Filesystem.appendFile({ ...at, data: await b64(blob.slice(i, i + STEP)) });
+  return uri;
+}
+export const openFile = async (name, blob) => P.Madar.open({ uri: await stash(name, blob), type: blob.type });
+/** يعيد false إن أغلق الطالب نافذة «حفظ باسم». */
+export const saveFile = async (name, blob) => (await P.Madar.save({ uri: await stash(name, blob), name, type: blob.type.split(';')[0] })).saved;
+
+/** يطبع النافذة المفتوحة وحدها (الصنف pc). wide للورقة العرضية. */
+export async function printSheet(name, wide = false) {
+  document.body.classList.add('pc');
+  try { if (native) await P.Madar.print({ name, wide }); else print(); } finally { document.body.classList.remove('pc'); }
+}
+
+// ---- الرجوع والروابط ----
+/** home: هل نحن في الرئيسية؟ open(hash): رابط من البوت أو من إشعار. */
+export function wire({ home, open }) {
+  if (!native) return;
+  P.App.addListener('backButton', ({ canGoBack }) => {
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    const d = [...document.querySelectorAll('dialog[open]')].at(-1);
+    if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true })) && d.open) d.close(); return; }
+    if (home()) P.App.minimizeApp(); else if (canGoBack) history.back(); else location.hash = '#/';
+  });
+  const from = u => { try { const x = new URL(u, location.origin); if (x.origin === location.origin && x.hash.startsWith('#/')) open(x.hash); } catch { /* رابط غير صالح */ } };
+  P.App.addListener('appUrlOpen', e => from(e.url));
+  P.LocalNotifications.addListener('localNotificationActionPerformed', e => from(e.notification?.extra?.url || ''));
+  // المحاضرة المكبّرة تدور مع الشاشة، من زرنا أو من زر يوتيوب
+  document.addEventListener('fullscreenchange', () => quiet(P.Madar.landscape({ on: !!document.fullscreenElement?.closest('.yt') })));
+}

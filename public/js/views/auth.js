@@ -1,5 +1,6 @@
 import { auth, authApi as A } from '../fb.js';
 import { APP } from '../config.js';
+import { native } from '../native.js';
 import { ensureAccount, requestLink, OpError } from '../ops.js';
 import { GRADES, PROVINCES } from '../econ.js';
 import { $, html, put, icon, busy, toast, orbit, field, readForm } from '../ui.js';
@@ -33,7 +34,7 @@ export function signIn(root) {
       <form class="form"><label class="fld"><span>البريد الإلكتروني</span><input name="email" type="email" required dir="ltr" autocomplete="email"></label>
         <label class="fld"><span>كلمة المرور</span><input name="pass" type="password" required minlength="6" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
         <button class="btn block">${up ? 'إنشاء حساب' : 'دخول'}</button></form>
-      ${APP.googleSignIn ? html`<button class="btn" id="gg">الدخول بحساب Google</button>` : ''}
+      ${APP.googleSignIn && !native ? html`<button class="btn" id="gg">الدخول بحساب Google</button>` : ''}
       <div class="row sb"><button class="btn s" id="guest">تجربة كضيف</button>${up ? '' : html`<button class="btn s" id="forgot">نسيت كلمة المرور</button>`}</div>
       <p class="mut sm">بالدخول أنت توافق على <a href="/policy.html">القواعد وسياسة الخصوصية</a>.</p></div>`);
     root.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { mode = b.dataset.m; draw(); }; });

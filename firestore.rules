@@ -18,6 +18,9 @@ rules_version = '2';
 // schools, friendships, chats, groups, duels, teams, leaves, tickets, reports,
 // announcements, library, questions, catalog, config, gifts, admins, adminLog,
 // guardians, parentInvites, linkRequests, challenges, challengeJoins, deletions
+// config/app الموسم، config/ctl مفاتيح تشغيل التطبيق، config/bot نبض البوت
+// botCmds/{id}     أوامر لوحة التحكم إلى البوت: ينفذها ويكتب الرد في المستند نفسه
+// botState/{id}    حالة البوت كما ينشرها، يقرؤها فريق الإدارة الكامل وحده
 // البوت يعمل عبر Admin SDK فيتجاوز هذه القواعد.
 // ===============================================================
 
@@ -38,9 +41,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(me()))
         && get(/databases/$(database)/documents/admins/$(me())).data.role in roles;
     }
-    function isAdmin() { return hasRole(['owner', 'admin']); }
-    function isMod() { return hasRole(['owner', 'admin', 'mod', 'support']); }
-    function isEditor() { return hasRole(['owner', 'admin', 'content']); }
+    // المالك والمدير والمطور والمشرف: تحكم كامل في وظائف التطبيق والبوت. توزيع الأدوار للمالك وحده.
+    function isAdmin() { return hasRole(['owner', 'admin', 'dev', 'mod']); }
+    function isMod() { return hasRole(['owner', 'admin', 'dev', 'mod', 'support']); }
+    function isEditor() { return hasRole(['owner', 'admin', 'dev', 'mod', 'content']); }
+
+    // هل القسم k مفتوح؟ توقفه الإدارة من config/ctl، ويبقى مفتوحاً لفريقها
+    function ctlDoc() { return /databases/$(database)/documents/config/ctl; }
+    function open(k) {
+      return !exists(ctlDoc())
+        || (get(ctlDoc()).data.maint == false && !(k in get(ctlDoc()).data.off))
+        || exists(/databases/$(database)/documents/admins/$(me()));
+    }
 
     function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
     function nat(v, hi) { return v is int && v >= 0 && v <= hi; }
@@ -265,16 +277,16 @@ service cloud.firestore {
         return (op().t == 'session' && opSession())
           || (op().t == 'cancel' && opCancel())
           || (op().t == 'expire' && opExpire())
-          || (op().t == 'buy' && opBuy())
-          || (op().t == 'comp' && opComp())
-          || (op().t == 'tasks' && opTasks())
-          || (op().t == 'plant' && opPlant())
-          || (op().t == 'harvest' && opHarvest())
-          || (op().t == 'cert' && opCert())
-          || (op().t == 'ach' && opAch())
+          || (op().t == 'buy' && open(op().ref.matches('^farm_.*') ? 'farm' : 'shop') && opBuy())
+          || (op().t == 'comp' && open('comp') && opComp())
+          || (op().t == 'tasks' && open('tasks') && opTasks())
+          || (op().t == 'plant' && open('farm') && opPlant())
+          || (op().t == 'harvest' && open('farm') && opHarvest())
+          || (op().t == 'cert' && open('certs') && opCert())
+          || (op().t == 'ach' && open('ach') && opAch())
           || (op().t == 'gift' && opGift())
-          || (op().t == 'exam' && opExam())
-          || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && opSchool());
+          || (op().t == 'exam' && open('exams') && opExam())
+          || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && open('schools') && opSchool());
       }
 
       function isEdit() {
@@ -299,6 +311,7 @@ service cloud.firestore {
 
       allow read: if authed();
       allow create: if isMe(uid) && validPublic()
+        && (!exists(ctlDoc()) || get(ctlDoc()).data.closed == false)
         && only(['name', 'avatar', 'tag', 'grade', 'branch', 'province', 'bio', 'color', 'sticker',
                  'stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
                  'streak', 'bestStreak', 'lastDay', 'freezeDay', 'sessions', 'cancels', 'exams',
@@ -321,7 +334,7 @@ service cloud.firestore {
     // ---------- الجلسة الجارية ----------
     match /live/{uid} {
       allow read: if isMe(uid) || (authed() && resource.data.pub == true);
-      allow create: if isMe(uid) && active()
+      allow create: if isMe(uid) && active() && open('timer')
         && only(['uid', 'name', 'avatar', 'subject', 'mode', 'focus', 'planSec', 'workMin', 'breakMin',
                  'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'])
         && inc().uid == uid && inc().name == get(prof(uid)).data.name && inc().avatar == get(prof(uid)).data.avatar
@@ -580,7 +593,7 @@ service cloud.firestore {
     match /friendships/{id} {
       function mine() { return authed() && me() in resource.data.users; }
       allow read: if authed() && (resource == null || me() in resource.data.users);
-      allow create: if active() && only(['users', 'by', 'names', 'status', 'at'])
+      allow create: if active() && open('people') && only(['users', 'by', 'names', 'status', 'at'])
         && inc().users.size() == 2 && inc().users[0] < inc().users[1] && me() in inc().users
         && id == inc().users[0] + '_' + inc().users[1]
         && inc().by == me() && inc().status == 'pending' && inc().at == request.time
@@ -614,11 +627,11 @@ service cloud.firestore {
         return str(inc().last, 0, 80) && inc().lastAt == request.time && inc().lastBy == me();
       }
       allow read: if authed() && (resource == null || me() in resource.data.users);
-      allow create: if active() && only(['users', 'names', 'last', 'lastAt', 'lastBy']) && head()
+      allow create: if active() && open('people') && only(['users', 'names', 'last', 'lastAt', 'lastBy']) && head()
         && inc().users.size() == 2 && me() in inc().users && id == pairId(inc().users[0], inc().users[1])
         && areFriends(inc().users[0], inc().users[1])
         && inc().names == get(/databases/$(database)/documents/friendships/$(id)).data.names;
-      allow update: if active() && me() in resource.data.users && changed(['last', 'lastAt', 'lastBy']) && head()
+      allow update: if active() && open('people') && me() in resource.data.users && changed(['last', 'lastAt', 'lastBy']) && head()
         && areFriends(resource.data.users[0], resource.data.users[1])
         && !exists(priv(other(), 'blocks', me()));
       match /messages/{mid} {
@@ -641,7 +654,7 @@ service cloud.firestore {
       // get بالرمز مسموح للانضمام؛ القائمة للعامة والأعضاء فقط
       allow get: if authed();
       allow list: if authed() && (resource.data.pub == true || me() in resource.data.members);
-      allow create: if active() && id.matches('^[A-Z0-9]{8}$') && meta()
+      allow create: if active() && open('people') && id.matches('^[A-Z0-9]{8}$') && meta()
         && only(['name', 'desc', 'subject', 'grade', 'pub', 'owner', 'members', 'bot', 'last', 'lastAt', 'lastBy', 'at'])
         && inc().owner == me() && inc().members == [me()] && inc().bot == false
         && inc().last == '' && inc().lastAt == request.time && inc().lastBy == '' && inc().at == request.time;
@@ -659,7 +672,7 @@ service cloud.firestore {
       match /messages/{mid} {
         function inGroup() { return me() in get(/databases/$(database)/documents/groups/$(id)).data.members; }
         allow read: if authed() && inGroup();
-        allow create: if active() && inGroup() && validMsg();
+        allow create: if active() && open('people') && inGroup() && validMsg();
         allow update: if authed() && inGroup() && reacting();
         allow delete: if authed() && (resource.data.by == me()
           || get(/databases/$(database)/documents/groups/$(id)).data.owner == me() || isMod());
@@ -669,7 +682,7 @@ service cloud.firestore {
     // ---------- المنافسات (النتائج والجوائز يحسبها البوت) ----------
     match /duels/{id} {
       allow read: if authed() && me() in resource.data.users;
-      allow create: if active()
+      allow create: if active() && open('duels')
         && only(['users', 'from', 'to', 'names', 'days', 'status', 'startDay', 'endDay', 'at', 'notified'])
         && inc().from == me() && inc().to != me() && inc().users == [inc().from, inc().to]
         && areFriends(inc().from, inc().to)
@@ -691,13 +704,13 @@ service cloud.firestore {
           && inc().names[me()] == get(prof(me())).data.name;
       }
       allow read: if authed();
-      allow create: if active() && booked() && named({})
+      allow create: if active() && open('duels') && booked() && named({})
         && only(['dayNum', 'tier', 'n', 'a', 'b', 'members', 'names', 'status', 'at'])
         && inc().dayNum == today() && inc().tier in ['mid', 'strong'] && nat(inc().n, 500)
         && id == string(inc().dayNum) + '_' + inc().tier + '_' + string(inc().n)
         && inc().a == [me()] && inc().b == [] && inc().members == [me()]
         && inc().status == 'open' && inc().at == request.time;
-      allow update: if active() && booked() && named(resource.data.names)
+      allow update: if active() && open('duels') && booked() && named(resource.data.names)
         && resource.data.status == 'open' && resource.data.dayNum == today()
         && changed(['a', 'b', 'members', 'names'])
         && !(me() in resource.data.members)
@@ -712,13 +725,17 @@ service cloud.firestore {
     match /challengeJoins/{id} {
       function cur() { return get(/databases/$(database)/documents/challenges/current).data; }
       allow read: if authed() && (resource == null || resource.data.uid == me());
-      allow create: if active() && only(['uid', 'cid', 'answer', 'at'])
+      function joinable() { return cur().status == 'active' && request.time.toMillis() < cur().joinUntilUnix * 1000; }
+      allow create: if active() && open('duels') && only(['uid', 'cid', 'answer', 'at'])
         && inc().uid == me() && inc().cid == cur().challengeId && id == inc().cid + '_' + me()
-        && inc().answer == '' && inc().at == request.time
-        && cur().status == 'active' && request.time.toMillis() < cur().joinUntilUnix * 1000;
-      allow update: if active() && resource.data.uid == me() && resource.data.answer == ''
-        && changed(['answer']) && inc().answer in ['done', 'missed']
-        && cur().challengeId == resource.data.cid && cur().status == 'completed';
+        && inc().answer == '' && inc().at == request.time && joinable();
+      // إجابة بعد الانتهاء، أو إلغاء الاشتراك أثناء التحدي، أو عودة بعد الإلغاء قبل إغلاق الاشتراك
+      allow update: if authed() && resource.data.uid == me() && cur().challengeId == resource.data.cid && (
+        (resource.data.answer == '' && changed(['answer'])
+          && ((inc().answer in ['done', 'missed'] && cur().status == 'completed' && active())
+              || (inc().answer == 'left' && cur().status == 'active')))
+        || (resource.data.answer == 'left' && changed(['answer', 'at']) && inc().answer == ''
+            && inc().at == request.time && active() && open('duels') && joinable()));
     }
     match /linkRequests/{uid} {
       allow read: if isMe(uid);
@@ -813,8 +830,8 @@ service cloud.firestore {
     }
     match /questions/{id} {
       allow read: if authed();
-      allow create, update: if hasRole(['owner', 'admin', 'content', 'exams']) && validQuestion();
-      allow delete: if hasRole(['owner', 'admin', 'content', 'exams']);
+      allow create, update: if hasRole(['owner', 'admin', 'dev', 'mod', 'content', 'exams']) && validQuestion();
+      allow delete: if hasRole(['owner', 'admin', 'dev', 'mod', 'content', 'exams']);
     }
     match /catalog/{id} {
       allow read: if authed();
@@ -828,7 +845,24 @@ service cloud.firestore {
         && only(['seasonId', 'seasonName', 'seasonEnd', 'notice'])
         && inc().seasonId.matches('^[a-z0-9]{1,20}$') && str(inc().seasonName, 1, 60)
         && str(inc().seasonEnd, 0, 10) && str(inc().notice, 0, 300);
+      allow create, update: if isAdmin() && id == 'ctl'
+        && only(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
+        && inc().off is list && inc().off.size() <= 40 && inc().maint is bool && str(inc().maintMsg, 0, 300)
+        && inc().closed is bool && inc().ytKey.matches('^[A-Za-z0-9_-]{0,80}$')
+        && inc().ytSafe in ['strict', 'moderate', 'none'] && inc().ytEdu is bool
+        && inc().ytChannels is list && inc().ytChannels.size() <= 12
+        && (inc().ytChannels.size() == 0 || inc().ytChannels.join('').size() <= 800);
     }
+    // يكتب فريق الإدارة الأمر، والبوت يفحص الدور من جديد وينفذه ثم يكتب الرد. لا يعدّله أحد من التطبيق.
+    match /botCmds/{id} {
+      allow read: if isAdmin() && (resource == null || resource.data.by == me());
+      allow create: if isAdmin() && only(['by', 'act', 'args', 'status', 'at']) && inc().by == me()
+        && str(inc().act, 1, 30) && inc().args is map && inc().args.size() <= 8
+        && inc().status == 'new' && inc().at == request.time;
+      allow delete: if authed() && resource.data.by == me();
+    }
+    // آخر حالة نشرها البوت: إعداداته في main ومستخدموه في users. تفتح بها اللوحة فوراً وإن كان نائماً
+    match /botState/{id} { allow read: if isAdmin(); }
     match /gifts/{code} {
       allow get: if authed();
       allow list: if isAdmin();
@@ -847,7 +881,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       // المالك وحده يوزّع الأدوار، ولا ينشئ مالكاً آخر. أول مالك يعيّنه البوت.
       allow create, update: if hasRole(['owner']) && uid != me() && only(['role', 'name', 'at'])
-        && inc().role in ['admin', 'mod', 'support', 'content', 'exams'] && str(inc().name, 1, 60)
+        && inc().role in ['admin', 'dev', 'mod', 'support', 'content', 'exams'] && str(inc().name, 1, 60)
         && inc().at == request.time;
       allow delete: if hasRole(['owner']) && uid != me();
     }

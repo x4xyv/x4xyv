@@ -5,7 +5,7 @@ import { onSnapshot } from '../fb.js';
 import { $, $$, html, put, head, icon, hm, num, bar, busy, share, stars } from '../ui.js';
 import { name } from '../parts.js';
 
-const BASE = { id: '', name: 'كلاسيكي', v: ['#101a3d', '#2c3f86', '#f5b83d'] };
+const BASE = { id: '', name: 'كلاسيكي', v: ['#333b28', '#535d44', '#ff8f3a'] };
 export default async function (root, _a, { off }) {
   let got = new Set();
   const draw = () => {

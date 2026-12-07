@@ -1,3 +1,5 @@
+import { native, P as phone, saveFile } from './native.js';
+
 // قوالب آمنة (كل قيمة تُهرَّب تلقائياً)، أيقونات، نوافذ، تنسيق أرقام وأوقات.
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => MAP[c]);
@@ -7,7 +9,19 @@ const part = v => Array.isArray(v) ? v.map(part).join('') : v instanceof Raw ? v
 export const html = (s, ...v) => new Raw(s.reduce((a, x, i) => a + x + (i < v.length ? part(v[i]) : ''), ''));
 export const $ = (q, r = document) => r.querySelector(q);
 export const $$ = (q, r = document) => [...r.querySelectorAll(q)];
-export const put = (el, h) => { if (el) el.innerHTML = part(h); return el; };
+export const put = (el, h) => { if (el) { el.innerHTML = part(h); tidy(el); } return el; };
+/** لون شريط القيمة حتى موضعه. */
+export const track = r => r.style.setProperty('--p', `${((r.value - r.min) / ((r.max || 100) - r.min) * 100).toFixed(1)}%`);
+/** بعد كل رسم: التبويب المختار يظهر في شريطه وإن كان الشريط أعرض من الشاشة. */
+function tidy(el) {
+  $$('.seg', el).forEach(s => {
+    const a = $('[aria-current], [aria-selected=true]', s);
+    if (!a || s.scrollWidth <= s.clientWidth) return;
+    const x = a.getBoundingClientRect(), y = s.getBoundingClientRect();
+    s.scrollLeft += x.left + x.width / 2 - y.left - y.width / 2;
+  });
+  $$('input[type=range]', el).forEach(track);
+}
 
 const P = {
   orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>',
@@ -16,6 +30,7 @@ const P = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8 5v14M16 5v14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  heart: '<path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.300 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6"/>', image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 18l5-5 4 4 3-3 4 4"/>', sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', moon: '<path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/>',
   back: '<path d="M9 5l7 7-7 7"/>', go: '<path d="M15 5l-7 7 7 7"/>', star: '<path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/>',
   flame: '<path d="M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 1.500 1.500 2 2 2C10.500 8 11 5 12 3z"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>', cal: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
@@ -48,6 +63,7 @@ export function count(n, [one, two, few, many]) {
 }
 export const STAR = ['نجمة واحدة', 'نجمتان', 'نجوم', 'نجمة'];
 export const DAY = ['يوم واحد', 'يومان', 'أيام', 'يوماً'];
+export const HOUR = ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة'];
 export const stars = n => count(n, STAR);
 export const hm = sec => {
   const m = Math.floor((sec || 0) / 60), h = Math.floor(m / 60);
@@ -84,6 +100,13 @@ export function toast(msg, bad) {
 const FB_ERR = {
   'permission-denied': 'رفض الخادم العملية. حدّث الصفحة ثم أعد المحاولة.',
   unavailable: 'لا يوجد اتصال بالإنترنت. أعد المحاولة عند عودته.',
+  'deadline-exceeded': 'الاتصال بطيء ولم يصل الرد. أعد المحاولة.',
+  'resource-exhausted': 'بلغ التطبيق حد الاستعمال المجاني لهذا اليوم. يعود صباحاً.',
+  'failed-precondition': 'هذه القائمة غير جاهزة على الخادم بعد. أعد المحاولة بعد قليل.',
+  aborted: 'تغيّرت البيانات أثناء الحفظ. أعد المحاولة.',
+  'not-found': 'هذا العنصر لم يعد موجوداً.',
+  'auth/user-disabled': 'هذا الحساب موقوف. راسل الدعم.',
+  'auth/popup-closed-by-user': 'أُغلقت نافذة الدخول قبل اكتماله.',
   'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحين.',
   'auth/email-already-in-use': 'هذا البريد مسجل. ادخل بدل إنشاء حساب.',
   'auth/weak-password': 'كلمة المرور قصيرة. اكتب 6 أحرف أو أكثر.',
@@ -129,6 +152,14 @@ export const ask = (title, text, yes = 'تأكيد', danger = false) => new Prom
   d.addEventListener('close', () => res(ok));
 });
 
+/** سؤال بعدة خيارات: [[القيمة، النص، الصنف]]. يعيد '' إن أُغلقت النافذة. */
+export const choose = (title, text, opts) => new Promise(res => {
+  const d = sheet(title, html`<p class="lead">${text}</p><div class="stack">${opts.map(([v, t, c]) => html`<button class="btn block wrap ${c || ''}" data-v="${v}">${t}</button>`)}</div>`);
+  let r = '';
+  $$('[data-v]', d).forEach(b => { b.onclick = () => { r = b.dataset.v; d.close(); }; });
+  d.addEventListener('close', () => res(r));
+});
+
 /** نموذج في نافذة. fields: [{k,label,type,opts,val,max,min,ph,req}] ؛ onSave يعيد false لإبقاء النافذة. */
 export function form(title, fields, saveLabel, onSave) {
   const d = sheet(title, html`<form class="form">${fields.map(field)}<button class="btn pri block">${saveLabel}</button></form>`);
@@ -154,6 +185,8 @@ export const readForm = (form, fields) => Object.fromEntries(fields.map(f => {
   return [f.k, f.type === 'check' ? el.checked : f.type === 'number' ? Number(el.value) : el.value.trim()];
 }));
 
+/** بيانات مفصولة بنقطة. كل جزء معزول، فلا يختلط رمز إنكليزي مع الرقم الذي بعده. */
+export const dots = (...v) => v.flat().filter(Boolean).map((x, i) => html`${i ? ' · ' : ''}<bdi>${x}</bdi>`);
 export const empty = (ic, title, text, btn) => html`<div class="empty">${icon(ic)}<h3>${title}</h3><p>${text}</p>${btn || ''}</div>`;
 export const head = (title, sub, act) => html`<header class="vh"><div><h1>${title}</h1>${sub ? html`<p>${sub}</p>` : ''}</div>${act || ''}</header>`;
 export const bar = (pct, cls = '') => html`<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, pct * 100)).toFixed(1)}%"></i></div>`;
@@ -169,15 +202,19 @@ export function orbit(pct, { size = 280, moons = [], inner = '', cls = '' } = {}
     <g class="pl" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><circle r="11"/><ellipse rx="18" ry="5" transform="rotate(-24)"/></g></svg><div class="oi">${inner}</div></div>`;
 }
 
-export function download(name, text, type = 'text/plain') {
+/** يحفظ نصاً أو Blob ملفاً على الجهاز. */
+export function download(name, data, type = 'text/plain') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (native) { saveFile(name, blob).then(ok => ok && toast('حُفظ الملف.'), e => toast(e.code ? e.message : 'تعذر حفظ الملف.', true)); return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(blob);
   a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 export async function share(text, url = location.origin) {
+  if (native) { await phone.Share.share({ text, url, dialogTitle: 'مشاركة' }).catch(() => {}); return; } // الإغلاق دون اختيار يصل كخطأ
   try { if (navigator.share) return await navigator.share({ text, url }); } catch (e) { if (e.name === 'AbortError') return; }
   await navigator.clipboard?.writeText(`${text}\n${url}`);
   toast('نُسخ النص. الصقه حيث تريد.');
 }
-export async function copy(t) { await navigator.clipboard?.writeText(t); toast('تم النسخ.'); }
+export async function copy(t) { await (native ? phone.Clipboard.write({ string: t }) : navigator.clipboard?.writeText(t)); toast('تم النسخ.'); }

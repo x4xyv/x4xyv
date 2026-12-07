@@ -1,8 +1,8 @@
 // الحالة المشتركة: ملفي، إعداداتي، جلستي، تحدي البوت. كل تغيير يطلق حدثاً باسمه.
-import { db, doc, onSnapshot, collection, query, where, updateDoc } from './fb.js';
+import { db, doc, onSnapshot, collection, query, where, limit, updateDoc } from './fb.js';
 import { R } from './ops.js';
 
-export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, bot: null, friends: [] };
+export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, ctl: null, bot: null, friends: [], unread: 0 };
 const bus = new EventTarget();
 export const emit = k => bus.dispatchEvent(new Event(k));
 export function on(keys, fn) {
@@ -25,16 +25,18 @@ export function attach(uid) {
     watch(R.subs(uid, 'inventory'), s => { S.inv = new Map(s.docs.map(d => [d.id, d.data()])); emit('inv'); });
     watch(doc(db, 'admins', uid), s => { S.role = data(s)?.role || null; emit('role'); });
     watch(doc(db, 'config', 'app'), s => { S.config = data(s); emit('config'); });
+    watch(doc(db, 'config', 'ctl'), s => { S.ctl = data(s); S.ctlReady = true; emit('ctl'); });
     watch(doc(db, 'config', 'bot'), s => { S.bot = data(s); emit('bot'); });
     watch(query(collection(db, 'friendships'), where('users', 'array-contains', uid)), s => {
       S.friends = s.docs.map(d => ({ id: d.id, ...d.data() })); emit('friends');
     });
+    watch(query(R.subs(uid, 'inbox'), where('read', '==', false), limit(10)), s => { S.unread = s.size; emit('unread'); });
     watch(doc(db, 'challenges', 'current'), s => {
       const c = data(s), changed = c?.challengeId !== S.challenge?.challengeId;
       S.challenge = c;
       if (changed) {
         joinUnsub?.(); joinUnsub = null; S.join = null;
-        if (c?.challengeId) joinUnsub = onSnapshot(doc(db, 'challengeJoins', `${c.challengeId}_${uid}`), j => { S.join = data(j); emit('challenge'); }, () => {});
+        if (c?.challengeId) joinUnsub = onSnapshot(doc(db, 'challengeJoins', `${c.challengeId}_${uid}`), j => { const x = data(j); S.join = x?.answer === 'left' ? null : x; emit('challenge'); }, () => {});
       }
       emit('challenge');
     });
@@ -43,7 +45,7 @@ export function attach(uid) {
 export function detach() {
   unsubs.forEach(f => f()); unsubs = [];
   joinUnsub?.(); joinUnsub = null;
-  Object.assign(S, { uid: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, friends: [] });
+  Object.assign(S, { uid: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, friends: [], unread: 0 });
 }
 
 export const owns = id => S.inv.has(id);

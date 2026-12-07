@@ -2,7 +2,7 @@ import { S } from '../store.js';
 import { today } from '../ops.js';
 import { weekNumOf, PROVINCES, GRADES, SEASON_DEFAULT } from '../econ.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from '../fb.js';
-import { $, html, put, head, empty, hm, num } from '../ui.js';
+import { $, html, put, head, empty, hm, num, dots } from '../ui.js';
 import { avatar, name } from '../parts.js';
 
 const TABS = [['day', 'اليوم'], ['week', 'الأسبوع'], ['season', 'الموسم'], ['stars', 'النجوم'], ['schools', 'المدارس']];
@@ -19,10 +19,10 @@ export default async function (root, [tab = 'day'], { alive }) {
   const key = { day: 'daySec', week: 'weekSec', season: 'seasonSec', stars: 'stars', schools: 'weekSec' }[tab], sch = tab === 'schools';
   let q = '', pv = '', gr = '';
   const opt = (l, v, all) => html`<option value="">${all}</option>${l.map(x => html`<option ${x === v ? 'selected' : ''}>${x}</option>`)}`;
-  put($('#f', root), html`<div class="row nw" style="margin-bottom:14px"><input id="q" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم"><select id="pv" aria-label="المحافظة">${opt(PROVINCES, pv, 'كل المحافظات')}</select>${sch ? '' : html`<select id="gr" aria-label="المرحلة">${opt(GRADES, gr, 'كل المراحل')}</select>`}</div>`);
+  put($('#f', root), html`<div class="stack" style="margin-bottom:14px;gap:10px"><input id="q" type="search" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم"><div class="row nw"><select id="pv" aria-label="المحافظة">${opt(PROVINCES, pv, 'كل المحافظات')}</select>${sch ? '' : html`<select id="gr" aria-label="المرحلة">${opt(GRADES, gr, 'كل المراحل')}</select>`}</div></div>`);
   const draw = () => {
     const v = rows.filter(x => (!q || x.name.includes(q)) && (!pv || x.province === pv) && (!gr || x.grade === gr)), val = x => (tab === 'stars' ? num(x.stars) : hm(x[key]));
-    put($('#c', root), v.length ? html`<div class="card">${v.map(x => html`<a class="li ${x.id === S.uid || x.id === S.me.schoolId ? 'mine' : ''}" href="#/${sch ? 'schools' : 'u'}/${x.id}"><span class="rank r${x.r} n">${x.r}</span>${sch ? '' : avatar(x)}<span class="grow">${name(x)}<small>${sch ? `${x.province}، ${num(x.members)} طالب` : [x.schoolName || x.grade, x.province].filter(Boolean).join('، ')}</small></span><b class="n ${tab === 'stars' ? 'gold' : ''}">${val(x)}</b></a>`)}</div>${rows.some(x => x.id === S.uid) || sch ? '' : html`<p class="mut" style="margin-top:12px">لست ضمن أول 100 بعد. ابدأ جلسة لتدخل القائمة.</p>`}`
+    put($('#c', root), v.length ? html`<div class="card">${v.map(x => html`<a class="li ${x.id === S.uid || x.id === S.me.schoolId ? 'mine' : ''}" href="#/${sch ? 'schools' : 'u'}/${x.id}"><span class="rank r${x.r} n">${x.r}</span>${sch ? '' : avatar(x)}<span class="grow">${name(x)}<small>${sch ? dots(x.province, `${num(x.members)} طالب`) : dots(x.schoolName || x.grade, x.province)}</small></span><b class="n ${tab === 'stars' ? 'gold' : ''}">${val(x)}</b></a>`)}</div>${rows.some(x => x.id === S.uid) || sch ? '' : html`<p class="mut" style="margin-top:12px">لست ضمن أول 100 بعد. ابدأ جلسة لتدخل القائمة.</p>`}`
       : empty('trophy', 'القائمة فارغة', sch ? 'تظهر المؤسسات عندما يدرس طلابها هذا الأسبوع.' : 'أول من ينهي جلسة يتصدر القائمة.', html`<a class="btn pri" href="#/timer">ابدأ جلسة</a>`));
   };
   $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };

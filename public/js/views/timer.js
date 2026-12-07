@@ -3,7 +3,10 @@ import { startSession, finishSession, cancelSession, setPaused, setLivePublic, s
 import { FOCUS, SUBJECTS, starsFor, ITEM } from '../econ.js';
 import { $, $$, html, put, icon, orbit, mmss, hm, stars, busy, ask, sheet, toast, share, head, count, DAY } from '../ui.js';
 import { db, collection, query, where, getDocs, updateDoc } from '../fb.js';
-import { today } from '../ops.js';
+import { today, clock } from '../ops.js';
+import { askBotChallenge, myBotChallenge } from '../guard.js';
+import { askNotify } from '../notify.js';
+import { native, keepAwake } from '../native.js';
 
 const DUR = [[1800, '30 دقيقة'], [3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات']];
 const CYC = [['0/0', 'دون استراحة'], ['25/5', '25 / 5'], ['50/10', '50 / 10'], ['custom', 'مخصص']];
@@ -21,11 +24,11 @@ export default async function (root, _a, { off }) {
   function running() {
     const l = S.live, f = l.focus;
     document.body.classList.toggle('lockfs', f !== 'normal');
-    navigator.wakeLock?.request('screen').then(w => { wake = w; }).catch(() => {});
+    (native ? keepAwake() : navigator.wakeLock?.request('screen'))?.then(w => { wake = w; }).catch(() => {});
     put(root, html`<div class="timer"><div><h1>${l.subject}</h1><p class="mut">${FOCUS[f].name}${l.workMin ? `، ${l.workMin} دقيقة تركيز و${l.breakMin} استراحة` : ''}</p></div><div id="orb"></div>
       <div class="acts" id="acts"></div>
-      <div class="acts"><button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button><a class="btn s" href="#/tube">${icon('video', 'sm')}المحاضرات</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
-    $('#pip', root).onclick = () => floating();
+      <div class="acts">${native ? '' : html`<button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button>`}<a class="btn s" href="#/tube">${icon('video', 'sm')}المحاضرات</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
+    $('#pip', root)?.addEventListener('click', floating);
     $('#pub', root).onclick = e => busy(e.target, () => setLivePublic(S.uid, !S.live.pub));
     resting = null;
   }
@@ -82,7 +85,7 @@ async function floating() {
   if (!('documentPictureInPicture' in window)) { toast('المؤقت العائم يحتاج Chrome أو Edge على الحاسوب.', true); return; }
   pip = await documentPictureInPicture.requestWindow({ width: 260, height: 120 });
   const s = getComputedStyle(document.documentElement);
-  pip.document.body.style.cssText = `margin:0;display:grid;place-content:center;height:100vh;background:${s.getPropertyValue('--deep')};color:${s.getPropertyValue('--tint')};font:700 44px system-ui;font-variant-numeric:tabular-nums`;
+  pip.document.body.style.cssText = `margin:0;display:grid;place-content:center;height:100vh;background:${s.getPropertyValue('--s1')};color:${s.getPropertyValue('--acct')};font:700 44px system-ui;font-variant-numeric:tabular-nums`;
   pip.document.body.append(pip.document.createElement('div'));
 }
 
@@ -112,9 +115,16 @@ function setup(root) {
     };
     $('#start', root).onclick = async e => {
       const btn = e.currentTarget, [w, r] = o.cyc.split('/').map(Number);
+      const go = await askBotChallenge('جلسة جديدة', { session: true });
+      if (go === 'stay') return;
+      if (go === 'both') { // جلسة عادية تنتهي مع تحدي تيليغرام، فتُحسب الساعات والنقطة معاً
+        const plan = Math.min(14400, Math.max(300, Math.floor((myBotChallenge()?.endAtUnix || 0) - clock.now() / 1000)));
+        busy(btn, () => startSession(S.uid, { subject: o.subject, mode: 'timer', focus: 'normal', planSec: plan, pub: setting('pub') }));
+        return;
+      }
       if (o.mode === 'timer' && o.focus !== 'normal' && !(await ask(FOCUS[o.focus].name, `${FOCUS[o.focus].desc} لا يمكن إنهاء الجلسة قبل ${hm(o.plan)}.`, 'أوافق وأبدأ'))) return;
       localStorage.setItem('lastSession', JSON.stringify(o));
-      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+      askNotify();
       if (o.mode === 'timer' && o.focus !== 'normal') document.documentElement.requestFullscreen?.().catch(() => {});
       busy(btn, () => startSession(S.uid, { subject: o.subject, mode: o.mode, focus: o.focus, planSec: o.plan, workMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : w, breakMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : r, pub: setting('pub') }));
     };

@@ -1,0 +1,30 @@
+{
+  "name": "madar",
+  "private": true,
+  "version": "0.0.0",
+  "description": "مدار للدراسة: تطبيق أندرويد يحزم الموقع الموجود في public",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "www": "node scripts/build-www.mjs",
+    "sync": "npm run www && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/clipboard": "9.0.2",
+    "@capacitor/core": "9.1.1",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/push-notifications": "9.0.2",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1",
+    "@fontsource/alexandria": "5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.1",
+    "firebase": "12.12.0"
+  }
+}

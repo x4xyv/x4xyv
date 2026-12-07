@@ -1,0 +1,116 @@
+# يبني تطبيق أندرويد عند كل رفع.
+# - كل فرع: ملف APK في قسم Artifacts من صفحة التشغيل.
+# - الفرع main مع مفتاح التوقيع: إصدار جديد في Releases باسم ثابت madar.apk.
+# مفتاح التوقيع في Settings ← Secrets and variables ← Actions:
+#   MADAR_KEYSTORE_BASE64 و MADAR_KEYSTORE_PASSWORD. التفاصيل في ANDROID.md
+name: Build APK
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Put the interface inside the app
+        run: npm run sync
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.MADAR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/madar.p12"
+            echo "MADAR_KEYSTORE=$RUNNER_TEMP/madar.p12" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::لا يوجد مفتاح توقيع في Secrets، فهذه نسخة تجريبية: لا تُنشر في Releases، ولا تُثبَّت فوق نسخة سابقة. راجع ANDROID.md"
+          fi
+
+      - name: Build
+        working-directory: android
+        env:
+          MADAR_KEYSTORE_PASSWORD: ${{ secrets.MADAR_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Check the APK
+        id: check
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk madar.apk
+          # الواجهة داخل الملف، وليست رابطاً إلى الموقع
+          unzip -l madar.apk > files.txt
+          for f in index.html js/app.js js/views/home.js css/app.css vendor/firebase/firebase-app.js vendor/fonts.css; do
+            grep -q " assets/public/$f\$" files.txt || { echo "::error::$f ليس داخل APK"; exit 1; }
+          done
+          if unzip -p madar.apk assets/capacitor.config.json | jq -e '.server.url' > /dev/null; then
+            echo "::error::التطبيق يفتح رابطاً بدل الملفات التي داخله"; exit 1
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs madar.apk
+          version=$("$tools/aapt2" dump badging madar.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "مدار للدراسة $version، الحجم $(du -h madar.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: madar-apk
+          path: madar.apk
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: madar-apk
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION-$GITHUB_RUN_NUMBER" madar.apk \
+            --target "$GITHUB_SHA" \
+            --title "مدار للدراسة $VERSION (بناء $GITHUB_RUN_NUMBER)" \
+            --notes "نزّل madar.apk وافتحه على هاتف أندرويد 8 أو أحدث. يُثبَّت فوق النسخة السابقة دون أن تفقد بياناتك." \
+            --latest

@@ -75,3 +75,6 @@ serviceAccountKey*.json
 *.keystore
 *.sqlite
 bot_ready/
+
+# نسخة الواجهة التي تدخل تطبيق أندرويد. يبنيها npm run www
+www/

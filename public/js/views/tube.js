@@ -1,9 +1,13 @@
+// يوتيوب داخل التطبيق: بحث وقنوات وقوائم تشغيل ومشغّل، مع محاضرات الطالب والمكتبة العامة.
 import { S, on, setting, saveSetting } from '../store.js';
-import { R, sessionState, OpError, today } from '../ops.js';
+import { R, sessionState, startSession, OpError, today } from '../ops.js';
 import { SUBJECTS } from '../econ.js';
-import { db, collection, getDocs, query, orderBy, limit, setDoc, deleteDoc, addDoc, serverTimestamp } from '../fb.js';
-import { $, $$, html, put, head, empty, icon, form, busy, ask, mmss, hm, bar, toast } from '../ui.js';
+import { db, collection, getDoc, getDocs, query, where, orderBy, limit, setDoc, deleteDoc, addDoc, serverTimestamp } from '../fb.js';
+import { $, $$, html, put, head, empty, icon, form, busy, ask, mmss, hm, bar, toast, ago, errText, dots, choose } from '../ui.js';
 import { back } from '../parts.js';
+import { askBotChallenge } from '../guard.js';
+import { native } from '../native.js';
+import * as Y from '../yt.js';
 
 /** يستخرج معرّف الفيديو أو قائمة التشغيل من أي رابط يوتيوب. */
 export function parseYT(s) {
@@ -12,81 +16,312 @@ export function parseYT(s) {
   if (!yt && !l) throw new OpError('لم أتعرف على الرابط. انسخه من زر المشاركة في يوتيوب.');
   return { yt, list: yt ? '' : l[1] };
 }
+/** رابط قناة أو @اسم أو معرّف ← ما يفهمه عميل يوتيوب. */
+export function parseChannel(s) {
+  const m = s.trim().match(/(?:^|youtube\.com\/(?:channel\/)?)(UC[\w-]{22}|@[^/?#\s]{2,60})/i);
+  if (!m) throw new OpError('أدخل رابط القناة أو معرّفها مثل @name.');
+  return decodeURIComponent(m[1]);
+}
+const isUrl = s => /(?:youtube\.com|youtu\.be)\//i.test(s);
 const idOf = x => x.yt || x.list, watched = () => { const w = JSON.parse(localStorage.getItem('watched') || '{}'); return w.d === today() ? w.s : 0; };
 const addWatched = s => localStorage.setItem('watched', JSON.stringify({ d: today(), s: watched() + s }));
-const thumb = x => (x.yt ? html`<img class="thumb" loading="lazy" src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" alt="">` : html`<span class="thumb">${icon('list')}</span>`);
+const cut = (s, n) => [...(s || '')].join('').slice(0, n);
+const nf = new Intl.NumberFormat('ar-IQ-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
+const recent = () => { try { return JSON.parse(localStorage.getItem('ytq') || '[]'); } catch { return []; } };
+const remember = q => localStorage.setItem('ytq', JSON.stringify([q, ...recent().filter(x => x !== q)].slice(0, 8)));
+const sLink = (q, f = {}) => `#/tube/search/${encodeURIComponent(q)}${Object.values(f).some(Boolean) ? `/${[f.type || 'video', f.order || 'relevance', f.dur || ''].join('/')}` : ''}`;
 
-export default async function (root, [id], ctx) {
-  const [a, b] = await Promise.all([getDocs(query(collection(db, 'library'), orderBy('at', 'desc'), limit(300))), getDocs(query(R.subs(S.uid, 'videos'), orderBy('at', 'desc'), limit(200)))]);
-  if (!ctx.alive()) return;
-  const lib = a.docs.map(d => ({ docId: d.id, ...d.data() })), mine = new Map(b.docs.map(d => [d.id, d.data()]));
-  if (id) return player(root, id, mine.get(id) || lib.find(x => idOf(x) === id), mine.get(id), ctx);
-  let q = '', sub = '', tab = mine.size ? 'mine' : 'lib';
-  const goal = () => (setting('vidGoal') || 60) * 60;
-  const draw = () => {
-    const list = (tab === 'mine' ? [...mine.values()] : lib).filter(x => (!q || (x.title + x.teacher).includes(q)) && (!sub || x.subject === sub));
-    put($('#c', root), list.length ? html`<div class="card">${list.map(x => { const m = mine.get(idOf(x)); return html`<div class="li"><a class="row nw grow" href="#/tube/${idOf(x)}" style="color:inherit;text-decoration:none">${thumb(x)}<span class="grow"><b>${x.title}</b><small>${[x.teacher, x.subject, x.chapter].filter(Boolean).join('، ')}</small>${m?.dur ? bar(m.done ? 1 : m.pos / m.dur, 't') : ''}</span></a>${tab === 'mine' ? html`<button class="ib" data-x="${idOf(x)}" aria-label="إزالة">${icon('trash', 'sm')}</button>` : ''}</div>`; })}</div>`
-      : empty('video', tab === 'mine' ? 'لم تضف محاضرات بعد' : 'المكتبة العامة فارغة', tab === 'mine' ? 'الصق رابط محاضرة أو قائمة تشغيل من يوتيوب، وسنحفظ موضعك فيها.' : 'يضيف فريق الإدارة المحاضرات هنا. يمكنك الآن إضافة روابطك الخاصة.'));
-    $$('[data-x]', root).forEach(b => { b.onclick = async () => { if (await ask('إزالة المحاضرة؟', mine.get(b.dataset.x).title, 'إزالة', true)) { await deleteDoc(R.sub(S.uid, 'videos', b.dataset.x)); mine.delete(b.dataset.x); draw(); } }; });
-    $$('[data-t]', root).forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
+// ---- البطاقات ----
+const meta = v => dots(v.views ? `${nf.format(v.views)} مشاهدة` : '', v.at ? ago(v.at) : '', v.lock ? 'يعمل في يوتيوب فقط' : '');
+const vcard = (v, list = '') => html`<a class="vc" href="#/tube/${v.id}${list ? `/${list}` : ''}"><span class="vp"><img loading="lazy" src="${v.img || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`}" alt="">${v.live ? html`<i class="lv">مباشر</i>` : v.dur ? html`<i class="n ltr">${mmss(v.dur)}</i>` : ''}${v.pct ? bar(v.pct) : ''}</span><b>${v.title}</b><small>${v.by}</small><small>${meta(v)}</small></a>`;
+const lcard = p => html`<a class="vc" href="#/tube/pl/${p.id}"><span class="vp"><img loading="lazy" src="${p.img}" alt=""><i>${icon('list', 'sm')}${p.n ? `${p.n} فيديو` : 'قائمة'}</i></span><b>${p.title}</b><small>${p.by}</small></a>`;
+const ccard = c => html`<a class="li" href="#/tube/ch/${c.id}"><img class="cav" loading="lazy" src="${c.img}" alt=""><span class="grow"><b>${c.title}</b><small>${c.subs ? `${nf.format(c.subs)} مشترك` : 'قناة'}</small></span></a>`;
+const card = v => (v.kind === 'list' ? lcard(v) : v.kind === 'channel' ? ccard(v) : vcard(v));
+const grid = (list, pl) => (list[0]?.kind === 'channel' ? html`<div class="card">${list.map(ccard)}</div>` : html`<div class="vg">${list.map(v => (pl ? vcard(v, pl) : card(v)))}</div>`);
+
+/** قائمة تُحمّل صفحاتها بزر «المزيد». */
+async function pages(box, load, alive, { none, pl = '' }) {
+  let all = [], next = '';
+  const more = async () => {
+    const r = await load(next);
+    if (!alive()) return true;
+    const ids = new Set(all.map(x => x.id));
+    all = [...all, ...r.list.filter(x => !ids.has(x.id))]; next = r.next;
+    put(box, all.length ? html`${grid(all, pl)}${next ? html`<button class="btn block" data-more style="margin-top:16px">المزيد</button>` : ''}` : none);
+    $('[data-more]', box)?.addEventListener('click', e => busy(e.currentTarget, more));
+    return true;
   };
-  put(root, html`${head('المحاضرات', '', html`<button class="btn pri" id="add">${icon('plus', 'sm')}إضافة رابط</button>`)}<div class="stack"><div class="card"><div class="row sb"><span>مشاهدة اليوم <b class="n">${hm(watched())}</b> من ${hm(goal())}</span><button class="btn s" id="g">تغيير الهدف</button></div>${bar(watched() / goal(), 't')}</div>
-    <div class="seg" style="margin:0"><button data-t="mine">محاضراتي</button><button data-t="lib">المكتبة العامة</button></div><div class="row nw"><input id="q" placeholder="ابحث بالعنوان أو المدرس" aria-label="بحث"><select id="s" aria-label="المادة"><option value="">كل المواد</option>${SUBJECTS.map(s => html`<option>${s}</option>`)}</select></div><div id="c"></div></div>`);
-  $$('[data-t]', root).forEach(b => { b.onclick = () => { tab = b.dataset.t; draw(); }; });
+  put(box, html`<div class="vg">${[1, 2, 3, 4].map(() => html`<div class="sk v"></div>`)}</div>`);
+  try { await more(); } catch (e) { if (alive()) put(box, html`<p class="note b">${errText(e)}</p>`); }
+  return all;
+}
+
+const searchBox = (q = '') => html`<form class="row nw" id="sf" role="search"><input name="q" type="search" required maxlength="200" value="${q}" placeholder="ابحث في يوتيوب أو الصق رابطاً" aria-label="ابحث في يوتيوب" enterkeyhint="search"><button class="btn pri" aria-label="بحث">${icon('search')}</button></form>`;
+function bindSearch(root, go, f) {
+  $('#sf', root).onsubmit = e => {
+    e.preventDefault();
+    const q = e.target.elements.q.value.trim();
+    if (!q) return;
+    if (isUrl(q)) { busy(null, async () => { if (/youtube\.com\/(channel\/UC|@)/i.test(q)) { go(`#/tube/ch/${encodeURIComponent(parseChannel(q))}`); return; } const p = parseYT(q); go(`#/tube/${p.yt || (Y.ytReady() ? `pl/${p.list}` : p.list)}`); }); return; }
+    remember(q); go(sLink(q, f?.()));
+  };
+}
+const TABS = [['', 'الرئيسية'], ['mine', 'محاضراتي'], ['lib', 'المكتبة العامة']];
+const top = (tab, q) => html`${head('المحاضرات')}<div class="stack">${searchBox(q)}<div class="seg" style="margin:0">${TABS.map(([k, t]) => html`<a href="#/tube${k && `/${k}`}" ${k === tab ? 'aria-current' : ''}>${t}</a>`)}</div><div id="c"><div class="sk"></div></div></div>`;
+const myVideos = async () => new Map((await getDocs(query(R.subs(S.uid, 'videos'), orderBy('at', 'desc'), limit(200)))).docs.map(d => [d.id, d.data()]));
+const library = async () => (await getDocs(query(collection(db, 'library'), orderBy('at', 'desc'), limit(300)))).docs.map(d => d.data());
+const own = x => ({ kind: 'video', id: idOf(x), title: x.title, by: x.teacher, dur: x.dur, img: x.yt ? '' : '/icons/icon-192.png', pct: x.dur ? (x.done ? 1 : x.pos / x.dur) : 0 });
+
+export default async function (root, args, ctx) {
+  // الإعدادات تصل بعد أول لقطة عند فتح الرابط مباشرة
+  for (let i = 0; i < 20 && !S.ctl && !S.ctlReady; i++) await new Promise(r => setTimeout(r, 100));
+  if (!ctx.alive()) return undefined;
+  const [a, ...rest] = args;
+  if (a === 'search') return results(root, rest, ctx);
+  if (a === 'ch') return channelPage(root, rest, ctx);
+  if (a === 'pl') return listPage(root, rest[0], ctx);
+  if (a === 'mine' || a === 'lib') return saved(root, a, ctx);
+  if (a) return player(root, a, rest[0] || '', ctx);
+  return home(root, ctx);
+}
+
+// ---- الرئيسية ----
+async function home(root, { alive, go }) {
+  put(root, top('')); bindSearch(root, go);
+  const c = $('#c', root), goal = (setting('vidGoal') || 60) * 60, grade = S.me.grade && S.me.grade !== 'أخرى' ? ` ${S.me.grade}` : '';
+  put(c, html`<div class="stack lg"><div id="rc"></div>
+    ${Y.ytReady() ? '' : html`<p class="note b">${S.role ? html`بحث يوتيوب يحتاج مفتاحاً مجانياً. <a href="#/admin/app">أضفه من لوحة التحكم</a>.` : 'بحث يوتيوب غير مفعّل بعد. تستطيع لصق رابط أي محاضرة في خانة البحث وتشغيلها هنا.'}</p>`}
+    <div id="ct"></div>${Y.ytReady() ? html`<section class="stack"><h2>ابحث حسب المادة</h2><div class="chips">${SUBJECTS.slice(0, 12).map(s => html`<a class="chip" href="${sLink(`شرح ${s}${grade}`)}">${s}</a>`)}</div></section>` : ''}
+    <div class="card"><div class="row sb"><span>مشاهدة اليوم <b class="n">${hm(watched())}</b> من ${hm(goal)}</span><button class="btn s" id="g">تغيير الهدف</button></div>${bar(watched() / goal, 't')}</div><div id="feed"></div></div>`);
+  const chips = () => {
+    const r = recent();
+    put($('#rc', c), r.length && Y.ytReady() ? html`<section class="stack"><div class="row sb"><h2>عمليات بحثك الأخيرة</h2><button class="btn s" id="rx">مسح</button></div><div class="chips">${r.map(q => html`<a class="chip" href="${sLink(q)}">${icon('clock', 'sm')}${q}</a>`)}</div></section>` : '');
+    $('#rx', c)?.addEventListener('click', () => { localStorage.removeItem('ytq'); chips(); });
+  };
+  chips();
+  $('#g', c).onclick = () => form('هدف المشاهدة اليومي', [{ k: 'm', label: 'بالدقائق', type: 'number', min: 10, max: 600, val: goal / 60 }], 'حفظ', async v => { await saveSetting({ vidGoal: v.m }); home(root, { alive, go }); });
+  // المحاضرات السابقة وجديد القنوات يصلان بعد ظهور الصفحة
+  myVideos().then(mine => {
+    const cont = [...mine.values()].filter(x => x.yt && !x.done && x.pos > 5).slice(0, 4);
+    if (alive() && cont.length) put($('#ct', c), html`<section class="stack"><h2>تابع المشاهدة</h2><div class="vg x2">${cont.map(x => vcard(own(x)))}</div></section>`);
+  }).catch(() => {});
+  const box = $('#feed', c);
+  if (!Y.ytReady()) return;
+  if (!Y.follows().length && !S.ctl.ytChannels?.length) { put(box, html`<p class="note">افتح قناة أي مدرّس واضغط «متابعة»، فيظهر جديده هنا.</p>`); return; }
+  put(box, html`<div class="vg">${[1, 2].map(() => html`<div class="sk v"></div>`)}</div>`);
+  try {
+    const f = await Y.feed();
+    if (alive()) put(box, html`<div class="stack lg"><section class="stack"><h2>القنوات</h2><div class="row nw chs">${f.channels.map(x => html`<a href="#/tube/ch/${x.id}"><img class="cav" loading="lazy" src="${x.img}" alt=""><small>${x.title}</small></a>`)}</div></section>${f.list.length ? html`<section class="stack"><h2>أحدث المحاضرات</h2>${grid(f.list)}</section>` : ''}</div>`);
+  } catch (e) { if (alive()) put(box, html`<p class="note b">${errText(e)}</p>`); }
+}
+
+// ---- نتائج البحث ----
+async function results(root, [q = '', type = 'video', order = 'relevance', dur = ''], { alive, go }) {
+  const f = { type, order, dur }, sel = (k, l, o) => html`<select data-f="${k}" aria-label="${l}">${o.map(([v, t]) => html`<option value="${v}" ${v === f[k] ? 'selected' : ''}>${t}</option>`)}</select>`;
+  put(root, html`${back('#/tube', 'المحاضرات')}<div class="stack">${searchBox(q)}<div class="row nw flt">${sel('type', 'النوع', [['video', 'فيديوهات'], ['playlist', 'قوائم تشغيل'], ['channel', 'قنوات']])}${sel('order', 'الترتيب', [['relevance', 'الأكثر صلة'], ['date', 'الأحدث'], ['viewCount', 'الأكثر مشاهدة'], ['rating', 'الأعلى تقييماً']])}${type === 'video' ? sel('dur', 'المدة', [['', 'كل المدد'], ['short', 'أقل من 4 دقائق'], ['medium', '4 إلى 20 دقيقة'], ['long', 'أطول من 20 دقيقة']]) : ''}</div><div id="c"></div></div>`);
+  bindSearch(root, go, () => f);
+  $$('[data-f]', root).forEach(s => { s.onchange = () => { f[s.dataset.f] = s.value; go(sLink(q, f)); }; });
+  await pages($('#c', root), page => Y.search({ q, type, order, dur: type === 'video' ? dur : '', page }), alive, { none: empty('search', 'لا نتائج', 'جرّب كلمات أقل أو صياغة أخرى.') });
+}
+
+// ---- القناة ----
+async function channelPage(root, [ref, tab = '', q = ''], { alive, go }) {
+  put(root, html`${back('#/tube', 'المحاضرات')}<div id="h"><div class="sk"></div></div><div id="c"></div>`);
+  const c = await Y.channel(ref);
+  if (!alive()) return;
+  if (!c) { put(root, html`${back('#/tube', 'المحاضرات')}${empty('video', 'القناة غير موجودة', 'ربما تغيّر اسمها أو حُذفت.')}`); return; }
+  const base = `#/tube/ch/${c.id}`;
+  put($('#h', root), html`<div class="stack" style="margin-bottom:16px"><div class="row nw"><img class="cav lg" src="${c.img}" alt=""><div class="grow"><h1>${c.title}</h1><p class="mut">${dots(c.subs && `${nf.format(c.subs)} مشترك`, `${nf.format(c.videos)} فيديو`)}</p></div></div><button class="btn" id="fl"></button>
+    <form class="row nw" id="cf"><input name="q" type="search" required maxlength="120" value="${tab === 'find' ? q : ''}" placeholder="ابحث داخل القناة" aria-label="ابحث داخل القناة"><button class="btn" aria-label="بحث">${icon('search', 'sm')}</button></form>
+    <div class="seg" style="margin:0"><a href="${base}" ${tab ? '' : 'aria-current'}>الفيديوهات</a><a href="${base}/lists" ${tab === 'lists' ? 'aria-current' : ''}>قوائم التشغيل</a></div></div>`);
+  const fl = $('#fl', root), mark = () => { const on = Y.follows().includes(c.id); fl.className = `btn ${on ? '' : 'pri'}`; put(fl, html`${icon(on ? 'check' : 'plus', 'sm')}${on ? 'تتابعها' : 'متابعة'}`); };
+  mark();
+  fl.onclick = () => busy(fl, async () => {
+    const f = Y.follows(), on = f.includes(c.id);
+    if (!on && f.length >= 12) throw new OpError('تتابع 12 قناة، وهذا هو الحد. أزل واحدة أولاً.');
+    await saveSetting({ ytFollow: on ? f.filter(x => x !== c.id) : [c.id, ...f] });
+    toast(on ? 'أُزيلت من قنواتك.' : 'يظهر جديدها في صفحة المحاضرات.');
+  }).then(mark);
+  $('#cf', root).onsubmit = e => { e.preventDefault(); go(`${base}/find/${encodeURIComponent(e.target.elements.q.value.trim())}`); };
+  await pages($('#c', root), page => (tab === 'lists' ? Y.channelLists(c.id, page) : tab === 'find' ? Y.search({ q, ch: c.id, page }) : Y.listItems(c.uploads, page)), alive,
+    { none: empty('video', 'لا شيء هنا بعد', 'جرّب التبويب الآخر.'), pl: tab ? '' : c.uploads });
+}
+
+// ---- قائمة التشغيل ----
+async function listPage(root, id, { alive }) {
+  if (!Y.ytReady()) { location.replace(`#/tube/${id}`); return; }
+  put(root, html`${back('#/tube', 'المحاضرات')}<div id="h"><div class="sk"></div></div><div id="c"></div>`);
+  const p = await Y.playlist(id);
+  if (!alive()) return;
+  if (!p) { put(root, html`${back('#/tube', 'المحاضرات')}${empty('list', 'القائمة غير متاحة', 'ربما حذفها صاحبها أو جعلها خاصة.')}`); return; }
+  put($('#h', root), html`<header class="vh"><div><h1>${p.title}</h1><p>${dots(html`<a href="#/tube/ch/${p.ch}">${p.by}</a>`, `${p.n} فيديو`)}</p></div><button class="btn" id="sv">${icon('plus', 'sm')}حفظ القائمة</button></header>`);
+  $('#sv', root).onclick = e => busy(e.currentTarget, () => setDoc(R.sub(S.uid, 'videos', id), { yt: '', list: id, title: cut(p.title, 160) || 'قائمة', teacher: cut(p.by, 80), subject: '', pos: 0, dur: 0, done: false, at: serverTimestamp() }), 'حُفظت في محاضراتي.');
+  await pages($('#c', root), page => Y.listItems(id, page), alive, { none: empty('list', 'القائمة فارغة', 'لا فيديوهات متاحة فيها.'), pl: id });
+}
+
+// ---- محاضراتي والمكتبة ----
+async function saved(root, tab, { alive, go }) {
+  put(root, top(tab)); bindSearch(root, go);
+  const [lib, mine] = await Promise.all([tab === 'lib' ? library() : [], myVideos()]);
+  if (!alive()) return;
+  let q = '', sub = '';
+  put($('#c', root), html`<div class="stack"><div class="row nw"><input id="q" placeholder="صفّ بالعنوان أو المدرس" aria-label="تصفية"><select id="s" aria-label="المادة"><option value="">كل المواد</option>${SUBJECTS.map(s => html`<option>${s}</option>`)}</select></div><div id="l"></div></div>`);
+  const draw = () => {
+    const list = (tab === 'mine' ? [...mine.values()] : lib).filter(x => (!q || `${x.title} ${x.teacher}`.includes(q)) && (!sub || x.subject === sub));
+    put($('#l', root), list.length ? html`<div class="card">${list.map(x => { const m = mine.get(idOf(x)), h = x.yt ? `#/tube/${x.yt}` : `#/tube/${Y.ytReady() ? 'pl/' : ''}${x.list}`; return html`<div class="li"><a class="row nw grow" href="${h}" style="color:inherit;text-decoration:none">${x.yt ? html`<img class="thumb" loading="lazy" src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" alt="">` : html`<span class="thumb">${icon('list')}</span>`}<span class="grow"><b>${x.title}</b><small>${dots(x.teacher, x.subject, x.chapter)}</small>${m?.dur ? bar(m.done ? 1 : m.pos / m.dur, 't') : ''}</span></a>${tab === 'mine' ? html`<button class="ib" data-x="${idOf(x)}" aria-label="إزالة">${icon('trash', 'sm')}</button>` : ''}</div>`; })}</div>`
+      : empty('video', q || sub ? 'لا نتائج' : tab === 'mine' ? 'لم تشاهد شيئاً بعد' : 'المكتبة العامة فارغة', q || sub ? 'غيّر التصفية.' : tab === 'mine' ? 'كل محاضرة تفتحها تُحفظ هنا مع موضع توقفك.' : 'يضيف فريق الإدارة محاضرات مختارة هنا.'));
+    $$('[data-x]', root).forEach(b => { b.onclick = async () => { if (await ask('إزالة المحاضرة؟', mine.get(b.dataset.x).title, 'إزالة', true) && await busy(b, () => deleteDoc(R.sub(S.uid, 'videos', b.dataset.x)))) { mine.delete(b.dataset.x); draw(); } }; });
+  };
   $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };
   $('#s', root).onchange = e => { sub = e.target.value; draw(); };
-  $('#g', root).onclick = () => form('هدف المشاهدة اليومي', [{ k: 'm', label: 'بالدقائق', type: 'number', min: 10, max: 600, val: goal() / 60 }], 'حفظ', async v => { await saveSetting({ vidGoal: v.m }); ctx.go('#/tube'); });
-  $('#add', root).onclick = () => form('إضافة محاضرة', [
-    { k: 'url', label: 'رابط يوتيوب', ltr: true, ph: 'https://youtu.be/…' }, { k: 'title', label: 'العنوان', max: 160 }, { k: 'teacher', label: 'المدرس', max: 80, req: false }, { k: 'subject', label: 'المادة', type: 'select', opts: SUBJECTS },
-  ], 'إضافة', async ({ url, ...v }) => { const p = parseYT(url); await setDoc(R.sub(S.uid, 'videos', idOf(p)), { ...p, ...v, pos: 0, dur: 0, done: false, at: serverTimestamp() }); ctx.go('#/tube/' + idOf(p)); });
   draw();
 }
 
+// ---- المشغّل ----
 let api;
 const loadApi = () => api ??= new Promise((res, rej) => {
   if (window.YT?.Player) { res(window.YT); return; }
-  window.onYouTubeIframeAPIReady = () => res(window.YT);
-  const s = document.createElement('script');
-  s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { api = null; rej(new OpError('تعذر الوصول إلى يوتيوب. تحقق من الاتصال.')); };
+  const fail = () => { api = null; s.remove(); rej(new Error('net')); };
+  const s = document.createElement('script'), t = setTimeout(fail, 15000);
+  window.onYouTubeIframeAPIReady = () => { clearTimeout(t); res(window.YT); };
+  s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { clearTimeout(t); fail(); };
   document.head.append(s);
 });
 
-async function player(root, id, v, mine, { off, alive }) {
-  if (!v) { put(root, html`${back('#/tube', 'المحاضرات')}${empty('video', 'المحاضرة غير موجودة', 'أضفها من جديد برابطها.')}`); return; }
-  put(root, html`${back('#/tube', 'المحاضرات')}<div class="stack"><div class="yt"><div id="yt"></div></div><div><h1>${v.title}</h1><p class="mut">${[v.teacher, v.subject].filter(Boolean).join('، ')}</p></div><div id="ses"></div>
-    <div class="row"><button class="btn s" data-j="-10">−10 ثوانٍ</button><button class="btn s" id="pl">${icon('play', 'sm')}تشغيل / إيقاف</button><button class="btn s" data-j="10">+10 ثوانٍ</button><select id="sp" aria-label="السرعة" style="width:auto">${[.75, 1, 1.25, 1.5, 1.75, 2].map(x => html`<option value="${x}" ${x === 1 ? 'selected' : ''}>${x}×</option>`)}</select><button class="btn s" id="fs">ملء الشاشة</button><a class="btn s" href="#/exams/new/${v.subject}">${icon('exam', 'sm')}اختبرني</a></div>
-    <form class="card form" id="nf"><h2>ملاحظة أثناء المشاهدة</h2><textarea name="t" rows="3" required maxlength="4000" placeholder="تُحفظ مع وقت المحاضرة"></textarea><button class="btn pri">حفظ الملاحظة</button></form></div>`);
-  const ses = () => {
-    const l = S.live, st = l && sessionState(l), box = $('#ses', root);
-    const k = l ? (st.done ? 'اكتملت الجلسة' : `${l.subject}: ${mmss(l.mode === 'open' ? st.focus : st.left)}`) : '';
-    if (!box || box.dataset.k === k) return; box.dataset.k = k;
-    put(box, l ? html`<a class="note row sb" href="#/timer"><span>الجلسة جارية</span><b class="n">${k}</b></a>` : html`<p class="note b row sb"><span>لا توجد جلسة جارية، فلن يُحسب هذا الوقت في ساعاتك.</span><a class="btn s" href="#/timer">ابدأ جلسة</a></p>`);
-  };
-  box0(); function box0() { $('#ses', root).dataset.k = 'x'; ses(); } off(on('live tick', ses));
+const SIGN = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
+// السبب كما يعيده المشغّل أو يوتيوب، مع ما يستطيع الطالب فعله
+const WHY = {
+  net: ['لم يصل مشغّل يوتيوب', 'الاتصال ضعيف أو يوتيوب محجوب على هذه الشبكة. جرّب شبكة أخرى، أو غيّر وضع VPN، ثم أعد المحاولة.'],
+  gone: ['الفيديو غير متاح', 'حذفه صاحبه أو جعله خاصاً. اختر محاضرة أخرى.'],
+  embed: ['صاحب الفيديو يسمح بمشاهدته في يوتيوب فقط', 'افتحه في يوتيوب، وتبقى جلستك وملاحظاتك هنا.'],
+  age: ['الفيديو مقيّد بالعمر', 'لا يشغّله يوتيوب إلا داخل موقعه بعد تسجيل الدخول.'],
+  block: ['رفض يوتيوب التشغيل على شبكتك الآن', 'يحدث هذا غالباً مع VPN، فيطلب يوتيوب تأكيد أنك لست روبوتاً. ' + (native ? 'أطفئ VPN ثم أعد المحاولة، أو افتح المحاضرة في تطبيق يوتيوب.' : 'أطفئ VPN أو سجّل دخولك إلى يوتيوب في هذا المتصفح، ثم أعد المحاولة.')],
+  bad: ['تعذر تشغيل الفيديو', 'أعد المحاولة. إن تكرر ذلك فافتحه في يوتيوب.'],
+};
+const reason = (code, lock) => (lock || (code === 100 ? 'gone' : [101, 150, 152, 153].includes(code) ? 'block' : 'bad'));
 
-  let p, YT, last = 0, acc = 0;
-  const ref = R.sub(S.uid, 'videos', id), start = mine?.done ? 0 : mine?.pos || 0;
-  const save = async () => {
-    if (!p?.getCurrentTime) return;
-    const pos = Math.floor(p.getCurrentTime() || 0), dur = Math.floor(p.getDuration() || 0);
-    if (!dur || Math.abs(pos - last) < 5) return;
-    last = pos;
-    await setDoc(ref, { yt: v.yt, list: v.list, title: v.title, teacher: v.teacher || '', subject: v.subject || '', pos: Math.min(pos, 100000), dur: Math.min(dur, 100000), done: pos >= dur * .95, at: serverTimestamp() }).catch(() => {});
+async function player(root, id, list, { off, alive, go }) {
+  const isList = !/^[\w-]{11}$/.test(id);
+  if (isList && !/^[\w-]{12,64}$/.test(id)) { put(root, html`${back('#/tube', 'المحاضرات')}${empty('video', 'الرابط غير صحيح', 'ابحث عن المحاضرة من جديد.')}`); return; }
+  const y = isList ? null : Y.seen.get(id), link = isList ? `https://www.youtube.com/playlist?list=${id}` : `https://www.youtube.com/watch?v=${id}`;
+  const v = { yt: isList ? '' : id, list: isList ? id : '', title: y?.title || '', teacher: y?.by || '', subject: SUBJECTS.includes(S.live?.subject) ? S.live.subject : '', ch: y?.ch || '', lock: y?.lock || '' };
+  const auto = () => localStorage.getItem('ytauto') !== '0';
+  put(root, html`${back(list ? `#/tube/pl/${list}` : '#/tube', list ? 'القائمة' : 'المحاضرات')}<div class="watch"><div class="stack"><div class="yt"><div id="yt"></div></div><div id="er"></div><div><h1 id="tt"></h1><p class="mut" id="by"></p></div><div id="ses"></div>
+    <div class="ctls"><button class="btn s" data-j="-10" aria-label="رجوع 10 ثوانٍ">−10</button><button class="btn s" id="pl" aria-label="تشغيل أو إيقاف">${icon('play', 'sm')}</button><button class="btn s" data-j="10" aria-label="تقديم 10 ثوانٍ">+10</button><button class="btn s" id="fs">تكبير</button></div>
+    <div class="g3"><label class="fld"><span>السرعة</span><select id="sp">${[.5, .75, 1, 1.25, 1.5, 1.75, 2].map(x => html`<option value="${x}" ${x === 1 ? 'selected' : ''}>${x === 1 ? 'عادية' : `${x}×`}</option>`)}</select></label><label class="fld"><span>المادة</span><select id="sj"><option value="">غير محددة</option>${SUBJECTS.map(s => html`<option>${s}</option>`)}</select></label></div>
+    <div class="row"><a class="btn s" id="ex">${icon('exam', 'sm')}اختبرني</a><a class="btn s" href="${link}" target="_blank" rel="noopener" data-yt>${icon('video', 'sm')}فتح في يوتيوب</a><button class="btn s" id="hp">${icon('help', 'sm')}الفيديو لا يعمل؟</button></div>
+    <details class="card hide" id="ds"><summary>وصف المحاضرة</summary><p style="white-space:pre-wrap;margin-top:8px"></p></details>
+    <form class="card form" id="nf"><h2>ملاحظة أثناء المشاهدة</h2><textarea name="t" rows="3" required maxlength="4000" placeholder="تُحفظ مع وقت المحاضرة"></textarea><button class="btn pri">حفظ الملاحظة</button></form></div><aside id="nx"></aside></div>`);
+  const title = () => v.title || (isList ? 'قائمة تشغيل' : 'محاضرة من يوتيوب');
+  const label = () => { $('#tt', root).textContent = title(); put($('#by', root), v.ch && Y.ytReady() ? html`<a href="#/tube/ch/${v.ch}">${v.teacher}</a>` : v.teacher); $('#sj', root).value = v.subject; $('#ex', root).href = `#/exams/new/${v.subject}`; };
+  label();
+
+  let p, last = -9, acc = 0, next = null, away = false, ready;
+  const dur = () => Math.floor(p?.getDuration?.() || y?.dur || 0), pos = () => Math.floor(p?.getCurrentTime?.() || 0);
+  const ses = () => {
+    const s = S.live, st = s && sessionState(s), box = $('#ses', root);
+    const k = s ? (st.done ? 'اكتملت الجلسة' : `${s.subject}: ${mmss(s.mode === 'open' ? st.focus : st.left)}`) : '';
+    if (!box || box.dataset.k === k) return; box.dataset.k = k;
+    put(box, s ? html`<a class="note row sb" href="#/timer" style="text-decoration:none"><span>الجلسة جارية</span><b class="n">${k}</b></a>` : html`<div class="note row sb"><span class="grow">لا جلسة جارية، فلن يُحسب هذا الوقت في ساعاتك.</span><button class="btn pri s" id="st">ابدأ جلسة</button></div>`);
+    // تبدأ الجلسة من هنا حتى لا يتوقف الفيديو
+    $('#st', box)?.addEventListener('click', async e => {
+      const btn = e.currentTarget, left = Math.min(14400, Math.max(300, (dur() - pos()) || 3600));
+      const n = await choose('جلسة مع هذه المحاضرة', 'يعمل المؤقت ويستمر الفيديو. تستطيع إنهاء الجلسة وحفظ وقتها متى شئت.', [...(dur() ? [[left, `حتى نهاية المحاضرة (${hm(left)})`, 'pri']] : []), [3600, 'ساعة'], [7200, 'ساعتان']]);
+      if (!n || (await askBotChallenge('جلسة جديدة')) !== 'ok') return;
+      busy(btn, () => startSession(S.uid, { subject: v.subject || 'مراجعة عامة', mode: 'timer', focus: 'normal', planSec: Math.round(Number(n)), pub: setting('pub') }), 'بدأت الجلسة.');
+    });
   };
-  // الملاحظة والأزرار
-  $('#nf', root).onsubmit = e => { e.preventDefault(); const pos = Math.floor(p?.getCurrentTime?.() || 0); busy(e.submitter, () => addDoc(R.subs(S.uid, 'notes'), { title: `${v.title} – ${mmss(pos)}`.slice(0, 120), body: e.target.elements.t.value, subject: v.subject || '', video: id.slice(0, 40), at: serverTimestamp() }).then(() => e.target.reset()), 'حُفظت في الملاحظات.'); };
-  $$('[data-j]', root).forEach(b => { b.onclick = () => p?.seekTo?.(Math.max(0, p.getCurrentTime() + Number(b.dataset.j)), true); });
+  $('#ses', root).dataset.k = 'x'; ses(); off(on('live tick', ses));
+
+  const ref = R.sub(S.uid, 'videos', id);
+  const save = async force => {
+    const at = pos(), d = Math.floor(p?.getDuration?.() || 0);
+    if (!d || (!force && Math.abs(at - last) < 5)) return;
+    last = at;
+    await setDoc(ref, { yt: v.yt, list: v.list, title: cut(title(), 160), teacher: cut(v.teacher, 80), subject: v.subject, pos: Math.min(at, 100000), dur: Math.min(d, 100000), done: at >= d * .95, at: serverTimestamp() }).catch(() => {});
+  };
+  $('#nf', root).onsubmit = e => { e.preventDefault(); const at = pos(); busy(e.submitter, () => addDoc(R.subs(S.uid, 'notes'), { title: `${cut(title(), 100)} – ${mmss(at)}`, body: e.target.elements.t.value, subject: v.subject, video: id.slice(0, 40), at: serverTimestamp() }).then(() => e.target.reset()), 'حُفظت في الملاحظات.'); };
+  $$('[data-j]', root).forEach(b => { b.onclick = () => p?.seekTo?.(Math.max(0, pos() + Number(b.dataset.j)), true); });
   $('#pl', root).onclick = () => (p?.getPlayerState?.() === 1 ? p.pauseVideo() : p?.playVideo?.());
   $('#sp', root).onchange = e => p?.setPlaybackRate?.(Number(e.target.value));
-  $('#fs', root).onclick = () => $('.yt', root).requestFullscreen?.().catch(() => toast('جهازك لا يدعم ملء الشاشة من هنا. استخدم زر يوتيوب.', true));
+  $('#sj', root).onchange = e => { v.subject = e.target.value; label(); save(true); };
+  $('#fs', root).onclick = () => $('.yt', root).requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => toast('جهازك لا يدعم التكبير من هنا. استعمل زر يوتيوب.', true));
 
-  try { YT = await loadApi(); } catch (e) { put($('.yt', root), html`<p style="padding:24px;color:#fff">${e.message}</p>`); return; }
-  if (!alive()) return;
-  p = new YT.Player($('#yt', root), {
-    host: 'https://www.youtube-nocookie.com', ...(v.yt ? { videoId: v.yt } : {}),
-    playerVars: { start, rel: 0, modestbranding: 1, playsinline: 1, hl: 'ar', origin: location.origin, ...(v.list ? { listType: 'playlist', list: v.list } : {}) },
-    events: { onStateChange: e => { if (e.data !== 1) save(); }, onError: () => toast('يوتيوب لا يسمح بتشغيل هذا الفيديو هنا.', true) },
+  // ---- سبب التوقف وما العمل ----
+  const trouble = why => {
+    if (!alive()) return;
+    const [h, t] = WHY[why], box = $('#er', root);
+    put(box, html`<section class="yerr" role="alert"><div><h2>${h}</h2><p>${t}</p></div><div class="row">${['gone', 'embed', 'age'].includes(why) ? '' : html`<button class="btn pri" id="ry">${icon('refresh', 'sm')}إعادة المحاولة</button>`}${why === 'gone' ? '' : html`<a class="btn ${['embed', 'age'].includes(why) ? 'pri' : ''}" href="${link}" target="_blank" rel="noopener" data-yt>فتح في يوتيوب</a>`}${why === 'block' && !native ? html`<a class="btn" href="${SIGN}" target="_blank" rel="noopener" data-yt>تسجيل الدخول إلى يوتيوب</a>` : ''}</div></section>`);
+    $('#ry', box)?.addEventListener('click', () => build());
+  };
+  $('#hp', root).onclick = () => { trouble(v.lock || 'block'); $('#er', root).scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  // عاد من صفحة تسجيل الدخول أو من يوتيوب: نجرّب مرة واحدة تلقائياً
+  root.addEventListener('click', e => { if (e.target.closest?.('[data-yt]')) { p?.pauseVideo?.(); away = !!$('#er .yerr', root); } }, { signal: (() => { const a = new AbortController(); off(() => a.abort()); return a.signal; })() });
+  const seen = () => { if (!document.hidden && away) { away = false; build(); } };
+  document.addEventListener('visibilitychange', seen); off(() => document.removeEventListener('visibilitychange', seen));
+
+  // التفاصيل وقائمة «التالي» لا تؤخر التشغيل
+  const side = async () => {
+    if (isList || !Y.ytReady()) return;
+    const x = y?.text != null ? y : await Y.video(id);
+    if (!alive()) return;
+    if (!x) { v.lock = 'gone'; trouble('gone'); return; }
+    Object.assign(v, { ch: x.ch, lock: x.lock || '' }); v.title ||= x.title; v.teacher ||= x.by; label();
+    if (v.lock) trouble(v.lock);
+    if (x.text) { $('#ds', root).classList.remove('hide'); $('#ds p', root).textContent = x.text; }
+    const src = list || (x.ch.startsWith('UC') ? `UU${x.ch.slice(2)}` : ''); // قائمة مرفوعات القناة
+    if (!src) return;
+    let all = [], page = '', at = -1;
+    for (let i = 0; i < (list ? 8 : 1); i++) { const r = await Y.listItems(src, page); all = [...all, ...r.list]; page = r.next; at = all.findIndex(z => z.id === id); if (!page || (at >= 0 && at < all.length - 1)) break; }
+    if (!alive()) return;
+    const up = list ? all.slice(at + 1, at + 21) : all.filter(z => z.id !== id).slice(0, 12);
+    next = list ? up.find(z => !z.lock) : null;
+    if (up.length) put($('#nx', root), html`<div class="stack"><div class="row sb"><h2>${list ? 'التالي في القائمة' : 'من القناة نفسها'}</h2>${list ? html`<label class="chk"><span>تشغيل تلقائي</span><input type="checkbox" role="switch" id="au" ${auto() ? 'checked' : ''}></label>` : ''}</div><div class="vg x2">${up.map(z => vcard(z, list))}</div></div>`);
+    $('#au', root)?.addEventListener('change', e => localStorage.setItem('ytauto', e.target.checked ? '1' : '0'));
+  };
+  side().catch(e => console.info('tube', e.message));
+
+  // موضع التوقف السابق: ننتظره لحظة فقط، وإن تأخر بدأ الفيديو من أوله
+  const before = getDoc(ref).then(d => d.data()).catch(() => null);
+  before.then(async m => {
+    const l = m || v.title ? m : (await getDocs(query(collection(db, 'library'), where(isList ? 'list' : 'yt', '==', id), limit(1))).catch(() => null))?.docs[0]?.data();
+    if (!l || !alive()) return;
+    v.title ||= l.title || ''; v.teacher ||= l.teacher || ''; v.subject ||= l.subject || ''; label();
   });
-  const t = setInterval(() => { if (p.getPlayerState?.() === 1) { acc++; if (acc % 10 === 0) addWatched(10); if (acc % 30 === 0) save(); } }, 1000);
-  off(() => { clearInterval(t); save(); try { p.destroy(); } catch { /* لم يكتمل التحميل */ } });
+
+  let resume = null;
+  async function build() {
+    const at = pos() || resume;
+    clearTimeout(ready); put($('#er', root), '');
+    try { p?.destroy?.(); } catch { /* لم يكتمل التحميل */ }
+    p = null; put($('.yt', root), html`<div id="yt"></div>`);
+    if (v.lock) { trouble(v.lock); return; }
+    let YT;
+    try { YT = await loadApi(); } catch { trouble('net'); return; }
+    if (resume === null) { const m = await Promise.race([before, new Promise(r => setTimeout(r, 1500))]); resume = m && !m.done ? m.pos || 0 : 0; }
+    if (!alive()) return;
+    ready = setTimeout(() => trouble('net'), 20000);
+    p = new YT.Player($('#yt', root), {
+      ...(v.yt ? { videoId: v.yt } : {}),
+      // العنوان العادي ليوتيوب لا نسخته بلا كوكيز: دخول الطالب إلى يوتيوب يرفع طلب «لست روبوتاً»
+      host: 'https://www.youtube.com',
+      playerVars: { start: at || resume, autoplay: 1, rel: 0, playsinline: 1, hl: 'ar', origin: location.origin, ...(v.list ? { listType: 'playlist', list: v.list } : {}) },
+      events: {
+        onReady: () => clearTimeout(ready),
+        onStateChange: e => {
+          if (!alive()) return;
+          const d = p.getVideoData?.();
+          if (!v.title && d?.title) { v.title = d.title; v.teacher ||= d.author || ''; label(); } // رابط ملصوق دون مفتاح بحث
+          if (e.data === 1) put($('#er', root), '');
+          put($('#pl', root), icon(e.data === 1 ? 'pause' : 'play', 'sm'));
+          if (e.data !== 1) save();
+          if (e.data === 0 && next && auto()) save(true).then(() => go(`#/tube/${next.id}/${list}`));
+        },
+        onError: e => { clearTimeout(ready); console.info('youtube player', e.data); trouble(reason(e.data, v.lock)); },
+      },
+    });
+  }
+  const t = setInterval(() => { if (p?.getPlayerState?.() === 1) { acc++; if (acc % 10 === 0) addWatched(10); if (acc % 30 === 0) save(); } }, 1000);
+  off(() => { clearInterval(t); clearTimeout(ready); save(); try { p?.destroy?.(); } catch { /* لم يكتمل التحميل */ } });
+  await build();
 }

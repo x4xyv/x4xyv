@@ -1,0 +1,20 @@
+{
+  "appId": "com.x4xyv.madar",
+  "appName": "مدار للدراسة",
+  "webDir": "www",
+  "backgroundColor": "#202833",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "x4xyv-b2abb.web.app"
+  },
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_madar",
+      "iconColor": "#3DFF8B"
+    }
+  }
+}
