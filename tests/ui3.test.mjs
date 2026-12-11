@@ -3,7 +3,7 @@ import { JSDOM, VirtualConsole } from 'jsdom'; import 'fake-indexeddb/auto'; imp
 const PUB = process.env.PUB, PROJECT = 'x4xyv-b2abb';
 const dom = new JSDOM(readFileSync(PUB + '/index.html', 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/?emu=1', pretendToBeVisual: true, virtualConsole: new VirtualConsole() }), w = dom.window;
 const nodeFetch = globalThis.fetch;
-for (const k of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'HTMLElement', 'Event', 'FormData', 'getComputedStyle', 'MutationObserver', 'requestAnimationFrame', 'EventTarget', 'CustomEvent', 'DOMParser', 'history', 'FileReader', 'AbortController']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
+for (const k of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'HTMLElement', 'Event', 'FormData', 'getComputedStyle', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventTarget', 'CustomEvent', 'DOMParser', 'history', 'FileReader', 'AbortController']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, userAgent: 'test', language: 'ar', clipboard: { writeText: async () => {} } }, configurable: true });
 globalThis.addEventListener = w.addEventListener.bind(w); globalThis.scrollTo = () => {}; globalThis.innerHeight = 800; globalThis.devicePixelRatio = 2; globalThis.scrollY = 0; globalThis.print = () => {}; globalThis.matchMedia = () => ({ matches: false });
 w.Element.prototype.scrollIntoView = () => {};

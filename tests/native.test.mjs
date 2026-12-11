@@ -4,7 +4,7 @@ import { JSDOM, VirtualConsole } from 'jsdom'; import 'fake-indexeddb/auto'; imp
 const PUB = process.env.PUB, PROJECT = 'x4xyv-b2abb', LOG = process.env.LOG;
 const dom = new JSDOM(readFileSync(PUB + '/index.html', 'utf8').replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/?emu=1', pretendToBeVisual: true, virtualConsole: new VirtualConsole() }), w = dom.window;
 const nodeFetch = globalThis.fetch;
-for (const k of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'HTMLElement', 'Event', 'FormData', 'getComputedStyle', 'MutationObserver', 'requestAnimationFrame', 'EventTarget', 'CustomEvent', 'DOMParser', 'history', 'AbortController', 'Image']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
+for (const k of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'HTMLElement', 'Event', 'FormData', 'getComputedStyle', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventTarget', 'CustomEvent', 'DOMParser', 'history', 'AbortController', 'Image']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
 // FileReader فوق Blob الخاص بـ Node
 globalThis.FileReader = class { readAsDataURL(b) { b.arrayBuffer().then(a => { this.result = `data:${b.type};base64,${Buffer.from(a).toString('base64')}`; this.onload(); }); } };
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, userAgent: 'test', language: 'ar', serviceWorker: { register: () => { throw new Error('service worker on native'); } } }, configurable: true });

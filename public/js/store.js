@@ -2,7 +2,7 @@
 import { db, doc, onSnapshot, collection, query, where, limit, updateDoc } from './fb.js';
 import { R } from './ops.js';
 
-export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, ctl: null, bot: null, friends: [], unread: 0, trialLook: null };
+export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, ctl: null, bot: null, friends: [], unread: 0, trialLook: null, blocks: new Set(), chats: [], dm: 0 };
 const bus = new EventTarget();
 export const emit = k => bus.dispatchEvent(new Event(k));
 export function on(keys, fn) {
@@ -31,6 +31,12 @@ export function attach(uid) {
       S.friends = s.docs.map(d => ({ id: d.id, ...d.data() })); emit('friends');
     });
     watch(query(R.subs(uid, 'inbox'), where('read', '==', false), limit(10)), s => { S.unread = s.size; emit('unread'); });
+    // من حظرتهم: تختفي منشوراتهم وقصصهم عندي. والمحادثات لعدد غير المقروء
+    watch(R.subs(uid, 'blocks'), s => { S.blocks = new Set(s.docs.map(d => d.id)); emit('blocks'); });
+    watch(query(collection(db, 'chats'), where('users', 'array-contains', uid)), s => {
+      S.chats = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+      S.dm = S.chats.filter(c => !chatHidden(c)).reduce((a, c) => a + (c.un?.[uid] || 0), 0); emit('dm');
+    });
     watch(doc(db, 'challenges', 'current'), s => {
       const c = data(s), changed = c?.challengeId !== S.challenge?.challengeId;
       S.challenge = c;
@@ -45,10 +51,13 @@ export function attach(uid) {
 export function detach() {
   unsubs.forEach(f => f()); unsubs = [];
   joinUnsub?.(); joinUnsub = null;
-  Object.assign(S, { uid: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, friends: [], unread: 0 });
+  Object.assign(S, { uid: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, friends: [], unread: 0, blocks: new Set(), chats: [], dm: 0 });
 }
 
 export const owns = id => S.inv.has(id);
+const ms = t => t?.toMillis?.() ?? 0;
+/** حذفتُ المحادثة من قائمتي ولم يصل بعدها جديد */
+export const chatHidden = c => ms(c.hide?.[S.uid]) >= ms(c.lastAt);
 export const other = f => f.users.find(u => u !== S.uid);
 export const friendsOk = () => S.friends.filter(f => f.status === 'accepted');
 export const botOnline = () => !!S.bot?.beat && Date.now() - S.bot.beat.toMillis() < 10 * 60_000;

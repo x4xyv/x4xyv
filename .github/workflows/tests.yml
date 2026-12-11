@@ -46,7 +46,7 @@ jobs:
           cat emu.log; exit 1
 
       - name: Rules and operations
-        run: tests/run.sh ops new v24 native
+        run: tests/run.sh ops new v24 community native
 
       - name: Screens in every theme
         if: always()

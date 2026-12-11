@@ -327,6 +327,87 @@ where = 'contests';
   await go('#/admin/contests/cfg'); await page.waitForTimeout(600); await shot('admin-contests-cfg');
 }
 
+// المرحلة 6: المجتمع بمنشورات وقصص وتعليقات ورسائل ومجموعات وإشراف
+where = 'community';
+{
+  const [U1, U2, U3, U4, U5] = ['u1', 'u2', 'u3', 'u4', 'u5'];
+  const mine = await page.evaluate(() => import('/js/store.js').then(m => ({ name: m.S.me.name, avatar: m.S.me.avatar, color: m.S.me.color || 'default' })));
+  const who = { [U1]: ['سارة أحمد', '🦊', 'c_gold'], [U2]: ['علي حسن', '🐼', 'default'], [U3]: ['مريم كاظم', '🦉', 'c_pink'], [U4]: ['حسين جبار', '🐯', 'default'], [U5]: ['نور الهدى', '🐬', 'default'], [me]: [mine.name, mine.avatar, mine.color] };
+  // صورة ملخص مرسومة على لوحة المتصفح نفسه
+  const notes = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 640; const x = c.getContext('2d');
+    x.fillStyle = '#F4EFE6'; x.fillRect(0, 0, 900, 640); x.strokeStyle = '#d9cfbd'; x.lineWidth = 2; for (let y = 120; y < 640; y += 56) { x.beginPath(); x.moveTo(40, y); x.lineTo(860, y); x.stroke(); }
+    x.fillStyle = '#0B7A45'; x.fillRect(0, 0, 900, 92); x.fillStyle = '#F4EFE6'; x.font = 'bold 44px sans-serif'; x.textAlign = 'right'; x.direction = 'rtl'; x.fillText('قوانين نيوتن للحركة', 850, 62);
+    x.fillStyle = '#172029'; x.font = '36px sans-serif'; ['١. الجسم الساكن يبقى ساكناً ما لم تؤثر فيه قوة', '٢. محصلة القوى = الكتلة × التعجيل', '٣. لكل فعل رد فعل مساوٍ له في المقدار', 'ومعاكس له في الاتجاه'].forEach((t, i) => x.fillText(t, 850, 168 + i * 112));
+    x.fillStyle = '#0B7A45'; x.font = 'bold 64px serif'; x.textAlign = 'left'; x.direction = 'ltr'; x.fillText('F = m · a', 60, 330); return c.toDataURL('image/jpeg', .82); });
+  const mins = m => new Date(Date.now() - m * 60000);
+  const PO = (id, u, o) => seed(`posts/${id}`, { uid: u, name: who[u][0], avatar: who[u][1], color: who[u][2], kind: 'note', text: '', img: '', desc: '', tags: [], words: [], qid: '', gold: false, hid: false, why: '', rx: { f: 0, c: 0, s: 0 }, nc: 0, lc: '', at: mins(5), ed: null, log: '', ...o });
+  await PO('pstGold00001', U1, { kind: 'win', gold: true, text: 'أنهيت اليوم 6 ساعات دراسة 🎯\nالرياضيات صباحاً والفيزياء بعد العصر. الاستمرار أهم من الحماس.', tags: ['إنجاز', 'السادس'], words: ['#انجاز', '#السادس'], rx: { f: 14, c: 9, s: 0 }, nc: 3, at: mins(18) });
+  await PO('pstNote00001', U3, { kind: 'note', text: 'ملخص قوانين الحركة للفصل الثاني. احفظوها قبل اختبار الأحد 📌 #فيزياء', img: notes, desc: 'ورقة ملخص قوانين نيوتن', tags: ['فيزياء', 'ملخص'], words: ['#فيزياء', '#ملخص'], rx: { f: 6, c: 12, s: 0 }, nc: 3, at: mins(55) });
+  await PO('pstQuote0001', me, { kind: 'note', text: 'شكراً مريم، هذا الملخص رتّب الفصل في رأسي 🙏', qid: 'pstNote00001', at: mins(30) });
+  await PO('pstVent00001', U2, { kind: 'vent', text: 'صار لي أسبوع أحس أني أدرس ولا يثبت شيء. أقعد ثلاث ساعات وأطلع بصفحتين.\nجربت أغيّر المكان وأطفي الهاتف، تحسن شوي بس ما زال التركيز يروح بعد نص ساعة.\nأحد مر بهذا؟ شنو اللي ساعدكم؟\nأنا بالسادس العلمي والوقت يضغط، وكل ما أشوف الجدول أتوتر أكثر. أحتاج نصيحة عملية مو كلام عام.', rx: { f: 3, c: 2, s: 8 }, nc: 4, at: mins(170) });
+  await PO('pstMeme00001', U4, { kind: 'meme', text: 'أنا قبل الامتحان بأسبوع: عندي وقت كثير 😎\nأنا قبل الامتحان بليلة: شنو يعني «المتسعة»؟ 🫠', rx: { f: 2, c: 20, s: 1 }, nc: 0, at: mins(300) });
+  await PO('pstHide00001', U5, { kind: 'meme', text: 'محتوى مخالف لقواعد المجتمع', hid: true, why: 'إساءة لطالب آخر', log: 'seed', at: mins(400) });
+  await seed(`posts/pstGold00001/rx/${me}`, { r: 'f', name: mine.name, u: me, p: 'pstGold00001', at: mins(10) });
+  for (const [id, u, t, re, m] of [['cmtA00000001', U1, 'ممتاز! هل عندك ملخص للفصل الثالث؟', '', 50], ['cmtA00000002', U3, 'قريباً إن شاء الله، أكمله هذا الأسبوع', 'cmtA00000001', 45], ['cmtA00000003', U2, 'أحسن ملخص شفته لهذا الفصل 👏', '', 40]]) await seed(`posts/pstNote00001/comments/${id}`, { uid: u, name: who[u][0], avatar: who[u][1], re, text: t, at: mins(m), ed: null });
+  await seed(`users/${me}/saved/pstNote00001`, { at: mins(20) });
+  for (const [id, u, kind, text, bg, m] of [['styA00000001', U1, 'win', 'أنهيت 50 ساعة هذا الأسبوع 🔥', 'c', 40], ['styA00000002', U3, 'text', 'جلسة الفجر أفضل جلسة. جرّبوها', 'a', 90], ['styA00000003', U2, 'done', 'خلصت الفصل الثاني كاملاً ✅', 'e', 200], ['styA00000004', U4, 'exp', 'تقنية بومودورو غيّرت يومي', 'b', 260]]) await seed(`stories/${id}`, { uid: u, name: who[u][0], avatar: who[u][1], kind, text, img: '', bg, at: mins(m) });
+  const pr = (a, b) => [a, b].sort();
+  for (const [u, st, by] of [[U3, 'accepted', U3], [U2, 'pending', U2], [U5, 'pending', me]]) { const p2 = pr(me, u); await seed(`friendships/${p2.join('_')}`, { users: p2, by, names: { [me]: mine.name, [u]: who[u][0] }, status: st, at: mins(600) }); }
+  const c1 = pr(me, U1).join('_'), c3 = pr(me, U3).join('_');
+  await seed(`chats/${c1}`, { users: pr(me, U1), names: { [me]: mine.name, [U1]: 'سارة أحمد' }, last: 'تمام، نلتقي بجلسة الفجر', lastAt: mins(4), lastBy: U1, un: { [me]: 2 }, seen: { [U1]: mins(4) } });
+  for (const [k, by, t, m] of [['m1', me, 'سارة، خلصتي مسائل الفصل الثاني؟', 30], ['m2', U1, 'نص المسائل، الباقي الليلة', 25], ['m3', me, 'ندرس سوا بكرة الفجر؟', 20], ['m4', U1, 'أكيد! أرسلك الملخص قبلها', 6], ['m5', U1, 'تمام، نلتقي بجلسة الفجر', 4]]) await seed(`chats/${c1}/messages/${k}`, { by, name: who[by][0], text: t, at: mins(m), react: {} });
+  await seed(`chats/${c3}`, { users: pr(me, U3), names: { [me]: mine.name, [U3]: 'مريم كاظم' }, last: 'شكراً على الملخص 🌷', lastAt: mins(80), lastBy: me, un: {}, seen: { [me]: mins(80), [U3]: mins(70) } });
+  await seed(`chats/${c3}/messages/m1`, { by: me, name: mine.name, text: 'شكراً على الملخص 🌷', at: mins(80), react: {} });
+  await seed('groups/SRRI2026', { name: 'غرفة مراجعة الكيمياء', desc: 'مجموعة خاصة لطلاب الصف للمراجعة اليومية قبل الامتحانات.', subject: 'الكيمياء', grade: 'السادس الإعدادي', pub: false, rot: true, ask: false, mods: [U3], owner: me, members: [me, U3, U2, U4], bot: false, last: 'من يراجع الفصل الرابع الليلة؟', lastAt: mins(12), lastBy: 'مريم كاظم', at: mins(9000) });
+  await seed('groups/SRRI2026/secret/code', { code: 'QK7M2XPA', at: mins(9000) }); await seed('groupCodes/QK7M2XPA', { gid: 'SRRI2026', at: mins(9000) });
+  await seed('groups/SRRI2026/requests/u5', { name: 'نور الهدى', avatar: '🐬', at: mins(30) });
+  await seed('groups/NJOM2026', { ask: true }, true);
+  await seed('groups/BIO2026A', { name: 'أبطال الأحياء', desc: 'أسئلة يومية ومراجعة سريعة', subject: 'الأحياء', grade: 'السادس الإعدادي', pub: true, rot: false, ask: false, mods: [], owner: U4, members: [U4, U5, U2, U1], bot: false, last: '', lastAt: mins(60), lastBy: '', at: mins(5000) });
+  const IN = (id, title, body, type, url, read, m) => seed(`users/${me}/inbox/${id}`, { title, body, url, type, read, at: mins(m) });
+  await IN('in1', 'رد الدعم: النجوم لم تصل', 'راجعنا جلستك وأضفنا 40 نجمة إلى رصيدك. شكراً لصبرك.', 'support', '#/support', false, 15);
+  await IN('in2', 'نتيجة مواجهة', 'فزت على سارة أحمد في مواجهة اليوم الواحد، وأضيفت 15 نجمة.', 'result', '#/duels/archive', false, 200);
+  await IN('in3', 'جائزة موسم الخريف', 'سُلّمت جائزتك: هاتف ذكي حديث. أكّد الاستلام من صفحة الموسم.', 'prize', '#/seasons/se2', true, 3000);
+  await IN('in4', 'إعلان من الإدارة', 'يبدأ موسم أبطال السادس يوم الأحد. سجّل من صفحة التحديات.', 'info', '#/duels', true, 6000);
+  await seed('tickets/tk1', { uid: me, name: mine.name, title: 'النجوم لم تصل بعد الجلسة', kind: 'نجوم', text: 'أنهيت جلسة ساعتين أمس ولم تُضف نجومها.', status: 'answered', reply: 'راجعنا جلستك وأضفنا 40 نجمة إلى رصيدك. شكراً لصبرك.', at: mins(400), notified: true });
+  await seed('tickets/tk2', { uid: me, name: mine.name, title: 'اقتراح: وضع ليلي للمؤقت', kind: 'اقتراح', text: 'أتمنى إضافة إضاءة أخفت للمؤقت في الليل.', status: 'new', reply: '', at: mins(60), notified: false });
+  await seed('reports/rp1', { by: U2, target: U5, targetName: 'نور الهدى', kind: 'إساءة', ref: 'posts/pstHide00001', text: 'سخرية من طالب\nالمحتوى: محتوى مخالف لقواعد المجتمع', status: 'new', at: mins(410), notified: false });
+  await seed('reports/rp2', { by: U3, target: U4, targetName: 'حسين جبار', kind: 'رسائل مزعجة', ref: 'posts/pstMeme00001', text: 'ينشر الشيء نفسه أكثر من مرة', status: 'new', at: mins(100), notified: false });
+  await seed('restrict/u5', { until: new Date(Date.now() + 3 * 864e5), why: 'إساءة لطالب آخر', by: me, at: mins(390), log: 'seed' });
+  await page.waitForTimeout(1200);
+
+  await go('#/people'); await page.waitForSelector('.post', { timeout: 15000 }).catch(() => errs.add('no posts')); await page.waitForTimeout(1500); await shot('community', true);
+  await page.locator('.st[data-sg]').first().click(); await page.waitForSelector('dialog.story[open]', { timeout: 10000 }).catch(() => errs.add('no story viewer')); await page.waitForTimeout(700); await shot('community-story');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.click('#sadd'); await page.waitForSelector('dialog.sheet form', { timeout: 10000 }); await page.fill('dialog.sheet textarea[name=text]', 'أنهيت 4 ساعات اليوم 🎯'); await page.locator('dialog.sheet .bgsw').nth(2).click(); await page.waitForTimeout(400); await shot('community-story-new');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.click('#cmp'); await page.waitForSelector('dialog.sheet form.pform', { timeout: 10000 }); await page.fill('dialog.sheet textarea[name=text]', 'خطتي لهذا الأسبوع: فصلان من الفيزياء ومراجعة الكيمياء كل يوم #خطة'); await page.waitForTimeout(300); await shot('community-compose');
+  await page.click('dialog.sheet #pvb'); await page.waitForTimeout(500); await shot('community-preview', true);
+  await page.click('dialog.sheet #cx'); await page.waitForTimeout(300); await page.locator('dialog [data-yes]').click().catch(() => {}); await page.waitForTimeout(300);
+  await page.locator('.post[data-p=pstVent00001] [data-menu]').click(); await page.waitForSelector('dialog.sheet .menu', { timeout: 10000 }); await page.waitForTimeout(300); await shot('community-menu');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await go('#/people/p/pstNote00001'); await page.waitForSelector('.cm', { timeout: 15000 }).catch(() => errs.add('no comments')); await page.waitForTimeout(800); await shot('community-post', true);
+  await go('#/people/tag/فيزياء'); await page.waitForTimeout(1000); await shot('community-tag');
+  await go('#/people/friends'); await page.waitForTimeout(1000); await shot('community-friends');
+  await go('#/people/friends/in'); await page.waitForTimeout(800); await shot('community-friends-in');
+  await go('#/people/chats'); await page.waitForTimeout(1000); await shot('community-chats');
+  await go(`#/chat/${c1}`); await page.waitForTimeout(1500); await shot('community-chat');
+  await go('#/people/groups'); await page.waitForTimeout(1200); await shot('community-groups', true);
+  await go('#/people/g/SRRI2026'); await page.waitForTimeout(1500); await shot('community-group', true);
+  await go('#/people/g/NJOM2026'); await page.waitForTimeout(1000); await shot('community-group-ask');
+  await go('#/people/live'); await page.waitForTimeout(1200); await shot('community-live');
+  await go('#/people/more'); await page.waitForTimeout(600); await shot('community-more');
+  await go('#/people/saved'); await page.waitForTimeout(1200); await shot('community-saved');
+  await go('#/news/inbox'); await page.waitForTimeout(1000); await shot('inbox');
+  await go('#/support'); await page.waitForTimeout(1000); await shot('support', true);
+  where = 'admin community';
+  await go('#/admin/community'); await page.waitForTimeout(1200); await shot('admin-community');
+  await page.locator('#view [data-rv]').first().click().catch(() => errs.add('no review button')); await page.waitForTimeout(1200); await shot('admin-community-review', true);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await go('#/admin/community/h'); await page.waitForTimeout(1000); await shot('admin-community-hidden');
+  await go('#/admin/community/l'); await page.waitForTimeout(1000); await shot('admin-community-limits');
+  await go('#/admin/community/cfg'); await page.waitForTimeout(600); await shot('admin-community-cfg');
+}
+
 await go('#/'); await page.waitForTimeout(500);
 
 console.log('looks:', looks.length, 'browser errors:', errs.size);

@@ -83,7 +83,9 @@ function listPage(root, tab, { off, alive }) {
   K.seasonsList().then(list => {
     seasons = list;
     if (!alive()) return;
-    const cur = list.filter(s => s.status !== 'archived');
+    // النشط والمفتوح للتسجيل أولاً، ثم المجدول، ثم ما انتهى
+    const rank = s => ({ active: 0, registration: 1, paused: 2, scheduled: 3, ended: 4, review: 5, final: 6 })[seasonPhase(s)] ?? 7;
+    const cur = list.filter(s => s.status !== 'archived').sort((a, b) => rank(a) - rank(b));
     put($('#ss', root), cur.length ? html`<div class="row sb"><h2>المواسم الرسمية</h2></div><div class="seasons">${cur.map(seasonCard)}</div>` : '');
     if (tab === 'archive') draw();
   }).catch(e => console.warn('seasons', e.code));

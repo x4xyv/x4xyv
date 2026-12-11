@@ -9,13 +9,15 @@ import { questionForm } from './exams.js';
 import { OPS } from './stats.js';
 import { appPanel, botPanel, BOT } from './control.js';
 import { contestsPanel } from './admin-contests.js';
+import { communityPanel } from './admin-community.js';
 
+const TST = { new: 'جديد', open: 'قيد المراجعة', answered: 'تمت الإجابة', closed: 'مغلق' };
 const ROLE = { owner: 'مالك', admin: 'مدير', dev: 'مطور', mod: 'مشرف', support: 'دعم', content: 'محتوى', exams: 'اختبارات', seasons: 'المواسم والتحديات' };
 const boss = () => ['owner', 'admin', 'dev', 'mod'].includes(S.role), mod = () => boss() || S.role === 'support', editor = () => boss() || S.role === 'content';
 // المواسم والمواجهات: المالك والمدير ومن فوّضه المالك بدور «المواسم والتحديات»
 const seasonsRole = () => ['owner', 'admin', 'seasons'].includes(S.role);
 // [المسار، الأيقونة، العنوان، الوصف، من يراه]
-const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['contests', 'swords', 'إدارة التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', seasonsRole], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['log', 'list', 'السجل', 'كل عملية إدارية ومن نفذها', boss]];
+const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['contests', 'swords', 'إدارة التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', seasonsRole], ['community', 'users', 'إشراف المجتمع', 'البلاغات والمحتوى وتقييد النشر', mod], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['log', 'list', 'السجل', 'كل عملية إدارية ومن نفذها', boss]];
 const C = n => collection(db, n), rows = s => s.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) }));
 const logRow = (act, target = '', detail = '') => ({ by: S.uid, byName: S.me.name, act, target, detail: String(detail).slice(0, 500), at: serverTimestamp() });
 const log = (...a) => addDoc(C('adminLog'), logRow(...a));
@@ -52,6 +54,7 @@ function overview(root, tabs, { alive, off }) {
 const P = {
   app: c => appPanel(c, log),
   contests: (c, a, ctx) => contestsPanel(c, a, ctx),
+  community: (c, a, ctx) => communityPanel(c, a, ctx),
   bot: (c, a, ctx) => botPanel(c, a, ctx),
 
   async users(c, uid, { alive, go, again }) {
@@ -68,8 +71,8 @@ const P = {
     if (!alive()) return;
     const nw = v => v.sort((x, y) => (y.status === 'new') - (x.status === 'new'));
     put(c, html`<div class="stack lg"><section class="card"><h2>الإجازات</h2>${nw(l).map(x => html`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${x.name}: ${x.kind}</b><small>${dateUTC(dayToDate(x.fromDay))} – ${dateUTC(dayToDate(x.toDay))}. ${x.reason}</small></span>${x.status === 'new' ? html`<button class="btn pri s" data-la="${x.id}">قبول</button><button class="btn s" data-lr="${x.id}">رفض</button>` : html`<span class="tag">${{ accepted: 'مقبولة', rejected: 'مرفوضة', cancelled: 'ملغاة' }[x.status]}</span>`}</div>`)}${l.length ? '' : html`<p class="mut">لا طلبات.</p>`}</section>
-      <section class="card"><h2>رسائل الدعم</h2>${nw(t).map(x => html`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${x.name}: ${x.kind}</b><p style="white-space:pre-wrap">${x.text}</p><small>${ago(x.at)}${x.reply ? `. الرد: ${x.reply}` : ''}</small></span>${x.status === 'closed' ? html`<span class="tag k">مغلقة</span>` : html`<button class="btn s" data-tr="${x.id}">رد</button>`}</div>`)}${t.length ? '' : html`<p class="mut">لا رسائل.</p>`}</section>
-      <section class="card"><h2>البلاغات</h2>${nw(r).map(x => html`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${x.kind}: ${x.targetName}</b><p style="white-space:pre-wrap">${x.text}</p><small>${ago(x.at)}</small></span>${x.status === 'new' ? html`<a class="btn s" href="#/admin/users/${x.target}">الحساب</a><button class="btn s" data-rd="${x.id}">عولج</button><button class="btn s" data-rx="${x.id}">تجاهل</button>` : html`<span class="tag">${x.status === 'done' ? 'عولج' : 'متجاهل'}</span>`}</div>`)}${r.length ? '' : html`<p class="mut">لا بلاغات.</p>`}</section></div>`);
+      <section class="card"><h2>رسائل الدعم</h2>${nw(t).map(x => html`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${x.name}: ${x.title || x.kind}</b><small>${x.title ? x.kind + ' · ' : ''}${ago(x.at)}</small><p style="white-space:pre-wrap">${x.text}</p>${x.reply ? html`<small>الرد: ${x.reply}</small>` : ''}</span><span class="tag ${x.status === 'closed' ? '' : x.status === 'answered' ? 'k' : 'g'}">${TST[x.status] || 'جديد'}</span>${x.status === 'closed' ? '' : html`${x.status === 'new' ? html`<button class="btn s ghost" data-to="${x.id}">قيد المراجعة</button>` : ''}<button class="btn s" data-tr="${x.id}">رد</button>`}</div>`)}${t.length ? '' : html`<p class="mut">لا رسائل.</p>`}</section>
+      <section class="card"><h2>البلاغات</h2>${nw(r).map(x => html`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${x.kind}: ${x.targetName}</b><p style="white-space:pre-wrap">${x.text}</p><small>${ago(x.at)}</small></span>${x.status === 'new' ? html`<a class="btn s pri" href="#/admin/community/r">مراجعة</a><a class="btn s" href="#/admin/users/${x.target}">الحساب</a><button class="btn s" data-rd="${x.id}">عولج</button><button class="btn s" data-rx="${x.id}">تجاهل</button>` : html`<span class="tag">${x.status === 'done' ? 'عولج' : 'متجاهل'}</span>`}</div>`)}${r.length ? '' : html`<p class="mut">لا بلاغات.</p>`}</section></div>`);
     const go = (q, fn) => $$(`[data-${q}]`, c).forEach(b => { b.onclick = async () => { if (await busy(b, () => fn(b.dataset[q]), 'تم.')) again(); }; });
     const leave = (id, ok) => async () => {
       const x = l.find(y => y.id === id), b = writeBatch(db);
@@ -81,7 +84,8 @@ const P = {
     };
     go('la', id => leave(id, true)()); go('lr', id => leave(id, false)());
     go('rd', id => updateDoc(doc(db, 'reports', id), { status: 'done' })); go('rx', id => updateDoc(doc(db, 'reports', id), { status: 'dismissed' }));
-    $$('[data-tr]', c).forEach(b => { b.onclick = () => { const x = t.find(y => y.id === b.dataset.tr); form(`الرد على ${x.name}`, [{ k: 'reply', label: 'الرد', type: 'area', max: 1500, val: x.reply }, { k: 'close', label: 'إغلاق الرسالة بعد الرد', type: 'check', val: true }], 'إرسال', async v => { const w = writeBatch(db); w.update(x.ref, { reply: v.reply, status: v.close ? 'closed' : 'open' }); inbox(w, x.uid, 'رد الدعم', v.reply, 'info', '#/support'); await w.commit(); again(); }); }; });
+    $$('[data-tr]', c).forEach(b => { b.onclick = () => { const x = t.find(y => y.id === b.dataset.tr); form(`الرد على ${x.name}`, [{ k: 'reply', label: 'الرد', type: 'area', max: 1500, val: x.reply }, { k: 'close', label: 'إغلاق الطلب بعد الرد', type: 'check', val: false }], 'إرسال', async v => { const w = writeBatch(db); w.update(x.ref, { reply: v.reply, status: v.close ? 'closed' : 'answered' }); inbox(w, x.uid, `رد الدعم: ${(x.title || x.kind).slice(0, 80)}`, v.reply, 'support', '#/support'); await w.commit(); again(); }); }; });
+    $$('[data-to]', c).forEach(b => { b.onclick = () => busy(b, () => updateDoc(t.find(y => y.id === b.dataset.to).ref, { status: 'open' }), 'أصبح قيد المراجعة.').then(r => r && again()); });
   },
 
   async content(c, _a, { alive, again }) {

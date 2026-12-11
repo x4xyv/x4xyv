@@ -21,7 +21,7 @@ export default async function (root, [uid], { off, alive }) {
     });
   }));
   off(onSnapshot(query(G, where('parent', '==', S.uid)), s => {
-    const box = put($('#b', root), html`<div class="row sb"><h2>الطلاب الذين أتابعهم</h2><button class="btn s" id="add">${icon('plus', 'sm')}إضافة برمز</button></div>${s.size ? s.docs.map(d => { const g = d.data(); return html`<div class="li"><span class="grow">${g.studentName}<small>${g.status === 'pending' ? 'بانتظار موافقة الطالب' : ''}</small></span>${g.status === 'accepted' ? html`<a class="btn pri s" href="#/parent/${g.student}">التقرير</a>` : ''}<button class="btn s" data-x="${d.id}">إزالة</button></div>`; }) : html`<p class="mut">هل أنت ولي أمر؟ اطلب الرمز من الطالب وأضفه هنا.</p>`}`);
+    const box = put($('#b', root), html`<div class="row sb"><h2>الطلاب الذين أتابعهم</h2><button class="btn s" id="add">${icon('plus', 'sm')}إضافة برمز</button></div>${s.size ? s.docs.map(d => { const g = d.data(); return html`<div class="li"><span class="grow">${g.studentName}<small>${g.status === 'pending' ? 'بانتظار موافقة الطالب' : `المتابعة مفعّلة منذ ${dateStr(g.at)}`}</small></span>${g.status === 'accepted' ? html`<a class="btn pri s" href="#/parent/${g.student}">التقرير</a>` : ''}<button class="btn s" data-x="${d.id}">إزالة</button></div>`; }) : html`<p class="mut">هل أنت ولي أمر؟ اطلب الرمز من الطالب وأضفه هنا.</p>`}`);
     bind(box);
     $('#add', box).onclick = () => form('متابعة طالب', [{ k: 'c', label: 'الرمز', min: 10, max: 10, ltr: true }], 'إرسال الطلب', async v => {
       const code = v.c.toUpperCase(), i = (await getDoc(doc(db, 'parentInvites', code))).data();

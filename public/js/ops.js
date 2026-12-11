@@ -2,7 +2,7 @@
 // وfirestore.rules يعيد حساب النتيجة نفسها ويرفض أي اختلاف.
 import {
   db, doc, collection, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, getDoc,
-  writeBatch, increment,
+  writeBatch, increment, arrayUnion, arrayRemove,
 } from './fb.js';
 import * as E from './econ.js';
 
@@ -407,10 +407,11 @@ export async function requestFriend(me, meName, uid, name) {
 }
 
 export async function sendDM(me, meName, friendship, text) {
-  const id = pairId(...friendship.users), ref = doc(db, 'chats', id), b = writeBatch(db);
+  const id = pairId(...friendship.users), ref = doc(db, 'chats', id), b = writeBatch(db), to = friendship.users.find(u => u !== me);
   const head = { last: text.slice(0, 80), lastAt: serverTimestamp(), lastBy: me };
-  if ((await getDoc(ref)).exists()) b.update(ref, head);
-  else b.set(ref, { users: friendship.users, names: friendship.names, ...head });
+  // غير المقروء يزيد عند الطرف الآخر، وأنا قرأت كل شيء بما أني أرسلت
+  if ((await getDoc(ref)).exists()) b.update(ref, { ...head, [`un.${to}`]: increment(1), [`un.${me}`]: 0, [`seen.${me}`]: serverTimestamp() });
+  else b.set(ref, { users: friendship.users, names: friendship.names, ...head, un: { [to]: 1 }, seen: { [me]: serverTimestamp() } });
   b.set(doc(collection(ref, 'messages')), { by: me, name: meName, text, at: serverTimestamp(), react: {} });
   await b.commit();
 }
@@ -423,11 +424,36 @@ export async function sendGroup(me, meName, gid, text) {
 }
 
 export async function createGroup(uid, g) {
-  const id = randCode(8);
-  await setDoc(doc(db, 'groups', id), {
-    ...g, owner: uid, members: [uid], bot: false, last: '', lastAt: serverTimestamp(), lastBy: '', at: serverTimestamp(),
-  });
+  const id = randCode(8), b = writeBatch(db), ref = doc(db, 'groups', id);
+  // المجموعة الخاصة تبدأ برمز دخول منفصل عن معرفها، فلا يدخلها من عرف معرفها من مواجهة أو موسم
+  const priv = g.pub === false;
+  b.set(ref, { ...g, mods: [], rot: priv, owner: uid, members: [uid], bot: false, last: '', lastAt: serverTimestamp(), lastBy: '', at: serverTimestamp() });
+  if (priv) newGroupCode(b, id);
+  await b.commit();
   return id;
+}
+/** رمز دخول جديد للمجموعة الخاصة: يُكتب الرمز، ونسخته التي يراها المنشئ والمشرفون. old: الرمز السابق ليُلغى. */
+export function newGroupCode(b, gid, old = '') {
+  const code = randCode(8);
+  b.set(doc(db, 'groupCodes', code), { gid, at: serverTimestamp() });
+  b.set(doc(db, 'groups', gid, 'secret', 'code'), { code, at: serverTimestamp() });
+  if (old) b.delete(doc(db, 'groupCodes', old));
+  return code;
+}
+/** الدخول برمز: رمز المجموعة الخاصة، أو معرف مجموعة لم يتغير رمزها. يعيد معرف المجموعة. */
+export async function joinByCode(uid, raw) {
+  const code = raw.trim().toUpperCase(), c = await getDoc(doc(db, 'groupCodes', code)).catch(() => null);
+  const gid = c?.exists() ? c.data().gid : code, g = (await getDoc(doc(db, 'groups', gid)).catch(() => null))?.data();
+  if (!g) fail('لا توجد مجموعة بهذا الرمز.');
+  if (g.members.includes(uid)) return gid;
+  if (g.members.length >= 50) fail('المجموعة ممتلئة.');
+  if (!c?.exists() && g.rot) fail('تغيّر رمز هذه المجموعة. اطلب الرمز الجديد من منشئها أو مشرفها.');
+  if (!c?.exists() && g.pub && g.ask) fail('هذه المجموعة تقبل الأعضاء بطلب انضمام. افتحها من قائمة المجموعات واطلب الانضمام.');
+  const b = writeBatch(db);
+  if (c?.exists()) b.set(doc(db, 'groups', gid, 'joins', uid), { code, at: serverTimestamp() });
+  b.update(doc(db, 'groups', gid), { members: arrayUnion(uid) });
+  await b.commit();
+  return gid;
 }
 export const groupMembers = (gid, fn) => run(async tx => {
   const ref = doc(db, 'groups', gid), g = (await tx.get(ref)).data();
@@ -435,6 +461,26 @@ export const groupMembers = (gid, fn) => run(async tx => {
   const members = fn(g.members);
   if (members.length > 50) fail('المجموعة ممتلئة.');
   if (members.length !== g.members.length) tx.update(ref, { members });
+});
+
+// ---- المنشور الذهبي ----
+/**
+ * يستعمل قسيمة المنشور الذهبي: post لمنشور جديد يُنشر ذهبياً، أو بلا post لتمييز منشور قائم.
+ * الرصيد لا يتغير، والقسيمة تُسحب، وتُسجَّل العملية في السجل بصفر نجوم.
+ */
+export const useGoldPost = (uid, pid, post = null) => run(async tx => {
+  const p = await profileIn(tx, uid), inv = R.sub(uid, 'inventory', 'gold_post'), ref = doc(db, 'posts', pid);
+  if (!(await tx.get(inv)).exists()) fail('لا تملك قسيمة منشور ذهبي. تجدها في المتجر.');
+  if (!post) {
+    const x = await tx.get(ref);
+    if (!x.exists() || x.data().uid !== uid) fail('المنشور غير موجود.');
+    if (x.data().gold) fail('هذا المنشور ذهبي من قبل.');
+    tx.update(ref, { gold: true });
+  } else tx.set(ref, { ...post, gold: true });
+  tx.delete(inv);
+  const id = newId();
+  commit(tx, uid, p, { id, t: 'gold', ref: pid });
+  tx.set(R.sub(uid, 'ledger', id), { t: 'gold', ref: pid, d: 0, after: p.stars, at: serverTimestamp() });
 });
 
 // ---- ربط تيليغرام وتحدي البوت ----
