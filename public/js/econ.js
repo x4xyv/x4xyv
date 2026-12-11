@@ -188,6 +188,31 @@ export const PLANET = [
   [1500, 'المدار العالي'], [4000, 'المحطة'], [10000, 'المجرّة'], [25000, 'المدار الكامل'],
 ];
 
+// ---- المواجهات (2.4): ثلاثة أنواع فقط، والفوز بساعات الدراسة الموثقة في أيام المواجهة ----
+// تبدأ المواجهة من اليوم التالي للقبول، فلا تُحسب دراسة قبلها. الأيام من مستندات days التي تكتبها الجلسات.
+export const CONTEST = {
+  types: { solo: ['فرد ضد فرد', 'user'], group: ['مجموعة ضد مجموعة', 'users'], inst: ['مؤسسة ضد مؤسسة', 'school'] },
+  days: [1, 2, 3, 5, 7], // المدد التي يستطيع المالك إتاحتها (القواعد تفحص حتى 7 أيام)
+  defDays: [1, 3, 7],
+  crit: { total: 'إجمالي ساعات الدراسة', avg: 'متوسط ساعات العضو المؤهل' },
+  prize: 15, // نجوم الفائز في فرد ضد فرد، كما كانت في تحدي الأصدقاء
+  activeSec: 1800, // العضو النشط درس 30 دقيقة على الأقل خلال المواجهة
+};
+export const DAYS_LABEL = { 1: 'يوم واحد', 2: 'يومان', 3: 'ثلاثة أيام', 5: 'خمسة أيام', 7: 'أسبوع' };
+
+// ---- المواسم الرسمية ----
+export const SEASON_STATUS = { draft: 'مسودة', live: 'منشور', paused: 'متوقف مؤقتاً', review: 'مراجعة النتائج', final: 'النتائج النهائية', archived: 'مؤرشف' };
+export const SEASON_KINDS = { solo: 'الطلاب', group: 'المجموعات', inst: 'المؤسسات' };
+export const PRIZE_STATUS = { contact: 'بانتظار التواصل', pending: 'بانتظار التسليم', sending: 'قيد التسليم', done: 'تم التسليم', failed: 'تعذر التسليم' };
+export const BRANCHES = ['العلمي', 'الأدبي', 'الأحيائي', 'التطبيقي', 'المهني'];
+/** مرحلة الموسم كما يراها الطالب: من الحالة التي يحددها المالك ومن الوقت. */
+export function seasonPhase(s, now = Date.now()) {
+  if (s.status !== 'live') return s.status;
+  const t = x => x?.toMillis?.() ?? +x;
+  return now < t(s.regAt) ? 'scheduled' : now < t(s.startAt) ? 'registration' : now < t(s.endAt) ? 'active' : 'ended';
+}
+export const PHASE = { draft: 'مسودة', scheduled: 'مجدول', registration: 'التسجيل مفتوح', active: 'نشط', paused: 'متوقف مؤقتاً', ended: 'منتهٍ', review: 'مراجعة النتائج', final: 'النتائج النهائية', archived: 'مؤرشف' };
+
 export const TEAM = {
   mid: { name: 'تحدي الوسط', min: 1, cap: 13, win: 30, pen: 15 },
   strong: { name: 'تحدي الأقوياء', min: 8, cap: 17, win: 60, pen: 100 },

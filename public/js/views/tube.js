@@ -1,6 +1,7 @@
 // يوتيوب مدار: الفيديوهات (بحث تعليمي وقنوات وقوائم ومكتبة عامة) والمفضلين والسجل، ومشغّل بأدوات تحته.
 import { S, on, setting, saveSetting } from '../store.js';
 import { R, sessionState, startSession, OpError, today } from '../ops.js';
+import { syncSeasons } from '../compete.js';
 import { SUBJECTS } from '../econ.js';
 import { db, collection, getDoc, getDocs, query, where, orderBy, limit, setDoc, deleteDoc, addDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, empty, icon, form, busy, ask, mmss, hm, bar, toast, ago, errText, dots, choose } from '../ui.js';
@@ -9,6 +10,8 @@ import { askBotChallenge } from '../guard.js';
 import { native } from '../native.js';
 import * as Y from '../yt.js';
 import { stopAmbient } from '../ambient.js';
+// قبل بدء الجلسة تُثبَّت بداية الموسم الرسمي إن لم تُثبت بعد، دون انتظار
+const startNow = o => { syncSeasons(S.uid); return startSession(S.uid, o); };
 
 /** يستخرج معرّف الفيديو أو قائمة التشغيل من أي رابط يوتيوب. */
 export function parseYT(s) {
@@ -260,7 +263,7 @@ async function player(root, id, list, { off, alive, go }) {
       const btn = e.currentTarget, left = Math.min(14400, Math.max(300, (dur() - pos()) || 3600));
       const n = await choose('جلسة مع هذه المحاضرة', 'يعمل المؤقت ويستمر الفيديو. تستطيع إنهاء الجلسة وحفظ وقتها متى شئت.', [...(dur() ? [[left, `حتى نهاية المحاضرة (${hm(left)})`, 'pri']] : []), [3600, 'ساعة'], [7200, 'ساعتان']]);
       if (!n || (await askBotChallenge('جلسة جديدة')) !== 'ok') return;
-      busy(btn, () => startSession(S.uid, { subject: v.subject || 'مراجعة عامة', mode: 'timer', focus: 'normal', planSec: Math.round(Number(n)), pub: setting('pub') }), 'بدأت الجلسة.');
+      busy(btn, () => startNow({ subject: v.subject || 'مراجعة عامة', mode: 'timer', focus: 'normal', planSec: Math.round(Number(n)), pub: setting('pub') }), 'بدأت الجلسة.');
     });
   };
   $('#ses', root).dataset.k = 'x'; ses(); off(on('live tick', ses));

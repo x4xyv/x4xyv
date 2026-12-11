@@ -55,7 +55,7 @@ await go('#/me'); await shot('me', true);
 // بيانات عرض على المحاكي فقط: طلاب وجلسات جارية، لتظهر «يدرسون الآن» ومنصة المتصدرين
 where = 'seed';
 const H = 'http://127.0.0.1:8080', PR = 'x4xyv-b2abb';
-const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: v };
+const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: v };
 const seed = (p, d, merge) => fetch(`${H}/v1/projects/${PR}/databases/(default)/documents/${p}${merge ? '?' + Object.keys(d).map(k => `updateMask.fieldPaths=${k}`).join('&') : ''}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: enc(d).mapValue.fields }) });
 const [day, week, me] = await page.evaluate(() => Promise.all([import('/js/ops.js'), import('/js/econ.js'), import('/js/store.js')]).then(([o, e, s]) => [o.today(), e.weekNumOf(o.today()), s.S.uid]));
 const P = [['u1', 'سارة أحمد', '🦊', 'K7M2QX', 7.2, 'c_gold', 's_crown'], ['u2', 'علي حسن', '🐼', 'P3T9ZA', 6.1, 'default', ''], ['u3', 'مريم كاظم', '🦉', 'B8N4WE', 5.4, 'c_pink', 's_book'], ['u4', 'حسين جبار', '🐯', 'H2R6YU', 3.9, 'default', ''], ['u5', 'نور الهدى', '🐬', 'D5C3VK', 2.5, 'default', ''], ['u6', 'يوسف عادل', '🦁', 'M9L2PS', 1.8, 'default', '']];
@@ -266,6 +266,67 @@ await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
 }
 await page.click('#fv'); await page.waitForTimeout(800); await shot('farm-list', true);
 await page.click('#fv'); await page.waitForTimeout(3000);
+
+// المرحلة 5: المواجهات الثلاث، والمواسم الرسمية، ولوحة «إدارة التحديات والمواسم»
+where = 'contests';
+{
+  const side = (id, name, members, x = {}) => ({ id, name, members, ...x });
+  const [U1, U2, U3, U4, U5] = ['u1', 'u2', 'u3', 'u4', 'u5'];
+  const pair = [me, U1].sort();
+  await seed(`friendships/${pair.join('_')}`, { users: pair, by: U1, names: { [me]: 'زينب علي', [U1]: 'سارة أحمد' }, status: 'accepted', at: new Date() });
+  await seed('groups/FAJR2026', { name: 'فريق الفجر', desc: 'مراجعة يومية', subject: 'الفيزياء', grade: 'السادس الإعدادي', pub: true, owner: me, members: [me, U2, U3], bot: false, last: '', lastAt: new Date(), lastBy: '', at: new Date() });
+  await seed('groups/NJOM2026', { name: 'نجوم العلمي', desc: '', subject: '', grade: 'السادس الإعدادي', pub: true, owner: U1, members: [U1, U4, U5], bot: false, last: '', lastAt: new Date(), lastBy: '', at: new Date() });
+  const sch = (name, kind, province, owner) => ({ name, kind, gov: 'حكومية', province, owner, ownerName: 'ممثل', members: 3, cap: 30, weekSec: 0, weekNum: week, prevSec: 0, prevWeek: 0, totalSec: 0, at: new Date() });
+  await seed('schools/scA', sch('إعدادية الرافدين', 'إعدادية', 'بغداد', U2)); await seed('schools/scB', sch('ثانوية الكوثر', 'ثانوية', 'بابل', U4));
+  for (const [u, sc, n] of [[me, 'scA', 'إعدادية الرافدين'], [U2, 'scA', 'إعدادية الرافدين'], [U3, 'scA', 'إعدادية الرافدين'], [U4, 'scB', 'ثانوية الكوثر'], [U5, 'scB', 'ثانوية الكوثر']]) await seed(`profiles/${u}`, { schoolId: sc, schoolName: n }, true);
+  const H = [[me, [9000, 7400, 3600]], [U1, [6100, 8200, 1800]], [U2, [5400, 3000, 0]], [U3, [2400, 0, 1200]], [U4, [9800, 6600, 4000]], [U5, [1500, 900, 0]]];
+  for (const [u, hs] of H) for (let i = 0; i < 3; i++) if (hs[i]) await seed(`days/${u}_${day - 2 + i}`, { uid: u, dayNum: day - 2 + i, sec: hs[i], sessions: 2, at: new Date() });
+  const base = { winner: '', paid: false, reason: '', at: new Date() };
+  await seed('contests/k1', { type: 'solo', from: me, to: U1, a: side(me, 'زينب علي', [me]), b: side(U1, 'سارة أحمد', [U1]), users: [me, U1, me, U1], days: 3, crit: 'total', status: 'active', startDay: day - 2, endDay: day, ...base });
+  await seed('contests/k2', { type: 'group', from: me, to: U1, a: side('FAJR2026', 'فريق الفجر', [me, U2, U3]), b: side('NJOM2026', 'نجوم العلمي', [U1, U4, U5]), users: [me, U1, me, U2, U3, U1, U4, U5], days: 7, crit: 'avg', status: 'active', startDay: day - 2, endDay: day + 4, ...base });
+  await seed('contests/k3', { type: 'inst', from: U2, to: U4, a: side('scA', 'إعدادية الرافدين', [U2, me, U3], { kind: 'إعدادية', province: 'بغداد' }), b: side('scB', 'ثانوية الكوثر', [U4, U5], { kind: 'ثانوية', province: 'بابل' }), users: [U2, U4, U2, me, U3, U4, U5], days: 5, crit: 'total', status: 'active', startDay: day - 2, endDay: day + 2, ...base });
+  await seed('contests/k4', { type: 'solo', from: U2, to: me, a: side(U2, 'علي حسن', [U2]), b: side(me, 'زينب علي', []), users: [U2, me], days: 7, crit: 'total', status: 'pending', startDay: 0, endDay: 0, ...base });
+  await seed('contests/k5', { type: 'solo', from: U1, to: me, a: side(U1, 'سارة أحمد', [U1]), b: side(me, 'زينب علي', [me]), users: [U1, me, U1, me], days: 1, crit: 'total', status: 'done', startDay: day - 9, endDay: day - 9, ...base, winner: me, at: new Date(Date.now() - 9 * 864e5) });
+  const ANN = '## 🏆 جوائز موسم أبطال السادس\n- **المركز الأول:** هاتف ذكي حديث\n- **المركز الثاني:** 100 ألف دينار عراقي\n- **المركز الثالث:** 50 ألف دينار عراقي\n- المراكز من الرابع إلى العاشر: 500 نجمة مدار لكل فائز\n\n### شروط الاستحقاق\n1. ساعات الدراسة الموثقة في جلسات مدار فقط.\n2. حساب مرتبط ببيانات صحيحة.\n\nتُسلَّم الجوائز بعد اعتماد النتائج النهائية.';
+  const SE = o => ({ name: 'موسم أبطال السادس', desc: 'منافسة شهرين لطلاب السادس الإعدادي في العراق كله على ساعات الدراسة الموثقة.', ann: ANN, cover: '', imgs: [], grades: ['السادس الإعدادي'], branches: [], provinces: [], school: '', schoolName: '', kinds: ['solo', 'group', 'inst'], join: 'opt', regAt: new Date(Date.now() - 20 * 864e5), startAt: new Date(Date.now() - 18 * 864e5), endAt: new Date(Date.now() + 42 * 864e5), status: 'live', note: '', top: 50, by: me, at: new Date(), log: 'seed', ...o });
+  await seed('seasons/se1', SE({}));
+  const sp = [[U4, 'حسين جبار', '🐯', 'scB', 'ثانوية الكوثر', 298000], [U1, 'سارة أحمد', '🦊', '', '', 254000], [U2, 'علي حسن', '🐼', 'scA', 'إعدادية الرافدين', 231000], [U3, 'مريم كاظم', '🦉', 'scA', 'إعدادية الرافدين', 176000], [U5, 'نور الهدى', '🐬', 'scB', 'ثانوية الكوثر', 98000]];
+  for (const [u, name, avatar, school, schoolName, sec] of sp) await seed(`seasons/se1/players/${u}`, { uid: u, name, avatar, grade: 'السادس الإعدادي', branch: '', province: 'بغداد', school, schoolName, base: 0, sec, at: new Date() });
+  await seed('seasons/se1/teams/FAJR2026', { gid: 'FAJR2026', name: 'فريق الفجر', lead: me, members: [me, U2, U3], at: new Date() });
+  await seed('seasons/se1/teams/NJOM2026', { gid: 'NJOM2026', name: 'نجوم العلمي', lead: U1, members: [U1, U4, U5], at: new Date() });
+  await seed('seasons/se2', SE({ name: 'موسم الخريف', status: 'final', join: 'auto', regAt: new Date(Date.now() - 80 * 864e5), startAt: new Date(Date.now() - 78 * 864e5), endAt: new Date(Date.now() - 18 * 864e5) }));
+  await seed('seasons/se2/results/solo', { rows: [{ id: me, name: 'زينب علي', avatar: '🧑‍🚀', sec: 412000, rank: 1, sub: 'إعدادية الرافدين' }, { id: U4, name: 'حسين جبار', avatar: '🐯', sec: 398000, rank: 2, sub: 'ثانوية الكوثر' }, { id: U1, name: 'سارة أحمد', avatar: '🦊', sec: 301000, rank: 3, sub: 'بغداد' }], n: 214, by: me, at: new Date(), log: 'seed' });
+  await seed('seasons/se2/results/group', { rows: [{ id: 'FAJR2026', name: 'فريق الفجر', sec: 820000, n: 3, avg: 273333, rank: 1, lead: me }], n: 1, by: me, at: new Date(), log: 'seed' });
+  await seed('seasons/se2/results/inst', { rows: [{ id: 'scA', name: 'إعدادية الرافدين', sec: 990000, n: 3, avg: 330000, rank: 1 }], n: 1, by: me, at: new Date(), log: 'seed' });
+  await seed('seasons/se2/prizes/p1', { kind: 'solo', target: me, uid: me, name: 'زينب علي', rank: 1, prize: 'هاتف ذكي حديث', status: 'done', deliveredAt: new Date(Date.now() - 3 * 864e5), confirmed: false, confirmedAt: null, notes: 'سُلّم في بغداد', stars: 0, starsPaid: false, by: me, at: new Date(), log: 'seed' });
+  await seed('seasons/se2/prizes/p2', { kind: 'solo', target: U4, uid: U4, name: 'حسين جبار', rank: 2, prize: '100 ألف دينار عراقي', status: 'sending', deliveredAt: null, confirmed: false, confirmedAt: null, notes: '', stars: 500, starsPaid: false, by: me, at: new Date(), log: 'seed' });
+  await seed('seasons/se3', SE({ name: 'موسم الربيع: السادس العلمي في الديوانية', provinces: ['القادسية'], branches: ['العلمي'], kinds: ['solo'], regAt: new Date(Date.now() + 2 * 864e5), startAt: new Date(Date.now() + 10 * 864e5), endAt: new Date(Date.now() + 70 * 864e5) }));
+  await page.waitForTimeout(800);
+
+  await go('#/duels'); await page.waitForSelector('[data-sc] .bar', { timeout: 15000 }).catch(() => {}); await shot('duels', true);
+  await go('#/duels/in'); await shot('duels-in');
+  await go('#/duels/archive'); await shot('duels-archive');
+  await page.click('#new'); await page.waitForSelector('dialog .ctypes', { timeout: 15000 }); await page.waitForTimeout(300); await shot('duels-new');
+  await page.click('dialog [data-t=group]'); await page.waitForSelector('dialog #cf', { timeout: 15000 }); await page.waitForTimeout(400); await shot('duels-new-group');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  for (const [k, n] of [['k1', 'duel-solo'], ['k2', 'duel-group'], ['k3', 'duel-inst'], ['k4', 'duel-pending']]) { await go(`#/duels/c/${k}`); await page.waitForSelector('.duelhero', { timeout: 15000 }).catch(() => errs.add(`${k} no hero`)); await page.waitForTimeout(600); await shot(n, true); }
+  where = 'seasons';
+  await go('#/seasons/se1'); await page.waitForSelector('.rkrow', { timeout: 15000 }).catch(() => {}); await shot('season', true);
+  await go('#/seasons/se1/group'); await page.waitForSelector('.rkrow', { timeout: 15000 }).catch(() => {}); await shot('season-group');
+  await go('#/seasons/se1/inst'); await page.waitForSelector('.rkrow', { timeout: 15000 }).catch(() => {}); await shot('season-inst');
+  await go('#/seasons/se2'); await page.waitForTimeout(800); await shot('season-final', true);
+  await go('#/seasons/se3'); await page.waitForTimeout(600); await shot('season-scheduled');
+  where = 'admin contests';
+  await seed(`admins/${me}`, { role: 'owner', name: 'زينب علي', at: new Date() });
+  await page.waitForTimeout(1200);
+  await go('#/admin/contests'); await page.waitForTimeout(800); await shot('admin-contests', true);
+  await go('#/admin/contests/s'); await page.waitForTimeout(1000); await shot('admin-seasons');
+  await go('#/admin/contests/s/se1'); await page.waitForTimeout(1000); await shot('admin-season', true);
+  await go('#/admin/contests/s/se1/edit'); await page.waitForTimeout(800); await page.click('#pv'); await page.waitForTimeout(400); await shot('admin-season-edit', true);
+  await go('#/admin/contests/s/se2'); await page.waitForTimeout(1200); await shot('admin-season-final', true);
+  await go('#/admin/contests/cfg'); await page.waitForTimeout(600); await shot('admin-contests-cfg');
+}
+
 await go('#/'); await page.waitForTimeout(500);
 
 console.log('looks:', looks.length, 'browser errors:', errs.size);

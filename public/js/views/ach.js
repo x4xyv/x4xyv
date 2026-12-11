@@ -26,7 +26,7 @@ export default async function (root, _a, { off }) {
       <div class="stack lg">
       <section class="ach-hero" style="--a:${cur.v[0]};--b:${cur.v[1]};--c:${cur.v[2]}">
         <div class="ah-top">${avatar(p, 'lg')}<div class="grow"><h2>${name(p)}</h2><small>المستوى ${lv.n}: ${lv.name}</small></div>
-          <div class="ah-ring" aria-label="${n} من ${TOTAL}"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="t"/><circle cx="50" cy="50" r="44" class="v" stroke-dasharray="${ring.toFixed(1)}" stroke-dashoffset="${(ring * (1 - pct)).toFixed(1)}" transform="rotate(-90 50 50)"/></svg><b class="n">${n}<small>/${TOTAL}</small></b></div></div>
+          <div class="ah-ring" aria-label="${n} من ${TOTAL}"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="t"/><circle cx="50" cy="50" r="44" class="v" stroke-dasharray="${ring.toFixed(1)}" stroke-dashoffset="${(ring * (1 - pct)).toFixed(1)}" transform="rotate(-90 50 50)"/></svg><b class="n">${n}<small>من ${TOTAL}</small></b></div></div>
         <div class="ah-stats"><div><b class="n">${hm(p.totalSec)}</b><span>مجموع الدراسة</span></div><div><b class="n">${num(p.bestStreak || 0)}</b><span>أطول سلسلة</span></div><div><b class="n">${num(p.sessions || 0)}</b><span>جلسات</span></div><div><b class="n">${num(p.exams || 0)}</b><span>اختبارات</span></div></div>
         <div class="row"><button class="btn ah-share" id="sh">${icon('share', 'sm')}مشاركة إنجازاتي صورة</button>${claimable.length ? html`<span class="ah-new">${claimable.length} جاهزة للاستلام</span>` : ''}</div>
       </section>

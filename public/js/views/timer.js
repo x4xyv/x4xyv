@@ -1,5 +1,6 @@
 import { S, on, owns, setting, saveSetting } from '../store.js';
 import { startSession, finishSession, cancelSession, cancelCost, setPaused, setLivePublic, sessionState } from '../ops.js';
+import { syncSeasons } from '../compete.js';
 import { FOCUS, FOCUS_OLD, SUBJECTS, starsFor, ITEM } from '../econ.js';
 import { $, $$, html, put, icon, orbit, mmss, hm, stars, busy, ask, sheet, toast, share, head, count, DAY } from '../ui.js';
 import { db, collection, query, where, getDocs, updateDoc } from '../fb.js';
@@ -8,6 +9,8 @@ import { askBotChallenge, myBotChallenge } from '../guard.js';
 import { askNotify } from '../notify.js';
 import { native, keepAwake } from '../native.js';
 import { AMBIENT, canPlay, playAmbient, stopAmbient, ambientNow, ambientVolume } from '../ambient.js';
+// قبل بدء الجلسة تُثبَّت بداية الموسم الرسمي إن لم تُثبت بعد، دون انتظار
+const startNow = o => { syncSeasons(S.uid); return startSession(S.uid, o); };
 
 const DUR = [[3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات']];
 const focusOf = f => FOCUS[f] || FOCUS_OLD[f] || FOCUS.normal;
@@ -164,14 +167,14 @@ function setup(root) {
       if (go === 'stay') return;
       if (go === 'both') { // جلسة عادية تنتهي مع تحدي تيليغرام، فتُحسب الساعات والنقطة معاً
         const plan = Math.min(14400, Math.max(300, Math.floor((myBotChallenge()?.endAtUnix || 0) - clock.now() / 1000)));
-        busy(btn, () => startSession(S.uid, { subject: o.subject, mode: 'timer', focus: 'normal', planSec: plan, pub: setting('pub') }));
+        busy(btn, () => startNow({ subject: o.subject, mode: 'timer', focus: 'normal', planSec: plan, pub: setting('pub') }));
         return;
       }
       if (o.mode === 'timer' && o.focus !== 'normal' && !(await ask(FOCUS[o.focus].name, `${FOCUS[o.focus].desc} لا يمكن إنهاء الجلسة قبل ${hm(o.plan)}.`, 'أوافق وأبدأ'))) return;
       localStorage.setItem('lastSession', JSON.stringify(o));
       askNotify();
       if (o.mode === 'timer' && o.focus !== 'normal') document.documentElement.requestFullscreen?.().catch(() => {});
-      busy(btn, () => startSession(S.uid, { subject: o.subject, mode: o.mode, focus: o.focus, planSec: o.plan, workMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : w, breakMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : r, pub: setting('pub') }));
+      busy(btn, () => startNow({ subject: o.subject, mode: o.mode, focus: o.focus, planSec: o.plan, workMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : w, breakMin: o.mode === 'open' || w * 60 >= o.plan ? 0 : r, pub: setting('pub') }));
     };
   };
   draw();

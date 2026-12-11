@@ -10,6 +10,8 @@
       { "fieldPath": "weekNum", "order": "ASCENDING" }, { "fieldPath": "weekSec", "order": "DESCENDING" } ] },
     { "collectionGroup": "days", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "dayNum", "order": "ASCENDING" } ] },
+    { "collectionGroup": "contests", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "users", "arrayConfig": "CONTAINS" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
     { "collectionGroup": "live", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "pub", "order": "ASCENDING" }, { "fieldPath": "startedAt", "order": "DESCENDING" } ] }
   ],

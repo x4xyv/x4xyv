@@ -45,6 +45,8 @@ service cloud.firestore {
     function isAdmin() { return hasRole(['owner', 'admin', 'dev', 'mod']); }
     function isMod() { return hasRole(['owner', 'admin', 'dev', 'mod', 'support']); }
     function isEditor() { return hasRole(['owner', 'admin', 'dev', 'mod', 'content']); }
+    // المواسم الرسمية وإدارة المواجهات: المالك، والمدير، ومن يفوّضه المالك صراحةً بدور «المواسم»
+    function canSeason() { return hasRole(['owner', 'admin', 'seasons']); }
 
     // هل القسم k مفتوح؟ توقفه الإدارة من config/ctl (مخفي في off، أو «يضاف لاحقاً» في soon)، ويبقى مفتوحاً لفريقها
     function ctlDoc() { return /databases/$(database)/documents/config/ctl; }
@@ -232,7 +234,10 @@ service cloud.firestore {
         let sec = compSec()[c.type];
         return c.at == request.time && op().ref == c.type && op().d == int(sec / 300)
           && addTime(sec)
-          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp']);
+          // compSec: مجموع التعويض بالقسم، يُطرح من ساعات المواسم الرسمية. النسخ الأقدم لا تكتبه
+          && (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp'])
+              || (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp', 'compSec'])
+                  && inc().compSec == resource.data.get('compSec', 0) + sec));
       }
       function opTasks() {
         return op().sec == 0 && op().d == 10 && op().ref == string(today())
@@ -278,6 +283,13 @@ service cloud.firestore {
           && inc().exams == resource.data.exams + 1
           && changed(['exams', 'lastOp']);
       }
+      // جائزة الفائز في مواجهة فرد ضد فرد: مرة واحدة، والمواجهة تُعلَّم مدفوعة في المعاملة نفسها
+      function opContest() {
+        let c = get(/databases/$(database)/documents/contests/$(op().ref)).data;
+        return op().sec == 0 && op().d == 15 && c.type == 'solo' && c.status == 'done' && c.winner == uid
+          && c.paid == false && getAfter(/databases/$(database)/documents/contests/$(op().ref)).data.paid == true
+          && changed(['stars', 'lastOp']);
+      }
       function opSchool() {
         let before = resource.data.schoolId;
         let sc = getAfter(/databases/$(database)/documents/schools/$(op().ref)).data;
@@ -308,6 +320,7 @@ service cloud.firestore {
           || (op().t == 'ach' && open('ach') && opAch())
           || (op().t == 'gift' && opGift())
           || (op().t == 'exam' && open('exams') && opExam())
+          || (op().t == 'contest' && open('duels') && opContest())
           || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && open('schools') && opSchool());
       }
 
@@ -382,11 +395,14 @@ service cloud.firestore {
     }
 
     match /days/{id} {
-      function base(k) { return resource == null ? 0 : resource.data[k]; }
+      function base(k) { return resource == null ? 0 : resource.data.get(k, 0); }
       allow read: if authed();
+      // comp: ما دخل اليوم من تعويض بالقسم، ليُستبعد من المواجهات والمواسم. النسخ الأقدم لا تكتبه
       allow create, update: if authed()
         && id == me() + '_' + string(today())
-        && only(['uid', 'dayNum', 'sec', 'sessions', 'at'])
+        && inc().keys().hasOnly(['uid', 'dayNum', 'sec', 'sessions', 'at', 'comp'])
+        && inc().keys().hasAll(['uid', 'dayNum', 'sec', 'sessions', 'at'])
+        && (!('comp' in inc()) || inc().comp == base('comp') + (opAfter(me()).t == 'comp' ? opAfter(me()).sec : 0))
         && inc().uid == me() && inc().dayNum == today() && inc().at == request.time
         && (resource == null || resource.data.at < request.time)
         && opAfter(me()).at == request.time && opAfter(me()).t in ['session', 'cut', 'comp']
@@ -574,7 +590,7 @@ service cloud.firestore {
       match /inbox/{id} {
         allow read, delete: if isMe(uid);
         allow update: if isMe(uid) && changed(['read']) && inc().read == true;
-        allow create: if isMod() && only(['title', 'body', 'url', 'type', 'read', 'at'])
+        allow create: if (isMod() || canSeason()) && only(['title', 'body', 'url', 'type', 'read', 'at'])
           && str(inc().title, 1, 120) && str(inc().body, 0, 1500) && str(inc().url, 0, 80)
           && inc().type in ['star', 'info', 'warn'] && inc().read == false && inc().at == request.time;
       }
@@ -601,7 +617,7 @@ service cloud.firestore {
     // ---------- المؤسسات ----------
     match /schools/{id} {
       function validMeta() {
-        return str(inc().name, 3, 80) && inc().kind in ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد']
+        return str(inc().name, 3, 80) && inc().kind in ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد', 'جامعة']
           && inc().gov in ['حكومية', 'أهلية'] && str(inc().province, 2, 30);
       }
       // resource.at يمنع كتابة المؤسسة مرتين داخل معاملة واحدة
@@ -765,6 +781,203 @@ service cloud.firestore {
         && inc().a.size() <= 10 && inc().b.size() <= 10;
     }
 
+    // ---------- المواجهات (2.4): فرد ضد فرد، مجموعة ضد مجموعة، مؤسسة ضد مؤسسة ----------
+    // يحسمها التطبيق بقواعد الخادم: الساعات من مستندات days في أيام المواجهة، وهي لا تتغير بعد انقضاء يومها.
+    // تبدأ في اليوم التالي للقبول، والقوائم تُجمَّد قبل البداية: قائمة الطرف الأول عند الإرسال والثاني عند القبول.
+    // كل تغيير إداري هنا يُكتب معه سطر جديد في سجل الإدارة في الدفعة نفسها، وإلا رُفض
+    function logged(lid, target) {
+      return str(lid, 8, 40) && !exists(/databases/$(database)/documents/adminLog/$(lid))
+        && getAfter(/databases/$(database)/documents/adminLog/$(lid)).data.target == target;
+    }
+    function cfgC() {
+      return exists(/databases/$(database)/documents/config/contests)
+        ? get(/databases/$(database)/documents/config/contests).data
+        : { 'days': [1, 3, 7], 'types': ['solo', 'group', 'inst'] };
+    }
+    function grp(id) { return get(/databases/$(database)/documents/groups/$(id)).data; }
+    function sch(id) { return get(/databases/$(database)/documents/schools/$(id)).data; }
+    function dayDoc(u, d) { return /databases/$(database)/documents/days/$(u + '_' + string(d)); }
+    match /contests/{id} {
+      function side(x, keys) { return x is map && x.keys().hasOnly(keys) && x.keys().hasAll(keys) && str(x.id, 1, 128) && str(x.name, 1, 80) && x.members is list; }
+      function sideA() {
+        let a = inc().a; let t = inc().type;
+        return (t == 'solo' && side(a, ['id', 'name', 'members']) && a.id == me() && a.members == [me()]
+                  && a.name == get(prof(me())).data.name)
+          || (t == 'group' && side(a, ['id', 'name', 'members']) && grp(a.id).owner == me()
+                  && a.name == grp(a.id).name && a.members == grp(a.id).members)
+          || (t == 'inst' && side(a, ['id', 'name', 'kind', 'province', 'members']) && sch(a.id).owner == me()
+                  && a.name == sch(a.id).name && a.kind == sch(a.id).kind && a.province == sch(a.id).province
+                  && me() in a.members && a.members.size() <= 120);
+      }
+      function sideB() {
+        let b = inc().b; let t = inc().type;
+        return b.members == [] && b.id != inc().a.id && (
+          (t == 'solo' && side(b, ['id', 'name', 'members']) && b.id == inc().to && areFriends(me(), b.id)
+                  && b.name == get(prof(b.id)).data.name)
+          || (t == 'group' && side(b, ['id', 'name', 'members']) && grp(b.id).owner == inc().to && b.name == grp(b.id).name)
+          || (t == 'inst' && side(b, ['id', 'name', 'kind', 'province', 'members']) && sch(b.id).owner == inc().to
+                  && b.name == sch(b.id).name && b.kind == sch(b.id).kind && b.province == sch(b.id).province));
+      }
+      // قائمة الطرف الثاني عند القبول: نفسه، أو أعضاء مجموعته كما هم، أو طلاب مؤسسته
+      function frozenB() {
+        let b = inc().b; let o = resource.data.b; let t = resource.data.type;
+        return b.id == o.id && b.name == o.name && b.get('kind', '') == o.get('kind', '') && b.get('province', '') == o.get('province', '')
+          && b.keys().hasOnly(['id', 'name', 'kind', 'province', 'members'])
+          && ((t == 'solo' && b.members == [me()])
+              || (t == 'group' && grp(b.id).owner == me() && b.members == grp(b.id).members)
+              || (t == 'inst' && sch(b.id).owner == me() && me() in b.members && b.members.size() <= 120));
+      }
+      allow read: if authed() && (me() in resource.data.users || isAdmin() || canSeason());
+      allow create: if active() && open('duels')
+        && only(['type', 'from', 'to', 'a', 'b', 'users', 'days', 'crit', 'status', 'startDay', 'endDay', 'winner', 'paid', 'reason', 'at'])
+        && inc().type in cfgC().types && inc().days in cfgC().days && inc().days in [1, 2, 3, 5, 7]
+        && inc().from == me() && inc().to != me() && inc().users == [me(), inc().to]
+        && inc().crit in (inc().type == 'solo' ? ['total'] : ['total', 'avg'])
+        && inc().status == 'pending' && inc().startDay == 0 && inc().endDay == 0
+        && inc().winner == '' && inc().paid == false && inc().reason == '' && inc().at == request.time
+        && sideA() && sideB();
+      function tallyOf(u) { return get(/databases/$(database)/documents/contests/$(id)/tally/$(u)).data.sec; }
+      function settled() {
+        let c = resource.data; let ta = tallyOf(c.a.id); let tb = tallyOf(c.b.id);
+        return inc().winner == (ta > tb ? c.a.id : (tb > ta ? c.b.id : ''));
+      }
+      allow update: if authed() && (
+        // قبول أو رفض من الطرف الآخر
+        (active() && resource.data.status == 'pending' && resource.data.to == me() && (
+          (inc().status == 'active' && changed(['status', 'startDay', 'endDay', 'b', 'users'])
+            && inc().startDay == today() + 1 && inc().endDay == today() + resource.data.days
+            && frozenB()
+            && inc().users == [resource.data.from, resource.data.to].concat(resource.data.a.members).concat(inc().b.members))
+          || (inc().status == 'declined' && changed(['status']))))
+        // حسم فرد ضد فرد بعد نهايته، من حصيلتين محسوبتين من أيام الطرفين
+        || (resource.data.type == 'solo' && resource.data.status == 'active' && resource.data.endDay < today()
+            && me() in resource.data.users && changed(['status', 'winner']) && inc().status == 'done' && settled())
+        // الفائز يستلم نجومه مرة واحدة
+        || (resource.data.status == 'done' && resource.data.winner == me() && resource.data.paid == false
+            && changed(['paid']) && inc().paid == true && opIs(me(), 'contest', id))
+        // إلغاء موثّق من الإدارة
+        || (canSeason() && resource.data.status in ['pending', 'active'] && changed(['status', 'reason', 'log'])
+            && inc().status == 'cancelled' && str(inc().reason, 3, 300) && logged(inc().log, id)));
+      allow delete: if authed() && resource.data.status == 'pending' && resource.data.from == me();
+
+      // حصيلة طالب في فرد ضد فرد: كل يوم من أيام المواجهة يطابق مستند days أو يثبت أنه غير موجود
+      match /tally/{u} {
+        function c() { return get(/databases/$(database)/documents/contests/$(id)).data; }
+        function k(n) { return string(c().startDay + n); }
+        function dayOk(n) {
+          return n >= c().days ? !(k(n) in inc().days)
+            : (k(n) in inc().days ? inc().days[k(n)] == get(dayDoc(u, c().startDay + n)).data.sec - get(dayDoc(u, c().startDay + n)).data.get('comp', 0)
+               : !exists(dayDoc(u, c().startDay + n)));
+        }
+        function dv(n) { return n < c().days && k(n) in inc().days ? inc().days[k(n)] : 0; }
+        allow read: if authed();
+        allow create: if authed() && me() in c().users && c().type == 'solo' && c().status == 'active'
+          && c().endDay < today() && (u == c().a.id || u == c().b.id)
+          && only(['sec', 'days', 'at']) && inc().at == request.time && inc().days is map && inc().days.size() <= 7
+          && inc().days.keys().hasOnly([k(0), k(1), k(2), k(3), k(4), k(5), k(6)])
+          && dayOk(0) && dayOk(1) && dayOk(2) && dayOk(3) && dayOk(4) && dayOk(5) && dayOk(6)
+          && inc().sec == dv(0) + dv(1) + dv(2) + dv(3) + dv(4) + dv(5) + dv(6);
+      }
+    }
+
+    // ---------- المواسم الرسمية: ينشئها فريق الإدارة الذي يعيّنه المالك ----------
+    // الترتيب بساعات الدراسة الموثقة خلال الموسم فقط: base مجموع ساعات الطالب عند البداية، وsec ما درسه بعدها.
+    // التعويض بالقسم (compSec) لا يدخل: ليس جلسة تركيز موثقة.
+    match /seasons/{sid} {
+      function seasonOk() {
+        let x = inc();
+        return only(['name', 'desc', 'ann', 'cover', 'grades', 'branches', 'provinces', 'school', 'schoolName', 'kinds', 'join',
+                     'imgs', 'regAt', 'startAt', 'endAt', 'status', 'note', 'top', 'by', 'at', 'log'])
+          && str(x.name, 3, 80) && str(x.desc, 0, 400) && str(x.ann, 0, 10000) && str(x.cover, 0, 400000)
+          && (x.cover == '' || x.cover.matches('^data:image/(jpeg|png|webp);base64,.*'))
+          // صور داخل الإعلان: حتى ثلاث، ومجموع المستند لا يتجاوز حد Firestore (1 ميغابايت)
+          && x.get('imgs', []) is list && x.get('imgs', []).size() <= 3
+          && x.grades is list && x.grades.size() <= 12 && x.branches is list && x.branches.size() <= 6
+          && x.provinces is list && x.provinces.size() <= 20 && str(x.school, 0, 40) && str(x.schoolName, 0, 80)
+          && x.kinds is list && x.kinds.size() >= 1 && x.kinds.toSet().difference(['solo', 'group', 'inst'].toSet()).size() == 0
+          && x.join in ['auto', 'opt'] && x.regAt is timestamp && x.startAt is timestamp && x.endAt is timestamp
+          && x.regAt <= x.startAt && x.startAt < x.endAt
+          && x.status in ['draft', 'live', 'paused', 'review', 'final', 'archived'] && str(x.note, 0, 300)
+          && nat(x.top, 100) && x.by == me() && x.at == request.time
+          && (x.status != 'paused' || x.note.size() >= 3) && logged(x.log, sid);
+      }
+      allow read: if authed() && (resource.data.status != 'draft' || canSeason() || isAdmin());
+      allow create: if canSeason() && seasonOk() && inc().status == 'draft';
+      allow update: if canSeason() && seasonOk();
+      allow delete: if canSeason() && resource.data.status == 'draft';
+
+      function ss() { return get(/databases/$(database)/documents/seasons/$(sid)).data; }
+      match /players/{uid} {
+        function pf() { return get(prof(uid)).data; }
+        function elig(x, p) {
+          return (x.grades.size() == 0 || p.grade in x.grades) && (x.branches.size() == 0 || p.branch in x.branches)
+            && (x.provinces.size() == 0 || p.province in x.provinces) && (x.school == '' || p.schoolId == x.school);
+        }
+        allow read: if authed();
+        allow create: if isMe(uid) && active()
+          && only(['uid', 'name', 'avatar', 'grade', 'branch', 'province', 'school', 'schoolName', 'base', 'sec', 'at'])
+          && inc().uid == uid && inc().name == pf().name && inc().avatar == pf().avatar && inc().grade == pf().grade
+          && inc().branch == pf().branch && inc().province == pf().province
+          && inc().school == pf().schoolId && inc().schoolName == pf().schoolName
+          && elig(ss(), pf()) && ss().status == 'live' && request.time >= ss().regAt && request.time < ss().endAt
+          && inc().sec == 0 && inc().at == request.time
+          && inc().base == (request.time < ss().startAt ? -1 : pf().totalSec - pf().get('compSec', 0));
+        // المزامنة بعد كل جلسة: الفرق بين مجموع الطالب الآن وbase. بعد النهاية تُقبل فقط إن لم يتغير ملفه منذها
+        allow update: if isMe(uid) && changed(['name', 'avatar', 'base', 'sec', 'at']) && inc().at == request.time
+          && inc().name == pf().name && inc().avatar == pf().avatar
+          && ss().status in ['live', 'review'] && request.time >= ss().startAt
+          && (resource.data.base < 0
+              ? (inc().base == pf().totalSec - pf().get('compSec', 0) && inc().sec == 0 && request.time < ss().endAt)
+              : (inc().base == resource.data.base && inc().sec == pf().totalSec - pf().get('compSec', 0) - resource.data.base
+                 && (request.time < ss().endAt || pf().lastOp.at <= ss().endAt)));
+        allow delete: if canSeason();
+      }
+      // المجموعة يسجّلها قائدها، وأعضاؤها كما هم في المجموعة
+      match /teams/{gid} {
+        function g() { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+        allow read: if authed();
+        allow create, update: if active() && 'group' in ss().kinds && ss().status == 'live'
+          && request.time >= ss().regAt && request.time < ss().endAt && g().owner == me()
+          && only(['gid', 'name', 'lead', 'members', 'at']) && inc().gid == gid && inc().name == g().name
+          && inc().lead == me() && inc().members == g().members && inc().at == request.time
+          && (resource == null || request.time < ss().startAt);
+        allow delete: if (authed() && g().owner == me() && request.time < ss().startAt) || canSeason();
+      }
+      // الترتيب النهائي يكتبه فريق الإدارة أثناء المراجعة فقط، ويثبت مع «النتائج النهائية»
+      match /results/{kind} {
+        allow read: if authed();
+        allow create, update: if canSeason() && kind in ['solo', 'group', 'inst'] && ss().status == 'review'
+          && only(['rows', 'n', 'by', 'at', 'log']) && inc().rows is list && inc().rows.size() <= 100 && nat(inc().n, 10000000)
+          && inc().by == me() && inc().at == request.time && logged(inc().log, sid);
+      }
+      // سجل الجوائز: لا تسليم تلقائي، ولا جائزة قبل النتائج النهائية، ولا صرف نجوم مرتين
+      match /prizes/{pid} {
+        function prizeOk() {
+          let x = inc();
+          return only(['kind', 'target', 'uid', 'name', 'rank', 'prize', 'status', 'deliveredAt', 'confirmed', 'confirmedAt', 'notes', 'stars', 'starsPaid', 'by', 'at', 'log'])
+            && x.kind in ['solo', 'group', 'inst'] && str(x.target, 1, 128) && str(x.uid, 0, 128) && str(x.name, 1, 80)
+            && nat(x.rank, 10000) && x.rank >= 1 && str(x.prize, 0, 500)
+            && x.status in ['contact', 'pending', 'sending', 'done', 'failed'] && str(x.notes, 0, 1000)
+            && nat(x.stars, 100000) && x.starsPaid is bool && x.confirmed is bool && x.by == me() && x.at == request.time
+            && logged(x.log, sid);
+        }
+        allow read: if canSeason() || (authed() && resource.data.uid == me());
+        allow create: if canSeason() && ss().status in ['final', 'archived'] && prizeOk()
+          && inc().confirmed == false && inc().starsPaid == false;
+        allow update: if (canSeason() && ss().status in ['final', 'archived'] && prizeOk()
+            && inc().confirmed == resource.data.confirmed && inc().uid == resource.data.uid
+            && (resource.data.starsPaid
+                // بعد الصرف لا يتغير رصيد الفائز في الدفعة نفسها، فلا يُصرف السجل مرتين
+                ? (inc().starsPaid == true && inc().stars == resource.data.stars
+                    && (resource.data.uid == '' || getAfter(prof(resource.data.uid)).data.stars == get(prof(resource.data.uid)).data.stars))
+                // صرف نجوم الجائزة مرة واحدة: الرصيد يزيد بالمقدار نفسه في الدفعة نفسها، ولا يعود السجل غير مصروف
+                : (inc().starsPaid == false || (inc().stars > 0 && inc().uid != ''
+                    && getAfter(prof(inc().uid)).data.stars == get(prof(inc().uid)).data.stars + inc().stars))))
+          || (authed() && resource.data.uid == me() && resource.data.status == 'done' && resource.data.confirmed == false
+            && changed(['confirmed', 'confirmedAt']) && inc().confirmed == true && inc().confirmedAt == request.time);
+      }
+    }
+
     // ---------- تحدي البوت ----------
     match /challenges/{id} { allow read: if authed(); }
     match /challengeJoins/{id} {
@@ -820,12 +1033,13 @@ service cloud.firestore {
 
     // ---------- الدعم والإشراف ----------
     match /tickets/{id} {
-      allow read: if authed() && (resource.data.uid == me() || isMod());
+      // الاعتراضات على المواجهات والمواسم يراجعها أيضاً من فوّضه المالك بالمواسم
+      allow read: if authed() && (resource.data.uid == me() || isMod() || (canSeason() && resource.data.kind == 'اعتراض'));
       allow create: if authed() && only(['uid', 'name', 'kind', 'text', 'status', 'reply', 'at', 'notified'])
         && inc().uid == me() && str(inc().name, 1, 40) && inc().kind in ['مشكلة', 'اقتراح', 'سؤال', 'اعتراض']
         && str(inc().text, 5, 1500) && inc().status == 'new' && inc().reply == ''
         && inc().at == request.time && inc().notified == false;
-      allow update: if isMod() && changed(['status', 'reply', 'notified'])
+      allow update: if (isMod() || (canSeason() && resource.data.kind == 'اعتراض')) && changed(['status', 'reply', 'notified'])
         && inc().status in ['new', 'open', 'closed'] && str(inc().reply, 0, 1500) && inc().notified is bool;
     }
     match /reports/{id} {
@@ -890,6 +1104,10 @@ service cloud.firestore {
         && only(['seasonId', 'seasonName', 'seasonEnd', 'notice'])
         && inc().seasonId.matches('^[a-z0-9]{1,20}$') && str(inc().seasonName, 1, 60)
         && str(inc().seasonEnd, 0, 10) && str(inc().notice, 0, 300);
+      // المدد والأنواع المتاحة في المواجهات
+      allow create, update: if canSeason() && id == 'contests' && only(['days', 'types'])
+        && inc().days is list && inc().days.size() >= 1 && inc().days.toSet().difference([1, 2, 3, 5, 7].toSet()).size() == 0
+        && inc().types is list && inc().types.size() >= 1 && inc().types.toSet().difference(['solo', 'group', 'inst'].toSet()).size() == 0;
       allow create, update: if isAdmin() && id == 'ctl'
         && inc().keys().hasOnly(['off', 'soon', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
         && inc().keys().hasAll(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
@@ -927,13 +1145,13 @@ service cloud.firestore {
       allow list: if isAdmin();
       // المالك وحده يوزّع الأدوار، ولا ينشئ مالكاً آخر. أول مالك يعيّنه البوت.
       allow create, update: if hasRole(['owner']) && uid != me() && only(['role', 'name', 'at'])
-        && inc().role in ['admin', 'dev', 'mod', 'support', 'content', 'exams'] && str(inc().name, 1, 60)
+        && inc().role in ['admin', 'dev', 'mod', 'support', 'content', 'exams', 'seasons'] && str(inc().name, 1, 60)
         && inc().at == request.time;
       allow delete: if hasRole(['owner']) && uid != me();
     }
     match /adminLog/{id} {
       allow read: if isAdmin();
-      allow create: if isMod() && only(['by', 'byName', 'act', 'target', 'detail', 'at'])
+      allow create: if (isMod() || canSeason()) && only(['by', 'byName', 'act', 'target', 'detail', 'at'])
         && inc().by == me() && str(inc().byName, 1, 60) && str(inc().act, 1, 60)
         && str(inc().target, 0, 128) && str(inc().detail, 0, 500) && inc().at == request.time;
     }

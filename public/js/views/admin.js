@@ -8,25 +8,28 @@ import { parseYT } from './tube.js';
 import { questionForm } from './exams.js';
 import { OPS } from './stats.js';
 import { appPanel, botPanel, BOT } from './control.js';
+import { contestsPanel } from './admin-contests.js';
 
-const ROLE = { owner: 'مالك', admin: 'مدير', dev: 'مطور', mod: 'مشرف', support: 'دعم', content: 'محتوى', exams: 'اختبارات' };
+const ROLE = { owner: 'مالك', admin: 'مدير', dev: 'مطور', mod: 'مشرف', support: 'دعم', content: 'محتوى', exams: 'اختبارات', seasons: 'المواسم والتحديات' };
 const boss = () => ['owner', 'admin', 'dev', 'mod'].includes(S.role), mod = () => boss() || S.role === 'support', editor = () => boss() || S.role === 'content';
+// المواسم والمواجهات: المالك والمدير ومن فوّضه المالك بدور «المواسم والتحديات»
+const seasonsRole = () => ['owner', 'admin', 'seasons'].includes(S.role);
 // [المسار، الأيقونة، العنوان، الوصف، من يراه]
-const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['log', 'list', 'السجل', 'كل عملية إدارية ومن نفذها', boss]];
+const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['contests', 'swords', 'إدارة التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', seasonsRole], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['log', 'list', 'السجل', 'كل عملية إدارية ومن نفذها', boss]];
 const C = n => collection(db, n), rows = s => s.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) }));
 const logRow = (act, target = '', detail = '') => ({ by: S.uid, byName: S.me.name, act, target, detail: String(detail).slice(0, 500), at: serverTimestamp() });
 const log = (...a) => addDoc(C('adminLog'), logRow(...a));
 const inbox = (b, uid, title, body, type = 'info', url = '#/news/inbox') => b.set(doc(R.subs(uid, 'inbox')), { title, body, url, type, read: false, at: serverTimestamp() });
 
-export default async function (root, [tab, a], ctx) {
+export default async function (root, [tab, a, b, d], ctx) {
   if (!S.role) await new Promise(r => setTimeout(r, 1200)); // الدور يصل مع أول لقطة
   if (!ctx.alive()) return;
   if (!S.role) { put(root, empty('lock', 'هذه الصفحة لفريق الإدارة', 'يعيّن مالك البوت أول مالك للتطبيق عند ربط حسابه بتيليغرام.')); return; }
   const tabs = TABS.filter(t => t[4]()), T = tabs.find(t => t[0] === tab);
   if (!T) { overview(root, tabs, ctx); return; }
-  const sub = tab === 'bot' && BOT.find(s => s[0] === a), one = tab === 'users' && a;
-  put(root, html`${sub ? back('#/admin/bot', T[2]) : one ? back('#/admin/users', 'الطلاب') : back('#/admin', 'لوحة الإدارة')}${one ? '' : head((sub || T)[2])}<div id="c"><div class="stack"><div class="sk"></div><div class="sk"></div></div></div>`);
-  const c = $('#c', root), again = async () => { if (ctx.alive()) await P[tab](c, a, { ...ctx, again }); };
+  const sub = tab === 'bot' && BOT.find(s => s[0] === a), one = tab === 'users' && a, deep = tab === 'contests' && a === 's' && b;
+  put(root, html`${sub ? back('#/admin/bot', T[2]) : one ? back('#/admin/users', 'الطلاب') : deep ? back(d ? `#/admin/contests/s/${b}` : '#/admin/contests/s', d ? 'الموسم' : 'المواسم') : back('#/admin', 'لوحة الإدارة')}${one ? '' : head((sub || T)[2])}<div id="c"><div class="stack"><div class="sk"></div><div class="sk"></div></div></div>`);
+  const c = $('#c', root), again = async () => { if (ctx.alive()) await P[tab](c, a, { ...ctx, again, b, d }); };
   await again();
 }
 
@@ -48,6 +51,7 @@ function overview(root, tabs, { alive, off }) {
 
 const P = {
   app: c => appPanel(c, log),
+  contests: (c, a, ctx) => contestsPanel(c, a, ctx),
   bot: (c, a, ctx) => botPanel(c, a, ctx),
 
   async users(c, uid, { alive, go, again }) {
@@ -118,7 +122,7 @@ const P = {
     const v = rows(await getDocs(query(C('schools'), orderBy('totalSec', 'desc'), limit(200))));
     if (!alive()) return;
     put(c, v.length ? html`<div class="card">${v.map(x => html`<div class="li"><span class="grow"><b>${x.name}</b><small>${dots(`${x.kind} ${x.gov}`, x.province, `${x.members} من ${x.cap}`, `الممثل ${x.ownerName}`)}</small></span><button class="btn s" data-e="${x.id}">تعديل</button></div>`)}</div>` : empty('school', 'لا مؤسسات بعد', 'ينشئها الطلاب من صفحة المدارس.'));
-    $$('[data-e]', c).forEach(b => { b.onclick = () => { const x = v.find(y => y.id === b.dataset.e); form(x.name, [{ k: 'name', label: 'الاسم', min: 3, max: 80, val: x.name }, { k: 'kind', label: 'النوع', type: 'select', opts: ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد'], val: x.kind }, { k: 'gov', label: 'الملكية', type: 'select', opts: ['حكومية', 'أهلية'], val: x.gov }, { k: 'province', label: 'المحافظة', type: 'select', opts: PROVINCES, val: x.province }, { k: 'cap', label: 'السعة', type: 'number', min: 1, max: 500, val: x.cap || SCHOOL.cap }], 'حفظ', async w => { await updateDoc(x.ref, { ...w, at: serverTimestamp() }); await log('تعديل مؤسسة', x.id, w.name); again(); }); }; });
+    $$('[data-e]', c).forEach(b => { b.onclick = () => { const x = v.find(y => y.id === b.dataset.e); form(x.name, [{ k: 'name', label: 'الاسم', min: 3, max: 80, val: x.name }, { k: 'kind', label: 'النوع', type: 'select', opts: ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد', 'جامعة'], val: x.kind }, { k: 'gov', label: 'الملكية', type: 'select', opts: ['حكومية', 'أهلية'], val: x.gov }, { k: 'province', label: 'المحافظة', type: 'select', opts: PROVINCES, val: x.province }, { k: 'cap', label: 'السعة', type: 'number', min: 1, max: 500, val: x.cap || SCHOOL.cap }], 'حفظ', async w => { await updateDoc(x.ref, { ...w, at: serverTimestamp() }); await log('تعديل مؤسسة', x.id, w.name); again(); }); }; });
   },
 
   async roles(c, _a, { alive, again }) {

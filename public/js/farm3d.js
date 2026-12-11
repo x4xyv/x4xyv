@@ -191,11 +191,11 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   scatter(50, ico(0.09), 0xf2c14e, 0.12, 0.8, 1.3, 0.2);
   scatter(40, ico(0.09), 0xf38fb1, 0.12, 0.8, 1.3, 0.2);
 
-  // غيوم تمر ببطء
-  const clouds = [];
+  // غيوم تمر ببطء، وتتلاشى حين ترتفع الكاميرا فوقها حتى لا تحجب الحقل
+  const clouds = [], cloudMat = M(0xffffff, { transparent: true, opacity: 1 });
   for (let k = 0; k < 7; k++) {
     const c = new T.Group(); c.position.set(-60 + R() * 120, 17 + R() * 6, -45 + R() * 75); scene.add(c); clouds.push(c);
-    for (let j = 0; j < 4; j++) { const p = mesh(ico(1.6 + R() * 1.4, 1), M(0xffffff), j * 2 - 3, R() * 0.8, R() * 1.6, false); p.scale.y = 0.7; c.add(p); }
+    for (let j = 0; j < 4; j++) { const p = mesh(ico(1.6 + R() * 1.4, 1), cloudMat, j * 2 - 3, R() * 0.8, R() * 1.6, false); p.scale.y = 0.7; c.add(p); }
   }
 
   // ---- المحاصيل: تُبنى من أشكال بسيطة، وتكبر مع النمو ----
@@ -315,6 +315,8 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
     // لا تخرج الكاميرا من الجزيرة
     const tx = controls.target.x, tz = controls.target.z, rr = Math.hypot(tx, tz);
     if (rr > 30) { const f = 30 / rr, dx = tx * f - tx, dz = tz * f - tz; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; }
+    const fade = T.MathUtils.clamp(1 - (camera.position.y - 13) / 5, 0, 1);
+    if (cloudMat.opacity !== fade) { cloudMat.opacity = fade; cloudMat.depthWrite = fade > 0.98; for (const c of clouds) c.visible = fade > 0.02; }
     if (!reduce) {
       hub.rotation.z -= dt * 0.55;
       for (const c of clouds) { c.position.x += dt * 0.8; if (c.position.x > 70) c.position.x = -70; }

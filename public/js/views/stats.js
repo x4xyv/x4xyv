@@ -5,7 +5,7 @@ import { db, collection, query, where, orderBy, limit, getDocs, startAfter } fro
 import { $, html, put, head, empty, hm, num, bar, WD, dateUTC, dateStr, timeStr, busy, download } from '../ui.js';
 import { FOCUS, FOCUS_OLD } from '../econ.js';
 
-export const OPS = { session: 'جلسة دراسة', cut: 'إلغاء تركيز عميق (حُفظت الدقائق)', cancel: 'إلغاء جلسة', comp: 'تعويض بقسم', buy: 'شراء من المتجر', tasks: 'مكافأة المهام', plant: 'زراعة', harvest: 'بيع محصول', cert: 'شهادة', ach: 'إنجاز', gift: 'هدية', sch_new: 'إنشاء مؤسسة', sch_join: 'انضمام لمؤسسة', sch_leave: 'مغادرة مؤسسة', sch_up: 'رفع السعة', bot: 'مكافأة البوت', duel: 'تحدي صديق', team: 'تحدٍّ جماعي', school: 'جائزة المدارس', admin: 'تعديل إداري', merge: 'دمج حساب تيليغرام' };
+export const OPS = { session: 'جلسة دراسة', cut: 'إلغاء تركيز عميق (حُفظت الدقائق)', cancel: 'إلغاء جلسة', comp: 'تعويض بقسم', buy: 'شراء من المتجر', tasks: 'مكافأة المهام', plant: 'زراعة', harvest: 'بيع محصول', cert: 'شهادة', ach: 'إنجاز', gift: 'هدية', sch_new: 'إنشاء مؤسسة', sch_join: 'انضمام لمؤسسة', sch_leave: 'مغادرة مؤسسة', sch_up: 'رفع السعة', bot: 'مكافأة البوت', duel: 'تحدي صديق', contest: 'فوز في مواجهة', team: 'تحدٍّ جماعي', school: 'جائزة المدارس', admin: 'تعديل إداري', merge: 'دمج حساب تيليغرام' };
 
 export default async function (root, [tab = 'sum'], { alive }) {
   const p = S.me, d = today();

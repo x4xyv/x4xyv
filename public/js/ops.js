@@ -96,6 +96,7 @@ async function timeDocs(tx, uid, p, day) {
     tx.set(dRef, {
       uid, dayNum: day, sec: (d.data()?.sec || 0) + sec,
       sessions: (d.data()?.sessions || 0) + (isSession ? 1 : 0), at,
+      comp: (d.data()?.comp || 0) + (isSession ? 0 : sec), // التعويض بالقسم لا يدخل المواجهات
     });
     if (s?.exists()) {
       const o = s.data(), week = E.weekNumOf(day), same = o.weekNum === week;
@@ -247,7 +248,7 @@ export async function compensate(uid, type, oath) {
     const season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
     const stars = E.starsFor(c.sec, 'normal');
     tx.set(ref, { type, n: 1, oath, at: serverTimestamp() });
-    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, stars: p.stars + stars, patch: timePatch(p, c.sec, season, day) });
+    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, stars: p.stars + stars, patch: { ...timePatch(p, c.sec, season, day), compSec: (p.compSec || 0) + c.sec } });
     writeTime(c.sec, false);
     return { sec: c.sec, stars };
   });
@@ -361,7 +362,17 @@ export const schoolOp = (uid, id, what) => run(async tx => {
   return commit(tx, uid, p, { t: 'sch_up', ref: id, stars: p.stars - E.SCHOOL.upgrade });
 });
 
-// ---- التحدي الجماعي 10 ضد 10 ----
+// ---- المواجهات: الفائز في فرد ضد فرد يستلم 15 نجمة مرة واحدة ----
+export const claimContest = (uid, id) => run(async tx => {
+  const p = await profileIn(tx, uid), ref = doc(db, 'contests', id), c = (await tx.get(ref)).data();
+  if (!c || c.type !== 'solo' || c.status !== 'done') fail('لم تُحسم هذه المواجهة بعد.');
+  if (c.winner !== uid) fail('الجائزة للفائز وحده.');
+  if (c.paid) fail('استلمت جائزة هذه المواجهة.');
+  tx.update(ref, { paid: true });
+  return commit(tx, uid, p, { t: 'contest', ref: id, stars: p.stars + E.CONTEST.prize });
+});
+
+// ---- التحدي الجماعي 10 ضد 10 (يحسمه البوت، ولم يعد يظهر في قسم التحديات) ----
 export async function joinTeam(uid, tier) {
   const day = today();
   for (let n = 0; n < 60; n++) {

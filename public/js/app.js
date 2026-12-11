@@ -15,7 +15,7 @@ const ROUTES = {
   '': ['home', 'الدراسة', 'home'], timer: ['timer', 'جلسة الدراسة', 'timer'], live: ['live', 'يدرسون الآن', 'home'],
   tasks: ['tasks', 'مهام اليوم', 'home'], schedule: ['schedule', 'الجدول الدراسي', 'home'], stats: ['stats', 'الإحصائيات', 'home'],
   ach: ['ach', 'الإنجازات', 'home'], certs: ['certs', 'شهاداتي', 'home'], comp: ['comp', 'التعويض', 'home'], commit: ['commit', 'دفتر الالتزام', 'home'],
-  duels: ['duels', 'التحديات', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'المدار', 'home'],
+  duels: ['duels', 'التحديات', 'home'], seasons: ['season', 'الموسم', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'المدار', 'home'],
   shop: ['shop', 'المتجر', 'home'], tube: ['tube', 'يوتيوب مدار', 'home'], exams: ['exams', 'الاختبارات', 'home'], notes: ['notes', 'الملاحظات', 'home'], files: ['files', 'ملفاتي', 'home'],
   people: ['people', 'المجتمع', 'home'], chat: ['chat', 'المحادثة', 'home'], u: ['user', 'ملف طالب', 'home'], parent: ['parent', 'ولي الأمر', 'me'],
   top: ['top', 'المتصدرين', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'ربط تيليغرام', 'me'],
@@ -199,6 +199,14 @@ on('challenge', onChallenge);
 on('ctl role', controls);
 on('unread', unread);
 on('me', () => { if (S.me?.banned && !$('#banned')) toast('حسابك موقوف. تستطيع مراسلة الدعم من صفحة حسابي.', true); });
+// المواسم الرسمية: تُزامن ساعات الطالب عند فتح التطبيق وبعد كل تغير في مجموع دراسته (جلسة، تعويض، قطع تركيز)
+let seasonTotal = -1;
+on('me', () => {
+  const t = S.me?.totalSec;
+  if (t == null || t === seasonTotal || !S.uid) return;
+  seasonTotal = t;
+  import('./compete.js').then(m => m.syncSeasons(S.uid)).catch(() => {});
+});
 setInterval(() => { if (S.me) { tick(); emit('tick'); } }, 1000);
 
 // رابط /#/link/CODE يعمل قبل الدخول: نحفظ الرمز ونكمل بعده

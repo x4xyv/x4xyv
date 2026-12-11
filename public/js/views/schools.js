@@ -21,7 +21,7 @@ async function list(root, alive, go) {
   draw();
   $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };
   $('#new', root)?.addEventListener('click', () => form('إنشاء مؤسسة', [
-    { k: 'name', label: 'الاسم', min: 3, max: 80 }, { k: 'kind', label: 'النوع', type: 'select', opts: ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد'] },
+    { k: 'name', label: 'الاسم', min: 3, max: 80 }, { k: 'kind', label: 'النوع', type: 'select', opts: ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد', 'جامعة'] },
     { k: 'gov', label: 'الملكية', type: 'select', opts: ['حكومية', 'أهلية'] }, { k: 'province', label: 'المحافظة', type: 'select', opts: PROVINCES, val: S.me.province, hint: `السعة ${C.cap} طالباً. منشئ المؤسسة هو ممثلها ولا يستطيع مغادرتها.` },
   ], `إنشاء مقابل ${stars(C.create)}`, async v => go('#/schools/' + await createSchool(S.uid, v))));
 }

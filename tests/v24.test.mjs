@@ -214,4 +214,198 @@ for (const i of E.SHOP) if (!(i.price > 0 && (E.CATS[i.cat] || i.cat === 'farm')
   eq('rules price table', table, Object.fromEntries(E.SHOP.map(i => [i.id, i.price])));
 }
 
+// ---- المرحلة 5: المواجهات (فرد، مجموعة، مؤسسة) والمواسم الرسمية ----
+{
+  const CP = await import(J + '/compete.js'), d = O.today(), now = Date.now(), TS = m => Timestamp.fromMillis(m), H1 = 3600_000;
+  const day = (u, n, sec) => admin(`days/${u}_${n}`, { uid: u, dayNum: n, sec, sessions: 1, at: new Date() });
+  const load = async id => ({ id, ...(await getDoc(CP.CREF(id))).data() });
+  const logged = async (target, fn) => { const b = writeBatch(db), l = doc(collection(db, 'adminLog')); b.set(l, { by: auth.currentUser.uid, byName: 'فريق', act: 'اختبار', target, detail: '', at: serverTimestamp() }); await fn(b, l.id); await b.commit(); };
+  const fa = await user('فرد أ'), fbu = await user('فرد ب'), fc = await user('غريب', { grade: 'الثالث المتوسط' });
+  for (const u of [fa, fbu, fc]) await admin(`profiles/${u.uid}`, { stars: 1000 });
+  const pid = O.pairId(fa.uid, fbu.uid);
+  await admin(`friendships/${pid}`, { users: [fa.uid, fbu.uid].sort(), by: fa.uid, names: { [fa.uid]: 'فرد أ', [fbu.uid]: 'فرد ب' }, status: 'accepted', at: new Date() });
+
+  // فرد ضد فرد
+  await as(fa);
+  const raw = (o = {}) => ({ type: 'solo', from: fa.uid, to: fbu.uid, a: { id: fa.uid, name: 'فرد أ', members: [fa.uid] }, b: { id: fbu.uid, name: 'فرد ب', members: [] }, users: [fa.uid, fbu.uid], days: 3, crit: 'total', status: 'pending', startDay: 0, endDay: 0, winner: '', paid: false, reason: '', at: serverTimestamp(), ...o });
+  await no('solo to a non-friend', () => CP.createContest(fa.uid, { type: 'solo', target: fc.uid, days: 1 }));
+  await no('solo forged to a non-friend', () => setDoc(doc(collection(db, 'contests')), raw({ to: fc.uid, b: { id: fc.uid, name: 'غريب', members: [] }, users: [fa.uid, fc.uid] })));
+  await no('solo duration off the list', () => setDoc(doc(collection(db, 'contests')), raw({ days: 2 })));
+  await no('solo forged already active', () => setDoc(doc(collection(db, 'contests')), raw({ status: 'active', startDay: d, endDay: d + 2 })));
+  await no('solo forged with avg', () => setDoc(doc(collection(db, 'contests')), raw({ crit: 'avg' })));
+  await no('solo forged name', () => setDoc(doc(collection(db, 'contests')), raw({ a: { id: fa.uid, name: 'بطل', members: [fa.uid] } })));
+  const c1 = await ok('solo create', () => CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 3 }));
+  await no('solo duplicate pending', () => CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 1 }));
+  const c1x = await load(c1);
+  await no('sender accepts own', () => CP.acceptContest(fa.uid, c1x));
+  await as(fc); await no('stranger reads contest', () => getDoc(CP.CREF(c1)));
+  await as(fbu);
+  await no('accept starting today', () => updateDoc(CP.CREF(c1), { status: 'active', startDay: d, endDay: d + 2, b: { ...c1x.b, members: [fbu.uid] }, users: [fa.uid, fbu.uid, fa.uid, fbu.uid] }));
+  await no('accept with extra members', () => updateDoc(CP.CREF(c1), { status: 'active', startDay: d + 1, endDay: d + 3, b: { ...c1x.b, members: [fbu.uid, fc.uid] }, users: [fa.uid, fbu.uid, fa.uid, fbu.uid, fc.uid] }));
+  await ok('solo accept', () => CP.acceptContest(fbu.uid, c1x));
+  eq('solo window', [(await load(c1)).startDay, (await load(c1)).endDay], [d + 1, d + 3]);
+  await no('settle before the end', () => updateDoc(CP.CREF(c1), { status: 'done', winner: fa.uid }));
+  // نهاية المواجهة: أيام ماضية موثقة
+  await admin(`contests/${c1}`, { startDay: d - 3, endDay: d - 1 });
+  await day(fa.uid, d - 3, 3600); await day(fa.uid, d - 2, 1200); await day(fbu.uid, d - 2, 4000); await day(fbu.uid, d - 5, 9000); await day(fbu.uid, d, 9000);
+  await as(fa);
+  await no('tally inflated', () => setDoc(doc(db, 'contests', c1, 'tally', fa.uid), { sec: 99999, days: { [d - 3]: 99999 }, at: serverTimestamp() }));
+  await no('tally hides a day', () => setDoc(doc(db, 'contests', c1, 'tally', fbu.uid), { sec: 0, days: {}, at: serverTimestamp() }));
+  await no('tally adds a day outside', () => setDoc(doc(db, 'contests', c1, 'tally', fbu.uid), { sec: 4000, days: { [d - 2]: 4000, [d - 5]: 0 }, at: serverTimestamp() }));
+  await no('tally counts a day outside', () => setDoc(doc(db, 'contests', c1, 'tally', fbu.uid), { sec: 13000, days: { [d - 2]: 4000, [d - 5]: 9000 }, at: serverTimestamp() }));
+  await no('settle without tallies', () => updateDoc(CP.CREF(c1), { status: 'done', winner: fa.uid }));
+  const r1 = await ok('solo settle', async () => CP.settleSolo(await load(c1)));
+  eq('solo winner by hours', [r1?.winner, r1?.ta, r1?.tb], [fa.uid, 4800, 4000]);
+  await no('tally rewritten', () => setDoc(doc(db, 'contests', c1, 'tally', fa.uid), { sec: 4800, days: { [d - 3]: 3600, [d - 2]: 1200 }, at: serverTimestamp() }));
+  await no('winner changed after', () => updateDoc(CP.CREF(c1), { winner: fbu.uid }));
+  await as(fbu); await no('loser claims', () => O.claimContest(fbu.uid, c1));
+  await as(fa); const st0 = (await P(fa.uid)).stars;
+  await ok('winner claims', () => O.claimContest(fa.uid, c1));
+  eq('solo prize 15', (await P(fa.uid)).stars - st0, 15);
+  await no('claim twice', () => O.claimContest(fa.uid, c1));
+  await no('forged second prize', async () => { const p = await P(fa.uid), id = O.randCode(20), b = writeBatch(db); b.update(O.R.profile(fa.uid), { stars: p.stars + 15, lastOp: { id, t: 'contest', ref: c1, d: 15, sec: 0, at: serverTimestamp() } }); b.set(O.R.sub(fa.uid, 'ledger', id), { t: 'contest', ref: c1, d: 15, after: p.stars + 15, at: serverTimestamp() }); await b.commit(); });
+  // تعادل: لا فائز ولا جائزة
+  const c2 = await ok('solo create 2', () => CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 1 }));
+  await as(fbu); await ok('solo accept 2', async () => CP.acceptContest(fbu.uid, await load(c2)));
+  await admin(`contests/${c2}`, { startDay: d - 6, endDay: d - 6 });
+  await ok('settle a draw', async () => eq('draw', (await CP.settleSolo(await load(c2)))?.winner, ''));
+  await no('draw prize', () => O.claimContest(fbu.uid, c2));
+  // الرفض والسحب
+  await as(fa); const c3 = await ok('solo create 3', () => CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 7 }));
+  await as(fbu); await no('receiver withdraws', () => CP.withdrawContest(c3)); await ok('decline', () => CP.declineContest(c3));
+  await as(fa); await no('accept after decline', async () => updateDoc(CP.CREF(c3), { status: 'active' }));
+
+  // مجموعة ضد مجموعة: القوائم من المجموعة نفسها، والمتوسط معيار معلن
+  const gA = await ok('group A', () => O.createGroup(fa.uid, { name: 'فريق الفجر', desc: '', subject: '', grade: '', pub: true }));
+  await as(fbu); const gB = await ok('group B', () => O.createGroup(fbu.uid, { name: 'فريق النجوم', desc: '', subject: '', grade: '', pub: true }));
+  await as(fc); await ok('stranger joins A', () => O.groupMembers(gA, m => [...m, fc.uid]));
+  await as(fa);
+  await no('group forged roster', async () => { const g = (await getDoc(doc(db, 'groups', gA))).data(); await setDoc(doc(collection(db, 'contests')), { ...raw({ type: 'group', to: fbu.uid, crit: 'avg', a: { id: gA, name: g.name, members: [...g.members, fbu.uid] }, b: { id: gB, name: 'فريق النجوم', members: [] } }) }); });
+  await no('group by a non-leader', async () => { await as(fc); await CP.createContest(fc.uid, { type: 'group', mine: gA, target: gB, days: 3, crit: 'avg' }); });
+  await as(fa);
+  const g1 = await ok('group create', () => CP.createContest(fa.uid, { type: 'group', mine: gA, target: gB, days: 3, crit: 'avg' }));
+  await as(fbu); await ok('group accept', async () => CP.acceptContest(fbu.uid, await load(g1)));
+  const g1x = await load(g1);
+  eq('group users frozen', [...g1x.users].sort(), [fa.uid, fbu.uid, fa.uid, fc.uid, fbu.uid].sort());
+  await as(fc); await ok('member reads contest', () => getDoc(CP.CREF(g1)));
+  await admin(`contests/${g1}`, { startDay: d - 3, endDay: d - 1 });
+  await admin(`days/${fc.uid}_${d - 1}`, { uid: fc.uid, dayNum: d - 1, sec: 7200, sessions: 0, comp: 7200, at: new Date() }); // تعويض بالقسم فقط: لا يُحتسب
+  const sc = await ok('group score', async () => CP.contestScore(await load(g1)));
+  // فريق الفجر: 4800 على عضوين (متوسط 2400)، فريق النجوم: 4000 على عضو واحد (متوسط 4000)
+  eq('group score sides', [sc?.a.n, sc?.a.total, sc?.b.n, sc?.b.total, sc?.lead], [2, 4800, 1, 4000, 'b']);
+  await no('group has no star prize', () => O.claimContest(fbu.uid, g1));
+
+  // مؤسسة ضد مؤسسة: ممثل كل مؤسسة، ولا يُحتسب غير المنتسب
+  const ia = await user('ممثل أ'), ib = await user('ممثل ب'), st1 = await user('طالب مؤسسة');
+  for (const u of [ia, ib, st1]) await admin(`profiles/${u.uid}`, { stars: 2000 });
+  await as(ia); const sA = await ok('school A', () => O.createSchool(ia.uid, { name: 'إعدادية الرافدين', kind: 'إعدادية', gov: 'حكومية', province: 'بغداد' }));
+  await as(ib); const sB = await ok('school B', () => O.createSchool(ib.uid, { name: 'كلية بابل', kind: 'كلية', gov: 'أهلية', province: 'بابل' }));
+  await as(st1); await ok('student joins A', () => O.schoolOp(st1.uid, sA, 'join'));
+  await as(ia);
+  await no('inst forged kind', async () => setDoc(doc(collection(db, 'contests')), raw({ type: 'inst', from: ia.uid, to: ib.uid, users: [ia.uid, ib.uid], a: { id: sA, name: 'إعدادية الرافدين', kind: 'جامعة', province: 'بغداد', members: [ia.uid] }, b: { id: sB, name: 'كلية بابل', kind: 'كلية', province: 'بابل', members: [] } })));
+  const i1 = await ok('inst create', () => CP.createContest(ia.uid, { type: 'inst', mine: sA, target: sB, days: 7, crit: 'total' }));
+  eq('inst roster', [...(await load(i1)).a.members].sort(), [ia.uid, st1.uid].sort());
+  await as(ib); await ok('inst accept', async () => CP.acceptContest(ib.uid, await load(i1)));
+  // ممثل يضيف غريباً إلى قائمته: يُرفض أو لا يُحتسب
+  await admin(`contests/${i1}`, { startDay: d - 3, endDay: d + 3, a: { id: sA, name: 'إعدادية الرافدين', kind: 'إعدادية', province: 'بغداد', members: [ia.uid, st1.uid, fbu.uid] } });
+  await day(st1.uid, d - 1, 5400);
+  const isc = await ok('inst score', async () => CP.contestScore(await load(i1)));
+  eq('inst outsider not counted', [isc?.a.n, isc?.a.total, isc?.b.n], [2, 5400, 1]);
+
+  // إدارة المواجهات: إلغاء موثّق، والمدد
+  await as(fa); await no('student cancels', () => updateDoc(CP.CREF(i1), { status: 'cancelled', reason: 'لا', log: 'x'.repeat(20) }));
+  await as(owner);
+  await no('cancel without a log', () => updateDoc(CP.CREF(i1), { status: 'cancelled', reason: 'اعتراض موثق' }));
+  await ok('cancel with a log', () => logged(i1, (b, lid) => b.update(CP.CREF(i1), { status: 'cancelled', reason: 'اعتراض موثق', log: lid })));
+  await no('durations off the list', () => setDoc(doc(db, 'config', 'contests'), { days: [1, 4], types: ['solo'] }));
+  await ok('durations', () => setDoc(doc(db, 'config', 'contests'), { days: [1, 2, 3], types: ['solo', 'group', 'inst'] }));
+  await as(fa); await no('student sets durations', () => setDoc(doc(db, 'config', 'contests'), { days: [7], types: ['solo'] }));
+  await ok('2 days allowed now', async () => { const id = await CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 2 }); await CP.withdrawContest(id); });
+  await no('7 days stopped now', () => CP.createContest(fa.uid, { type: 'solo', target: fbu.uid, days: 7 }));
+
+  // المواسم الرسمية
+  const SD = (lid, o = {}) => ({ name: 'موسم أبطال السادس', desc: 'منافسة الفصل', ann: '## 🏆 الجوائز\n- الأول: هاتف', cover: '', grades: ['السادس الإعدادي'], branches: [], provinces: ['بغداد'], school: '', schoolName: '', kinds: ['solo', 'group', 'inst'], join: 'opt', imgs: [], regAt: TS(now - 2 * H1), startAt: TS(now - H1), endAt: TS(now + 30 * 24 * H1), status: 'draft', note: '', top: 50, by: owner.uid, at: serverTimestamp(), log: lid, ...o });
+  const sref = doc(collection(db, 'seasons')), sid = sref.id, pref = u => CP.PREF(sid, u);
+  await as(fa); await no('student creates a season', () => logged(sid, (b, lid) => b.set(sref, { ...SD(lid), by: fa.uid })));
+  await as(owner);
+  await no('season without a log', () => setDoc(sref, { ...SD(''), log: 'abcdefgh12' }));
+  await ok('season draft', () => logged(sid, (b, lid) => b.set(sref, SD(lid))));
+  await as(fa); await no('student reads a draft', () => getDoc(sref));
+  await as(owner); await ok('season live', () => logged(sid, (b, lid) => b.set(sref, SD(lid, { status: 'live' }))));
+  await no('pause without a reason', () => logged(sid, (b, lid) => b.set(sref, SD(lid, { status: 'paused' }))));
+  await admin(`profiles/${fa.uid}`, { totalSec: 360000 }); // 100 ساعة قبل الموسم، كمثال المواصفات
+  const before = (await P(fa.uid)).totalSec;
+  await as(fc); await no('ineligible joins', async () => setDoc(pref(fc.uid), { uid: fc.uid, name: 'غريب', avatar: (await P(fc.uid)).avatar, grade: 'الثالث المتوسط', branch: '', province: 'بغداد', school: '', schoolName: '', base: (await P(fc.uid)).totalSec, sec: 0, at: serverTimestamp() }));
+  await no('ineligible joins (app)', async () => CP.joinSeason(fc.uid, { id: sid, ...(await getDoc(sref)).data() }));
+  await as(fa);
+  const pa = await P(fa.uid), row = o => ({ uid: fa.uid, name: pa.name, avatar: pa.avatar, grade: pa.grade, branch: pa.branch, province: pa.province, school: pa.schoolId, schoolName: pa.schoolName, base: pa.totalSec, sec: 0, at: serverTimestamp(), ...o });
+  await no('join with old hours', () => setDoc(pref(fa.uid), row({ base: 0, sec: pa.totalSec })));
+  await no('join with a low base', () => setDoc(pref(fa.uid), row({ base: Math.max(0, pa.totalSec - 3600) })));
+  await ok('join', async () => CP.joinSeason(fa.uid, { id: sid, ...(await getDoc(sref)).data() }));
+  eq('hours before the season do not count', (await getDoc(pref(fa.uid))).data().sec, 0);
+  await ok('study in the season', async () => { await O.startSession(fa.uid, { subject: 'الفيزياء', mode: 'timer', focus: 'normal', planSec: 3600 }); await ago(fa.uid, 1500); await O.finishSession(fa.uid); });
+  const ct = Object.keys(E.COMP)[0];
+  await ok('compensation in the season', () => O.compensate(fa.uid, ct, E.oathOf(ct)));
+  eq('compensation recorded apart', [(await P(fa.uid)).compSec, (await getDoc(doc(db, 'days', `${fa.uid}_${O.today()}`))).data().comp], [E.COMP[ct].sec, E.COMP[ct].sec]);
+  await ok('sync', () => CP.syncSeasons(fa.uid));
+  const got = (await getDoc(pref(fa.uid))).data(), pz = await P(fa.uid);
+  eq('season hours = focus study since joining, no compensation', got.sec, pz.totalSec - pz.compSec - before);
+  await no('season hours with the compensation', () => updateDoc(pref(fa.uid), { sec: pz.totalSec - before, at: serverTimestamp() }));
+  await no('forged season hours', () => updateDoc(pref(fa.uid), { sec: got.sec + 36000, at: serverTimestamp() }));
+  await no('forged base', async () => updateDoc(pref(fa.uid), { base: 0, sec: (await P(fa.uid)).totalSec, at: serverTimestamp() }));
+  const stand = await ok('standing', () => CP.myStanding(sid, fa.uid));
+  eq('standing', [stand?.rank, stand?.total], [1, 1]);
+  // موسم مجدول: ينضم قبل البداية ويبدأ العد عند البداية
+  const s2 = doc(collection(db, 'seasons'));
+  await as(owner); await ok('season 2 draft', () => logged(s2.id, (b, lid) => b.set(s2, SD(lid, { join: 'auto', regAt: TS(now - H1), startAt: TS(now + 5 * H1) }))));
+  await ok('season 2 live', () => logged(s2.id, (b, lid) => b.set(s2, SD(lid, { status: 'live', join: 'auto', regAt: TS(now - H1), startAt: TS(now + 5 * H1) }))));
+  await as(fbu); await ok('auto join before start', () => CP.syncSeasons(fbu.uid));
+  eq('pending base', (await getDoc(CP.PREF(s2.id, fbu.uid))).data()?.base, -1);
+  await no('start counting early', () => updateDoc(CP.PREF(s2.id, fbu.uid), { base: 0, sec: 0, at: serverTimestamp() }));
+  await admin(`seasons/${s2.id}`, { startAt: new Date(now - 60_000) });
+  await ok('sync at start', () => CP.syncSeasons(fbu.uid));
+  eq('base set at start', (await getDoc(CP.PREF(s2.id, fbu.uid))).data()?.base, (await P(fbu.uid)).totalSec);
+  // بعد النهاية لا تُضاف ساعات جديدة
+  await admin(`seasons/${s2.id}`, { endAt: new Date(now - 30_000) });
+  await ok('study after the end', async () => { await O.startSession(fbu.uid, { subject: 'الفيزياء', mode: 'timer', focus: 'normal', planSec: 3600 }); await ago(fbu.uid, 900); await O.finishSession(fbu.uid); });
+  await no('late hours', async () => updateDoc(CP.PREF(s2.id, fbu.uid), { sec: (await P(fbu.uid)).totalSec - (await getDoc(CP.PREF(s2.id, fbu.uid))).data().base, at: serverTimestamp() }));
+  // المجموعات يسجلها قائدها كما هي
+  await as(fa); await ok('team register', async () => CP.registerTeam(fa.uid, { id: sid }, gA));
+  await no('team padded', () => setDoc(doc(db, 'seasons', sid, 'teams', gA), { gid: gA, name: 'فريق الفجر', lead: fa.uid, members: [fa.uid, fc.uid, fbu.uid], at: serverTimestamp() }));
+  await as(fc); await no('member registers the team', async () => CP.registerTeam(fc.uid, { id: sid }, gA));
+  const gb = await ok('group board', () => CP.groupBoard(sid)); eq('group board', gb?.map(t => [t.gid, t.n]), [[gA, 1]]);
+  // النتائج والجوائز
+  await as(owner);
+  const rows = [{ id: fa.uid, name: pa.name, sec: got.sec, rank: 1 }];
+  await no('results while live', () => logged(sid, (b, lid) => b.set(doc(db, 'seasons', sid, 'results', 'solo'), { rows, n: 1, by: owner.uid, at: serverTimestamp(), log: lid })));
+  await ok('to review', () => logged(sid, (b, lid) => b.set(sref, SD(lid, { status: 'review' }))));
+  await no('prize before final', () => logged(sid, (b, lid) => b.set(doc(db, 'seasons', sid, 'prizes', 'p1'), { kind: 'solo', target: fa.uid, uid: fa.uid, name: pa.name, rank: 1, prize: 'هاتف', status: 'contact', deliveredAt: null, confirmed: false, confirmedAt: null, notes: '', stars: 0, starsPaid: false, by: owner.uid, at: serverTimestamp(), log: lid })));
+  await ok('results in review', () => logged(sid, (b, lid) => b.set(doc(db, 'seasons', sid, 'results', 'solo'), { rows, n: 1, by: owner.uid, at: serverTimestamp(), log: lid })));
+  await ok('final', () => logged(sid, (b, lid) => b.set(sref, SD(lid, { status: 'final' }))));
+  await no('results after final', () => logged(sid, (b, lid) => b.set(doc(db, 'seasons', sid, 'results', 'solo'), { rows: [], n: 0, by: owner.uid, at: serverTimestamp(), log: lid })));
+  const prize = o => ({ kind: 'solo', target: fa.uid, uid: fa.uid, name: pa.name, rank: 1, prize: 'هاتف و100 نجمة', status: 'contact', deliveredAt: null, confirmed: false, confirmedAt: null, notes: '', stars: 100, starsPaid: false, by: owner.uid, at: serverTimestamp(), ...o });
+  const prf = doc(db, 'seasons', sid, 'prizes', 'p1');
+  await ok('prize record', () => logged(sid, (b, lid) => b.set(prf, prize({ log: lid }))));
+  await no('prize marked paid without stars', () => logged(sid, (b, lid) => b.set(prf, prize({ starsPaid: true, log: lid }))));
+  const pay = () => logged(sid, async (b, lid) => { const p = await P(fa.uid); b.set(prf, prize({ starsPaid: true, log: lid })); b.update(O.R.profile(fa.uid), { stars: p.stars + 100 }); b.set(doc(O.R.subs(fa.uid, 'ledger')), { t: 'admin', ref: 'جائزة موسم', d: 100, after: p.stars + 100, at: serverTimestamp() }); });
+  const sp0 = (await P(fa.uid)).stars;
+  await ok('pay prize stars once', pay);
+  eq('prize stars', (await P(fa.uid)).stars - sp0, 100);
+  await no('pay prize stars twice', () => logged(sid, async (b, lid) => { const p = await P(fa.uid); b.set(prf, prize({ starsPaid: true, status: 'pending', log: lid })); b.update(O.R.profile(fa.uid), { stars: p.stars + 100 }); b.set(doc(O.R.subs(fa.uid, 'ledger')), { t: 'admin', ref: 'جائزة موسم', d: 100, after: p.stars + 100, at: serverTimestamp() }); }));
+  await no('unpay the record', () => logged(sid, (b, lid) => b.set(prf, prize({ starsPaid: false, log: lid }))));
+  await ok('delivered', () => logged(sid, (b, lid) => b.set(prf, prize({ starsPaid: true, status: 'done', deliveredAt: Timestamp.now(), log: lid }))));
+  await as(fbu); await no('other reads the prize', () => getDoc(prf));
+  await as(fa);
+  const mp = await ok('my prizes', () => CP.myPrizes(sid, fa.uid)); eq('my prizes', mp?.length, 1);
+  await ok('winner confirms', () => CP.confirmPrize(prf));
+  await no('winner edits the prize', () => updateDoc(prf, { prize: 'سيارة' }));
+  // دور «المواسم» يفوّضه المالك صراحةً، والمطور لا يملكه
+  const sm = await user('مشرف المواسم'), dv = await user('مطور');
+  await as(owner); await ok('grant seasons role', () => setDoc(doc(db, 'admins', sm.uid), { role: 'seasons', name: 'مشرف المواسم', at: serverTimestamp() }));
+  await ok('grant dev role', () => setDoc(doc(db, 'admins', dv.uid), { role: 'dev', name: 'مطور', at: serverTimestamp() }));
+  const s3 = doc(collection(db, 'seasons'));
+  await as(dv); await no('dev creates a season', () => logged(s3.id, (b, lid) => b.set(s3, { ...SD(lid), by: dv.uid })));
+  await as(sm); await ok('seasons role creates a season', () => logged(s3.id, (b, lid) => b.set(s3, { ...SD(lid), by: sm.uid })));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
