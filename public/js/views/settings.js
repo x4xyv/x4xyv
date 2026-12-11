@@ -8,7 +8,8 @@ import { avatar, name } from '../parts.js';
 import { SOUNDS, play, pushState, pushRemote, enablePush, dropToken } from '../notify.js';
 import { native, P as phone } from '../native.js';
 import { AVATARS } from './auth.js';
-import { applyTheme, pwa } from '../app.js';
+import { pwa } from '../app.js';
+import { LOOK, lookOf } from '../looks.js';
 
 const hours = m => { const h = Math.floor(m / 60); return h ? `${h === 1 ? 'ساعة' : count(h, HOUR)}${m % 60 ? ' ونصف' : ''}` : 'نصف ساعة'; };
 export default async function (root, _a, { off }) {
@@ -22,7 +23,7 @@ export default async function (root, _a, { off }) {
       ${u.isAnonymous ? html`<section class="note b stack"><span>حساب الضيف يضيع إذا ${native ? 'حذفت التطبيق' : 'مسحت بيانات المتصفح'}. أضف بريداً لتحتفظ به.</span><button class="btn pri s" id="up">حفظ الحساب ببريد</button></section>` : ''}
       <section class="card">${S.role ? lk('#/admin', 'shield', 'لوحة الإدارة') : ''}${lk('#/link', 'tg', 'تيليغرام', S.priv?.telegram ? 'مرتبط' : 'غير مرتبط')}${lk('#/stats', 'star', 'سجل النجوم والإحصائيات')}${lk('#/commit', 'shield', 'الإجازات والإنذارات')}${lk('#/parent', 'users', 'متابعة ولي الأمر')}<button class="li" id="gift">${icon('gift')}<span class="grow">استلام هدية برمز</span></button>${lk('#/support', 'help', 'الدعم والأسئلة الشائعة')}</section>
       <section class="card stack"><h2>الدراسة</h2><label class="fld"><span>هدفك اليومي: <b id="gl">${hours(setting('goalMin'))}</b></span><input type="range" id="goal" min="30" max="900" step="30" value="${setting('goalMin')}"></label>${tog('pub', 'أظهرني في «يدرسون الآن»', 'يرى الطلاب اسمك ومادتك أثناء الجلسة')}</section>
-      <section class="card stack"><h2>المظهر</h2><div class="seg" style="margin:0">${[['dark', 'moon', 'داكن'], ['light', 'sun', 'فاتح'], ['auto', 'gear', 'حسب الجهاز']].map(([k, i, t]) => html`<button data-th="${k}" aria-selected="${setting('theme') === k}">${icon(i, 'sm')} ${t}</button>`)}</div><a class="btn s" href="#/shop/theme">ثيمات المؤقت</a></section>
+      <section class="card">${lk('#/themes', 'palette', 'الثيمات', `${LOOK[lookOf(S.priv?.settings)].name}. أربعة عشر ثيماً مجانياً`)}${lk('#/shop/theme', 'clock', 'ألوان المؤقت', 'من المتجر')}</section>
       <section class="card stack"><h2>الأصوات والتنبيهات</h2><div class="g2">${snd('sound', 'صوت نهاية الجلسة')}${snd('breakSound', 'صوت الاستراحة')}</div><label class="fld"><span>مستوى الصوت</span><input type="range" id="vol" min="0" max="100" value="${setting('volume')}"></label>${tog('vibrate', 'الاهتزاز', 'مع منبّه نهاية الجلسة')}${tog('remind', 'تذكير الدراسة', 'يرسله البوت مساءً إذا لم تدرس ذلك اليوم')}
         ${ps === 'granted' ? html`<p class="ok">${icon('check', 'sm')} ${pushRemote() ? 'إشعارات الهاتف مفعّلة.' : 'منبّه الجلسات يعمل وإن أغلقت التطبيق. رسائل البوت تجدها في التبليغات.'}</p>` : ps === 'none' ? html`<p class="mut">هذا المتصفح لا يدعم الإشعارات. على iPhone أضف التطبيق إلى الشاشة الرئيسية أولاً.</p>` : ps === 'denied' ? html`<p class="mut">${native ? 'الإشعارات متوقفة من إعدادات الهاتف، فلن يرن منبّه الجلسة والتطبيق مغلق.' : 'الإشعارات محظورة من إعدادات المتصفح. اسمح بها للموقع ثم أعد فتحه.'}</p>` : html`<button class="btn" id="push">${icon('bell', 'sm')}تفعيل إشعارات الهاتف</button>`}${native && ps !== 'default' ? html`<button class="btn s" id="sys">نغمة الإشعارات وإعداداتها في الهاتف</button>` : ''}</section>
       <section class="card">${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب</span></button></section>
@@ -31,7 +32,6 @@ export default async function (root, _a, { off }) {
     $r('#tag').onclick = () => copy(p.tag);
     $$('[data-k]', root).forEach(c => { c.onchange = () => busy(null, () => saveSetting({ [c.dataset.k]: c.checked })); });
     $$('[data-snd]', root).forEach(s => { s.onchange = () => { play(s.value); busy(null, () => saveSetting({ [s.dataset.snd]: s.value })); }; });
-    $$('[data-th]', root).forEach(b => { b.onclick = () => busy(null, () => saveSetting({ theme: b.dataset.th }).then(applyTheme)); });
     $r('#goal').oninput = e => { $r('#gl').textContent = hours(Number(e.target.value)); };
     $r('#goal').onchange = e => busy(null, () => saveSetting({ goalMin: Number(e.target.value) }));
     $r('#vol').onchange = e => busy(null, () => saveSetting({ volume: Number(e.target.value) })).then(() => play(setting('sound')));

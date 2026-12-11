@@ -46,11 +46,12 @@ service cloud.firestore {
     function isMod() { return hasRole(['owner', 'admin', 'dev', 'mod', 'support']); }
     function isEditor() { return hasRole(['owner', 'admin', 'dev', 'mod', 'content']); }
 
-    // هل القسم k مفتوح؟ توقفه الإدارة من config/ctl، ويبقى مفتوحاً لفريقها
+    // هل القسم k مفتوح؟ توقفه الإدارة من config/ctl (مخفي في off، أو «يضاف لاحقاً» في soon)، ويبقى مفتوحاً لفريقها
     function ctlDoc() { return /databases/$(database)/documents/config/ctl; }
     function open(k) {
       return !exists(ctlDoc())
-        || (get(ctlDoc()).data.maint == false && !(k in get(ctlDoc()).data.off))
+        || (get(ctlDoc()).data.maint == false && !(k in get(ctlDoc()).data.off)
+            && !(k in get(ctlDoc()).data.get('soon', [])))
         || exists(/databases/$(database)/documents/admins/$(me()));
     }
 
@@ -846,8 +847,9 @@ service cloud.firestore {
         && inc().seasonId.matches('^[a-z0-9]{1,20}$') && str(inc().seasonName, 1, 60)
         && str(inc().seasonEnd, 0, 10) && str(inc().notice, 0, 300);
       allow create, update: if isAdmin() && id == 'ctl'
-        && only(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
-        && inc().off is list && inc().off.size() <= 40 && inc().maint is bool && str(inc().maintMsg, 0, 300)
+        && inc().keys().hasOnly(['off', 'soon', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
+        && inc().keys().hasAll(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
+        && inc().off is list && inc().off.size() <= 40 && inc().get('soon', []) is list && inc().get('soon', []).size() <= 40 && inc().maint is bool && str(inc().maintMsg, 0, 300)
         && inc().closed is bool && inc().ytKey.matches('^[A-Za-z0-9_-]{0,80}$')
         && inc().ytSafe in ['strict', 'moderate', 'none'] && inc().ytEdu is bool
         && inc().ytChannels is list && inc().ytChannels.size() <= 12

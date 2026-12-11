@@ -4,12 +4,13 @@ import { S, on, botOnline } from '../store.js';
 import { OpError, clock } from '../ops.js';
 import { db, doc, collection, query, where, setDoc, deleteDoc, onSnapshot, serverTimestamp } from '../fb.js';
 import { $, $$, esc, html, raw, put, empty, icon, form, field, readForm, sheet, busy, ask, choose, num, hm, mmss, timeStr, ago, toast, errText, dots, count } from '../ui.js';
-import { FEATURES } from '../features.js';
+import { FEATURES, featureState } from '../features.js';
 import { shrink } from '../local.js';
 import { channel, testKey } from '../yt.js';
 import { parseChannel } from './tube.js';
 
-const BASE = { off: [], maint: false, maintMsg: '', closed: false, ytKey: '', ytSafe: 'strict', ytEdu: false, ytChannels: [] };
+const BASE = { off: [], soon: [], maint: false, maintMsg: '', closed: false, ytKey: '', ytSafe: 'strict', ytEdu: false, ytChannels: [] };
+const FT = { on: 'ظاهر', off: 'مخفي', soon: 'يضاف لاحقاً' };
 const sw = (id, label, on, hint = '') => html`<label class="li"><span class="grow">${label}${hint ? html`<small>${hint}</small>` : ''}</span><input type="checkbox" role="switch" data-sw="${id}" ${on ? 'checked' : ''}></label>`;
 /** يحفظ المفتاح فور تبديله، ويعيده كما كان إن رُفض. */
 const bindSw = (c, fn) => $$('[data-sw]', c).forEach(x => { x.onchange = async () => { x.disabled = true; if (await busy(null, () => fn(x.dataset.sw, x.checked)) === undefined) x.checked = !x.checked; x.disabled = false; }; });
@@ -23,7 +24,7 @@ export async function appPanel(c, log) {
     const x = cur();
     put(c, html`<div class="stack lg"><section class="card"><h2>تشغيل التطبيق</h2>${sw('maint', 'وضع الصيانة', x.maint, 'يغلق الأقسام أمام الطلاب. الجلسات الجارية تُحفظ، وفريق الإدارة يدخل.')}${sw('closed', 'إيقاف التسجيل الجديد', x.closed, 'من لديه حساب يدخل كالمعتاد.')}
         <div class="li"><span class="grow">رسالة الصيانة<small>${x.maintMsg || 'الرسالة الافتراضية'}</small></span><button class="btn s" id="mm">تعديل</button></div></section>
-      <section class="card"><h2>أقسام التطبيق</h2><p class="mut sm">القسم المتوقف يختفي من عند الطلاب فوراً ويبقى ظاهراً لفريق الإدارة.</p><div class="swg">${Object.entries(FEATURES).map(([k, t]) => sw(`f:${k}`, t, !x.off.includes(k)))}</div></section>
+      <section class="card"><h2>أزرار التطبيق</h2><p class="mut sm">لكل زر ثلاث حالات: ظاهر ويعمل، أو مخفي من كل مكان، أو ظاهر يعرض «يضاف لاحقاً بالتحديثات القادمة» عند الضغط. يتغير عند الطلاب فوراً، وفريق الإدارة يرى كل الأقسام.</p><div class="swg">${Object.entries(FEATURES).map(([k, t]) => html`<label class="li"><span class="grow">${t}</span><select data-ft="${k}" style="width:auto">${Object.entries(FT).map(([v, l]) => html`<option value="${v}" ${featureState(k) === v ? 'selected' : ''}>${l}</option>`)}</select></label>`)}</div></section>
       <section class="card"><h2>يوتيوب</h2><div class="li"><span class="grow">مفتاح البحث<small>${x.ytKey ? html`مضاف، ينتهي بـ <bdi>${x.ytKey.slice(-4)}</bdi>` : 'غير مضاف. البحث متوقف.'}</small></span><button class="btn s ${x.ytKey ? '' : 'pri'}" id="yk">${x.ytKey ? 'تغيير' : 'إضافة'}</button></div>
         <details><summary>كيف أحصل على المفتاح؟</summary><ol><li>افتح <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=x4xyv-b2abb" target="_blank" rel="noopener">صفحة YouTube Data API v3</a> في مشروع التطبيق واضغط Enable.</li><li>من <a href="https://console.cloud.google.com/apis/credentials?project=x4xyv-b2abb" target="_blank" rel="noopener">Credentials</a> اختر Create credentials ثم API key.</li><li>في قيود المفتاح: Websites، وأضف <span class="ltr">${location.origin}/*</span>، وفي API restrictions اختر YouTube Data API v3 وحدها.</li><li>انسخ المفتاح إلى هنا.</li></ol><p class="mut sm">الحصة المجانية نحو 100 بحث يومياً للتطبيق كله. فتح القنوات والقوائم لا يكاد يستهلك منها.</p></details>
         ${sw('ytEdu', 'فيديوهات فئة التعليم فقط', x.ytEdu, 'يضيّق البحث، وقد يخفي محاضرات صنّفها أصحابها في فئة أخرى.')}
@@ -32,9 +33,15 @@ export async function appPanel(c, log) {
     if (x.ytKey) $$('[data-yn]', c).forEach(e => channel(e.dataset.yn).then(v => { if (v) e.textContent = v.title; }).catch(() => {}));
     bindSw(c, async (id, on) => {
       const n = cur();
-      if (id.startsWith('f:')) { const k = id.slice(2); await save({ off: on ? n.off.filter(v => v !== k) : [...new Set([...n.off, k])] }, on ? 'تشغيل قسم' : 'إيقاف قسم', FEATURES[k]); toast(`${FEATURES[k]}: ${on ? 'يعمل' : 'متوقف'}`); return; }
       if (id === 'maint' && on && !(await ask('تشغيل وضع الصيانة؟', 'يتوقف التطبيق عند كل الطلاب حتى تطفئه.', 'تشغيل', true))) throw new OpError('لم يتغير شيء.');
       await save({ [id]: on }, { maint: 'وضع الصيانة', closed: 'إيقاف التسجيل', ytEdu: 'تعليم فقط' }[id], on ? 'تشغيل' : 'إيقاف'); toast('حُفظ.');
+    });
+    $$('[data-ft]', c).forEach(s => {
+      s.onchange = () => busy(null, async () => {
+        const k = s.dataset.ft, v = s.value, n = cur(), off = n.off.filter(x => x !== k), soon = n.soon.filter(x => x !== k);
+        if (v === 'off') off.push(k); else if (v === 'soon') soon.push(k);
+        await save({ off, soon }, 'حالة زر', `${FEATURES[k]}: ${FT[v]}`);
+      }, `${FEATURES[s.dataset.ft]}: ${FT[s.value]}`).then(r => { if (r === undefined) s.value = featureState(s.dataset.ft); });
     });
     $('#mm', c).onclick = () => form('رسالة الصيانة', [{ k: 'm', label: 'تظهر للطلاب أثناء الصيانة', type: 'area', rows: 3, max: 300, req: false, val: x.maintMsg }], 'حفظ', async v => { await save({ maintMsg: v.m }, 'رسالة الصيانة', v.m); draw(); });
     $('#yk', c).onclick = () => form('مفتاح YouTube Data API', [{ k: 'key', label: 'المفتاح', ltr: true, max: 80, req: false, val: x.ytKey, hint: 'يُجرَّب قبل الحفظ. اتركه فارغاً لإيقاف البحث.' }], 'تجربة وحفظ', async v => {

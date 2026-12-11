@@ -26,6 +26,8 @@ function tidy(el) {
 const P = {
   // رمز الهوية بقطعه الصغير: المدار والكوكب بلون النص، والقمر بلون التمييز
   mark: '<g transform="scale(.09375) translate(124.33 126.37) scale(1.02) translate(-128 -128)" stroke="none"><path fill="currentColor" d="M128 28A100 100 0 1 1 58.53 56.07L83.54 81.96A64 64 0 1 0 128 64Z"/><path fill="currentColor" d="M84 128A44 44 0 1 1 172 128A44 44 0 1 1 84 128Z"/><path style="fill:var(--acc)" d="M43.04 69.01A28 28 0 1 1 99.04 69.01A28 28 0 1 1 43.04 69.01Z"/></g>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  palette: '<path d="M12 3a9 9 0 0 0 0 18c1 0 1.500-.8 1.500-1.600 0-1.200-1-1.400-1-2.400s.8-1.500 1.800-1.500H17a4 4 0 0 0 4-4c0-4.600-4-8.500-9-8.500z"/><circle cx="7.500" cy="11" r=".8"/><circle cx="10.500" cy="7.500" r=".8"/><circle cx="15" cy="7.500" r=".8"/>',
   orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>',
   trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>',
   bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',

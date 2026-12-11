@@ -2,7 +2,7 @@
 import { db, doc, onSnapshot, collection, query, where, limit, updateDoc } from './fb.js';
 import { R } from './ops.js';
 
-export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, ctl: null, bot: null, friends: [], unread: 0 };
+export const S = { uid: null, user: null, me: null, priv: null, live: null, challenge: null, join: null, inv: new Map(), role: null, config: null, ctl: null, bot: null, friends: [], unread: 0, trialLook: null };
 const bus = new EventTarget();
 export const emit = k => bus.dispatchEvent(new Event(k));
 export function on(keys, fn) {

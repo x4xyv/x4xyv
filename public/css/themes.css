@@ -1,0 +1,270 @@
+/* ثيمات مدار الأربعة عشر. كل ثيم مجموعة متغيرات فقط، فيصل إلى كل صفحة دون تعديلها.
+   [data-look] على الجذر يطبّق الثيم، وعلى عنصر .pv يرسم معاينته داخل صفحة الثيمات.
+   --card-bg خلفية البطاقة (قد تكون شفافة أو متدرجة)، و--sheet خلفية النوافذ المنبثقة (معتمة دائماً).
+   الأسطح المعكوسة (.hero وشريط التنقل) لها كتلة خاصة في الثيمات الفاتحة ذات الشريط الداكن. */
+
+/* ما لا يعرّفه الثيم يرجع إلى قيمته الافتراضية، فلا يتسرب ثيم الصفحة إلى معاينة ثيم آخر */
+[data-look] { --bg-img: initial; --blur: initial; --card-sh: initial; --card-bd: initial; --tile-sh: initial; --btn-sh: initial; --nav-sh: initial; --hero-bg: initial; --r: 20px; --r2: 13px; }
+
+/* ---------- 1. الورق الناعم (الافتراضي) ---------- */
+[data-look=paper] {
+  --bg: #f4efe6; --s1: #fffdf8; --s2: #f6f1e7; --s3: #e9e1d2; --line: #ddd3c1; --sheet: #fffdf8;
+  --ink: #172029; --mut: #565b52; --acc: #0b7a45; --acct: #0a6b3c; --on-acc: #ffffff; --time: #a8520e;
+  --btn: #e9e1d2; --btnf: #172029; --cur: #172029; --curf: #f4efe6; --navbg: #172029;
+  --ok: #1a6e39; --bad: #b3261e; --badf: #fff; --shade: rgba(23, 32, 41, .5); --tint: #0b7a45; --deep: #ede6d8;
+  --lift: 0 10px 26px rgba(80, 60, 30, .14);
+  --g1: #172029; --g1f: #f4efe6; --g1m: #b9c2cc; --g2: #0b7a45; --g2f: #fff; --g2m: #e2f7ea;
+  --g3: #ff8f3a; --g3f: #2a1405; --g3m: #5a2a08; --g4: #e9e1d2; --g4f: #172029; --g4m: #565b52;
+  --bg-img: radial-gradient(rgba(23, 32, 41, .05) 1px, transparent 1.4px) 0 0 / 18px 18px;
+  --card-bg: #fffdf8; --card-bd: 1px solid #e6ddcc;
+  --card-sh: inset 0 1px 0 #fff, 0 1px 2px rgba(60, 45, 20, .07), 0 6px 18px rgba(60, 45, 20, .07);
+  --tile-sh: inset 0 1px 0 rgba(255, 255, 255, .16), 0 2px 0 rgba(0, 0, 0, .06), 0 8px 18px rgba(60, 45, 20, .12);
+  --btn-sh: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 6px rgba(60, 45, 20, .14);
+  color-scheme: light;
+}
+:root[data-look=paper] :is(.hero, nav.tabs), .pv[data-look=paper] :is(.pv-h, .pv-n) {
+  --s1: #172029; --s2: #222d39; --s3: #2e3b49; --line: #334252; --deep: #243241; --ink: #f4efe6; --mut: #b9c2cc;
+  --acc: #3dff8b; --acct: #3dff8b; --on-acc: #0b2a18; --tint: #3dff8b; --time: #ffb27a; --btn: #2e3b49; --btnf: #f4efe6;
+  --ok: #7dffb2; --bad: #ffa79e; --card-bd: 0 solid transparent; color: var(--ink); color-scheme: dark;
+}
+
+/* ---------- 2. البطاقات الداكنة ---------- */
+[data-look=darkcard] {
+  --bg: #202833; --s1: #2d3540; --s2: #38424f; --s3: #485463; --line: #465160; --sheet: #2d3540;
+  --ink: #f2f5f8; --mut: #b3bbc5; --acc: #3dff8b; --acct: #3dff8b; --on-acc: #0c1f14; --time: #949ca7;
+  --btn: #485463; --btnf: #f2f5f8; --cur: #949ca7; --curf: #12171e; --navbg: #1a212b;
+  --ok: #7dffb2; --bad: #ff9a90; --badf: #2a0704; --shade: rgba(10, 14, 20, .7); --tint: #3dff8b; --deep: #2d3a44;
+  --lift: 0 8px 24px rgba(0, 0, 0, .28);
+  --g1: #4a5768; --g1f: #fff; --g1m: #e0e5eb; --g2: #3dff8b; --g2f: #0c1f14; --g2m: #11472a;
+  --g3: #949ca7; --g3f: #12171e; --g3m: #222a34; --g4: #1d5c3b; --g4f: #eafff2; --g4m: #b5eccb;
+  --card-bg: #2d3540; --card-bd: 1px solid rgba(255, 255, 255, .05); --card-sh: 0 6px 18px rgba(0, 0, 0, .22);
+  color-scheme: dark;
+}
+
+/* ---------- 3. النقش الناعم (Neumorphism) ---------- */
+[data-look=neu] {
+  --bg: #e4e9f0; --s1: #e4e9f0; --s2: #dce2ea; --s3: #cdd5df; --line: #c8d0da; --sheet: #e9edf3;
+  --ink: #1e2a38; --mut: #4b5868; --acc: #0b7a45; --acct: #0a6b3c; --on-acc: #fff; --time: #3a62b0;
+  --btn: #e4e9f0; --btnf: #1e2a38; --cur: #1e2a38; --curf: #e4e9f0; --navbg: #e4e9f0;
+  --ok: #1a6e39; --bad: #b3261e; --badf: #fff; --shade: rgba(30, 42, 56, .45); --tint: #0b7a45; --deep: #dce2ea;
+  --lift: 8px 8px 18px #c3cbd6, -8px -8px 18px #fff;
+  --g1: #e4e9f0; --g1f: #1e2a38; --g1m: #4b5868; --g2: #0b7a45; --g2f: #fff; --g2m: #e2f7ea;
+  --g3: #dce2ea; --g3f: #1e2a38; --g3m: #4b5868; --g4: #1e2a38; --g4f: #e4e9f0; --g4m: #b5c0cd;
+  --card-bg: #e4e9f0; --card-bd: 0 solid transparent; --card-sh: 7px 7px 16px #c3cbd6, -7px -7px 16px #fff;
+  --tile-sh: 5px 5px 12px #c3cbd6, -5px -5px 12px #fff; --btn-sh: 4px 4px 10px #c3cbd6, -4px -4px 10px #fff;
+  --nav-sh: 0 -6px 16px #c3cbd6; --hero-bg: #e4e9f0;
+  color-scheme: light;
+}
+
+/* ---------- 4. الصلصال (Claymorphism) ---------- */
+[data-look=clay] {
+  --r: 28px; --r2: 18px;
+  --bg: #f1eeff; --s1: #fff; --s2: #f4f1ff; --s3: #e4deff; --line: #dcd5f7; --sheet: #fff;
+  --ink: #221b3a; --mut: #554e70; --acc: #6a4cf0; --acct: #5236cf; --on-acc: #fff; --time: #c2561c;
+  --btn: #e4deff; --btnf: #221b3a; --cur: #6a4cf0; --curf: #fff; --navbg: #fff;
+  --ok: #1f7a4a; --bad: #b42d22; --badf: #fff; --shade: rgba(34, 27, 58, .45); --tint: #6a4cf0; --deep: #ece6ff;
+  --lift: 0 18px 30px -8px rgba(92, 70, 200, .28);
+  --g1: #6447e0; --g1f: #fff; --g1m: #f1edff; --g2: #ff8fb8; --g2f: #3a0d20; --g2m: #5e1836;
+  --g3: #5ed1b4; --g3f: #0b3328; --g3m: #124a3d; --g4: #ffc36b; --g4f: #3a2405; --g4m: #5c3a0c;
+  --card-bg: #fff; --card-bd: 0 solid transparent;
+  --card-sh: 0 18px 30px -10px rgba(92, 70, 200, .25), inset 0 -8px 14px rgba(124, 92, 255, .09), inset 0 6px 10px rgba(255, 255, 255, .95);
+  --tile-sh: inset 0 -6px 10px rgba(0, 0, 0, .12), inset 0 5px 8px rgba(255, 255, 255, .45), 0 10px 18px -6px rgba(92, 70, 200, .35);
+  --btn-sh: inset 0 -4px 8px rgba(0, 0, 0, .12), inset 0 3px 6px rgba(255, 255, 255, .5), 0 6px 12px -4px rgba(92, 70, 200, .35);
+  --hero-bg: linear-gradient(160deg, #fff, #efe9ff);
+  color-scheme: light;
+}
+
+/* ---------- 5. الشفق (Aurora) ---------- */
+[data-look=aurora] {
+  --bg: #08111c; --s1: #111d2b; --s2: #1a2838; --s3: #263649; --line: #2a3b4f; --sheet: #111d2b;
+  --ink: #eaf6f2; --mut: #a6b8c4; --acc: #3dff8b; --acct: #5cffa0; --on-acc: #062613; --time: #8fa9ff;
+  --btn: #263649; --btnf: #eaf6f2; --cur: #3dff8b; --curf: #062613; --navbg: rgba(10, 18, 28, .86);
+  --ok: #7dffb2; --bad: #ff9a90; --badf: #2a0704; --shade: rgba(4, 8, 14, .72); --tint: #3dff8b; --deep: #10273a;
+  --lift: 0 10px 30px rgba(0, 0, 0, .4);
+  --g1: linear-gradient(140deg, #1c6b5a, #123f4c); --g1f: #eafff6; --g1m: #a8e6d2;
+  --g2: linear-gradient(140deg, #5b3fd9, #2b2a7a); --g2f: #fff; --g2m: #e4deff;
+  --g3: linear-gradient(140deg, #0b6670, #0b3f5c); --g3f: #fff; --g3m: #d6f5fa;
+  --g4: linear-gradient(140deg, #3dff8b, #00c2a8); --g4f: #062613; --g4m: #0b4a33;
+  --bg-img: radial-gradient(60% 40% at 15% 0, rgba(61, 255, 139, .18), transparent 70%), radial-gradient(50% 40% at 90% 10%, rgba(120, 90, 255, .22), transparent 70%), radial-gradient(70% 50% at 50% 100%, rgba(0, 190, 200, .14), transparent 70%);
+  --card-bg: rgba(17, 29, 43, .74); --card-bd: 1px solid rgba(140, 255, 210, .1); --card-sh: 0 10px 30px rgba(0, 0, 0, .35);
+  --blur: blur(14px) saturate(140%);
+  --hero-bg: radial-gradient(120% 90% at 50% 0, rgba(61, 255, 139, .16), rgba(17, 29, 43, .86));
+  color-scheme: dark;
+}
+
+/* ---------- 6. الزجاج السائل (Liquid Glass) ---------- */
+[data-look=liquid] {
+  --bg: #dcebf5; --s1: rgba(255, 255, 255, .62); --s2: rgba(255, 255, 255, .58); --s3: rgba(16, 32, 48, .09); --line: rgba(16, 32, 48, .13); --sheet: #f3f8fc;
+  --ink: #102030; --mut: #3c5063; --acc: #0b7a45; --acct: #09663a; --on-acc: #fff; --time: #2a62a3;
+  --btn: rgba(255, 255, 255, .72); --btnf: #102030; --cur: #102030; --curf: #fff; --navbg: rgba(255, 255, 255, .62);
+  --ok: #1a6e39; --bad: #b3261e; --badf: #fff; --shade: rgba(16, 32, 48, .4); --tint: #0b7a45; --deep: rgba(255, 255, 255, .45);
+  --lift: 0 10px 28px rgba(40, 70, 110, .16);
+  --g1: rgba(255, 255, 255, .58); --g1f: #102030; --g1m: #3c5063; --g2: #0b7a45; --g2f: #fff; --g2m: #e2f7ea;
+  --g3: rgba(16, 32, 48, .8); --g3f: #f3f8fc; --g3m: #b8c7d4; --g4: rgba(255, 255, 255, .42); --g4f: #102030; --g4m: #3c5063;
+  --bg-img: radial-gradient(45% 35% at 10% 10%, #a8f0d0, transparent 70%), radial-gradient(40% 35% at 95% 20%, #b9c8ff, transparent 70%), radial-gradient(55% 40% at 60% 95%, #ffd3b5, transparent 70%);
+  --card-bg: rgba(255, 255, 255, .5); --card-bd: 1px solid rgba(255, 255, 255, .78);
+  --card-sh: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .35), 0 8px 24px rgba(40, 70, 110, .14);
+  --blur: blur(20px) saturate(180%);
+  --tile-sh: inset 0 1px 0 rgba(255, 255, 255, .9), 0 6px 16px rgba(40, 70, 110, .12); --btn-sh: inset 0 1px 0 rgba(255, 255, 255, .8);
+  --hero-bg: linear-gradient(160deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .38));
+  color-scheme: light;
+}
+
+/* ---------- 7. المكاني (Spatial) ---------- */
+[data-look=spatial] {
+  --r: 26px;
+  --bg: #1b2230; --s1: #262e3c; --s2: rgba(255, 255, 255, .09); --s3: rgba(255, 255, 255, .15); --line: rgba(255, 255, 255, .13); --sheet: #262e3c;
+  --ink: #f5f7fa; --mut: #b4bdca; --acc: #f5f7fa; --acct: #8dffbd; --on-acc: #141a24; --time: #9db4ff;
+  --btn: rgba(255, 255, 255, .14); --btnf: #f5f7fa; --cur: rgba(255, 255, 255, .9); --curf: #141a24; --navbg: rgba(30, 37, 50, .76);
+  --ok: #8dffbd; --bad: #ffa79e; --badf: #2a0704; --shade: rgba(8, 10, 16, .6); --tint: #8dffbd; --deep: rgba(255, 255, 255, .06);
+  --lift: 0 20px 40px -10px rgba(0, 0, 0, .55);
+  --g1: rgba(255, 255, 255, .1); --g1f: #f5f7fa; --g1m: #b4bdca; --g2: rgba(141, 255, 189, .18); --g2f: #e9fff2; --g2m: #b5ebcb;
+  --g3: rgba(157, 180, 255, .18); --g3f: #eef2ff; --g3m: #c3cef5; --g4: rgba(255, 178, 122, .18); --g4f: #fff3ea; --g4m: #f1c9ac;
+  --bg-img: radial-gradient(80% 60% at 50% -10%, #3a4760, transparent 70%), linear-gradient(180deg, #232b3a, #141a24);
+  --card-bg: rgba(255, 255, 255, .07); --card-bd: 1px solid rgba(255, 255, 255, .14);
+  --card-sh: 0 20px 40px -12px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .14);
+  --blur: blur(24px) saturate(150%); --tile-sh: inset 0 1px 0 rgba(255, 255, 255, .16), 0 12px 24px -10px rgba(0, 0, 0, .5);
+  --hero-bg: linear-gradient(170deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .04));
+  color-scheme: dark;
+}
+
+/* ---------- 8. الفخامة الداكنة (Dark Luxury) ---------- */
+[data-look=luxury] {
+  --bg: #0d0c0a; --s1: #171512; --s2: #211e19; --s3: #2d2922; --line: #3a3428; --sheet: #171512;
+  --ink: #f3ebdd; --mut: #bdb09a; --acc: #d4af5f; --acct: #e2c27a; --on-acc: #1a1408; --time: #a99878;
+  --btn: #2d2922; --btnf: #f3ebdd; --cur: #d4af5f; --curf: #1a1408; --navbg: #12100d;
+  --ok: #9fd8b4; --bad: #ff9a90; --badf: #2a0704; --shade: rgba(0, 0, 0, .72); --tint: #d4af5f; --deep: #1f1b14;
+  --lift: 0 12px 30px rgba(0, 0, 0, .5);
+  --g1: #1c1914; --g1f: #f3ebdd; --g1m: #bdb09a; --g2: linear-gradient(140deg, #e2c27a, #b8934a); --g2f: #1a1408; --g2m: #2e2108;
+  --g3: #2d2922; --g3f: #f3ebdd; --g3m: #bdb09a; --g4: #0f3b2a; --g4f: #e9f7ef; --g4m: #a9d6be;
+  --bg-img: radial-gradient(70% 50% at 50% 0, rgba(212, 175, 95, .1), transparent 70%);
+  --card-bg: #171512; --card-bd: 1px solid rgba(212, 175, 95, .22); --card-sh: 0 12px 30px rgba(0, 0, 0, .45);
+  --tile-sh: inset 0 0 0 1px rgba(212, 175, 95, .25); --btn-sh: inset 0 0 0 1px rgba(212, 175, 95, .18);
+  --hero-bg: radial-gradient(120% 90% at 50% 0, #2a2418, #141210);
+  color-scheme: dark;
+}
+
+/* ---------- 9. قصاصات الورق (Paper Cut-out) ---------- */
+[data-look=cutout] {
+  --bg: #f7e8d0; --s1: #fff9ef; --s2: #fbeedb; --s3: #f0ddbf; --line: #e4cba6; --sheet: #fff9ef;
+  --ink: #2b1d12; --mut: #634c38; --acc: #c8431c; --acct: #a63512; --on-acc: #fff; --time: #22705f;
+  --btn: #f0ddbf; --btnf: #2b1d12; --cur: #2b1d12; --curf: #fff9ef; --navbg: #2b1d12;
+  --ok: #1d6b3a; --bad: #a8261c; --badf: #fff; --shade: rgba(43, 29, 18, .5); --tint: #c8431c; --deep: #fbeedb;
+  --lift: 5px 6px 0 rgba(43, 29, 18, .16);
+  --g1: #c4421b; --g1f: #fff; --g1m: #fff0ea; --g2: #24695a; --g2f: #fff; --g2m: #e9faf4;
+  --g3: #f2b134; --g3f: #2b1d12; --g3m: #5a3e0a; --g4: #3a5ba0; --g4f: #fff; --g4m: #dce5f8;
+  --card-bg: #fff9ef; --card-bd: 1px solid rgba(43, 29, 18, .08); --card-sh: 4px 5px 0 #e4cba6;
+  --tile-sh: 4px 5px 0 rgba(43, 29, 18, .22); --btn-sh: 3px 3px 0 rgba(43, 29, 18, .2);
+  --nav-sh: 0 -4px 0 rgba(43, 29, 18, .12);
+  color-scheme: light;
+}
+:root[data-look=cutout] :is(.hero, nav.tabs), .pv[data-look=cutout] :is(.pv-h, .pv-n) {
+  --s1: #2b1d12; --s2: #3a2a1d; --s3: #4a3828; --line: #5a4532; --deep: #3a2a1d; --ink: #fff3e2; --mut: #e0c9ad;
+  --acc: #ff7a4d; --acct: #ffb08f; --on-acc: #2b1006; --tint: #ff7a4d; --time: #7fd8c2; --btn: #4a3828; --btnf: #fff3e2;
+  --ok: #9fe3b4; --bad: #ffb0a3; --card-bd: 0 solid transparent; color: var(--ink); color-scheme: dark;
+}
+
+/* ---------- 10. الهولوغرام (Holographic) ---------- */
+[data-look=holo] {
+  --bg: #f2f0fa; --s1: #fff; --s2: #f5f3fc; --s3: #e6e2f3; --line: #dad5ec; --sheet: #fff;
+  --ink: #1e1a33; --mut: #534d6c; --acc: #6a4cf0; --acct: #5236cf; --on-acc: #fff; --time: #0c7a6c;
+  --btn: #e6e2f3; --btnf: #1e1a33; --cur: #1e1a33; --curf: #fff; --navbg: #fff;
+  --ok: #1a6e39; --bad: #b3261e; --badf: #fff; --shade: rgba(30, 26, 51, .45); --tint: #6a4cf0; --deep: #f3eeff;
+  --lift: 0 10px 28px rgba(106, 76, 240, .16);
+  --g1: linear-gradient(135deg, #ffb3f0, #a5c8ff); --g1f: #1e1a33; --g1m: #3a3458;
+  --g2: linear-gradient(135deg, #9ef5d4, #a5c8ff); --g2f: #10302a; --g2m: #24493f;
+  --g3: linear-gradient(135deg, #fff3a3, #ffb3f0); --g3f: #3a2a10; --g3m: #574322;
+  --g4: linear-gradient(135deg, #5a3fe0, #17699a); --g4f: #fff; --g4m: #f1eeff;
+  --bg-img: linear-gradient(125deg, rgba(255, 179, 240, .32), rgba(165, 200, 255, .32) 35%, rgba(158, 245, 212, .28) 65%, rgba(255, 243, 163, .28));
+  --card-bg: linear-gradient(#ffffffeb, #ffffffeb) padding-box, linear-gradient(120deg, #ffb3f0, #a5c8ff, #9ef5d4, #fff3a3) border-box;
+  --card-bd: 1.5px solid transparent; --card-sh: 0 8px 24px rgba(106, 76, 240, .12);
+  --tile-sh: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 18px rgba(106, 76, 240, .16);
+  --hero-bg: linear-gradient(#ffffffee, #ffffffee) padding-box, linear-gradient(120deg, #ffb3f0, #a5c8ff, #9ef5d4, #fff3a3) border-box;
+  color-scheme: light;
+}
+
+/* ---------- 11. اللطيف (Kawaii) ---------- */
+[data-look=kawaii] {
+  --r: 26px; --r2: 18px;
+  --bg: #fff1f6; --s1: #fff; --s2: #fff5f9; --s3: #ffe0ec; --line: #ffd1e3; --sheet: #fff;
+  --ink: #3a1f2c; --mut: #6b4757; --acc: #ff6fa8; --acct: #b5175a; --on-acc: #3a0d20; --time: #5a4cd0;
+  --btn: #ffe0ec; --btnf: #3a1f2c; --cur: #ff6fa8; --curf: #3a0d20; --navbg: #fff;
+  --ok: #2e7d32; --bad: #c62828; --badf: #fff; --shade: rgba(58, 31, 44, .4); --tint: #ff6fa8; --deep: #fff5f9;
+  --lift: 0 8px 0 #ffd1e3;
+  --g1: #ffb3cf; --g1f: #3a1f2c; --g1m: #64404f; --g2: #b8e6ff; --g2f: #12314a; --g2m: #2d5573;
+  --g3: #ffe79e; --g3f: #3d2e05; --g3m: #6a5413; --g4: #c9f2d7; --g4f: #12392a; --g4m: #2f5e48;
+  --bg-img: radial-gradient(rgba(255, 126, 179, .2) 1.5px, transparent 2px) 0 0 / 22px 22px;
+  --card-bg: #fff; --card-bd: 2px solid #ffd1e3; --card-sh: 0 6px 0 #ffd1e3;
+  --tile-sh: 0 5px 0 rgba(58, 31, 44, .1); --btn-sh: 0 4px 0 rgba(58, 31, 44, .12); --nav-sh: 0 -4px 0 #ffd1e3;
+  color-scheme: light;
+}
+
+/* ---------- 12. الطبيعة (Organic) ---------- */
+[data-look=organic] {
+  --r: 24px;
+  --bg: #efede1; --s1: #fbfaf3; --s2: #f2f0e4; --s3: #e2dfcc; --line: #d6d2ba; --sheet: #fbfaf3;
+  --ink: #263021; --mut: #525b45; --acc: #4f6e30; --acct: #45622a; --on-acc: #fff; --time: #965a24;
+  --btn: #e2dfcc; --btnf: #263021; --cur: #263021; --curf: #fbfaf3; --navbg: #2e3a28;
+  --ok: #2d6a2f; --bad: #a8321e; --badf: #fff; --shade: rgba(38, 48, 33, .5); --tint: #4f6e30; --deep: #f2f0e4;
+  --lift: 0 10px 24px rgba(70, 80, 40, .14);
+  --g1: #4f6e30; --g1f: #fff; --g1m: #eef6e4; --g2: #85501f; --g2f: #fff; --g2m: #fbeee2;
+  --g3: #d8c9a3; --g3f: #263021; --g3m: #4a4630; --g4: #2e3a28; --g4f: #efede1; --g4m: #b8c2a8;
+  --bg-img: radial-gradient(70% 50% at 100% 0, rgba(107, 143, 71, .14), transparent 70%), radial-gradient(60% 40% at 0 100%, rgba(160, 99, 45, .1), transparent 70%);
+  --card-bg: #fbfaf3; --card-bd: 1px solid #e2dfcc; --card-sh: 0 2px 10px rgba(70, 80, 40, .09);
+  --tile-sh: 0 6px 14px rgba(70, 80, 40, .14);
+  color-scheme: light;
+}
+:root[data-look=organic] :is(.hero, nav.tabs), .pv[data-look=organic] :is(.pv-h, .pv-n) {
+  --s1: #2e3a28; --s2: #3a4833; --s3: #4a5a41; --line: #56664c; --deep: #3a4833; --ink: #f3f1e4; --mut: #cfd3bd;
+  --acc: #b5d67a; --acct: #c8e394; --on-acc: #1c2810; --tint: #b5d67a; --time: #f0b27a; --btn: #4a5a41; --btnf: #f3f1e4;
+  --ok: #b7e3b0; --bad: #ffc0b6; --card-bd: 0 solid transparent; color: var(--ink); color-scheme: dark;
+}
+
+/* ---------- 13. الهدوء (Calm) ---------- */
+[data-look=calm] {
+  --bg: #eaf0f1; --s1: #f8fbfb; --s2: #eef3f4; --s3: #dce6e8; --line: #d2dee0; --sheet: #f8fbfb;
+  --ink: #1f2d33; --mut: #4c5e65; --acc: #3b7878; --acct: #2f6767; --on-acc: #fff; --time: #6a5da0;
+  --btn: #dce6e8; --btnf: #1f2d33; --cur: #3b7878; --curf: #fff; --navbg: #f8fbfb;
+  --ok: #2a6b45; --bad: #a8321e; --badf: #fff; --shade: rgba(31, 45, 51, .4); --tint: #3b7878; --deep: #eef3f4;
+  --lift: 0 6px 18px rgba(30, 60, 70, .1);
+  --g1: #dcebea; --g1f: #1f2d33; --g1m: #4c5e65; --g2: #326a6a; --g2f: #fff; --g2m: #ebf7f7;
+  --g3: #e7e2f3; --g3f: #2a2440; --g3m: #514c6c; --g4: #f3e9dd; --g4f: #3a2e1f; --g4m: #665642;
+  --card-bg: #f8fbfb; --card-bd: 1px solid #dce6e8; --card-sh: 0 1px 3px rgba(30, 60, 70, .06);
+  --nav-sh: 0 -1px 0 #dce6e8;
+  color-scheme: light;
+}
+
+/* ---------- 14. الزجاج المصنفر (Glassmorphism) ---------- */
+[data-look=glass] {
+  --bg: #151032; --s1: #261f4d; --s2: rgba(255, 255, 255, .12); --s3: rgba(255, 255, 255, .18); --line: rgba(255, 255, 255, .18); --sheet: #261f4d;
+  --ink: #fff; --mut: #d3ccf0; --acc: #3dff8b; --acct: #7dffb2; --on-acc: #062613; --time: #ff9ad0;
+  --btn: rgba(255, 255, 255, .16); --btnf: #fff; --cur: rgba(255, 255, 255, .88); --curf: #1b1540; --navbg: rgba(30, 22, 70, .62);
+  --ok: #8dffbd; --bad: #ffb0a6; --badf: #2a0704; --shade: rgba(10, 5, 30, .6); --tint: #3dff8b; --deep: rgba(255, 255, 255, .06);
+  --lift: 0 8px 32px rgba(10, 5, 40, .4);
+  --g1: rgba(255, 255, 255, .14); --g1f: #fff; --g1m: #e0daf7; --g2: rgba(61, 255, 139, .22); --g2f: #effff5; --g2m: #bff5d3;
+  --g3: rgba(255, 79, 163, .24); --g3f: #fff0f7; --g3m: #f8c4de; --g4: rgba(0, 194, 255, .22); --g4f: #eefaff; --g4m: #bde9fa;
+  --bg-img: radial-gradient(40% 35% at 15% 15%, #7a3cff, transparent 70%), radial-gradient(35% 30% at 90% 30%, #ff4fa3, transparent 70%), radial-gradient(45% 35% at 40% 95%, #00a8e0, transparent 70%);
+  --card-bg: rgba(255, 255, 255, .1); --card-bd: 1px solid rgba(255, 255, 255, .22); --card-sh: 0 8px 32px rgba(10, 5, 40, .35);
+  --blur: blur(18px) saturate(160%); --tile-sh: inset 0 1px 0 rgba(255, 255, 255, .2);
+  --hero-bg: linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06));
+  color-scheme: dark;
+}
+
+/* ---------- صفحة الثيمات ---------- */
+.looks { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr)); }
+.lk { display: grid; gap: 8px; padding: 8px 8px 12px; border-radius: var(--r); background: var(--card-bg); border: var(--card-bd); box-shadow: var(--card-sh); text-align: start; color: var(--ink); position: relative; }
+.lk[aria-pressed=true] { outline: 3px solid var(--acct); outline-offset: 2px; }
+.lk > b { font: 700 .95rem/1.3 var(--disp); padding-inline: 4px; } .lk > small { color: var(--mut); font-size: .76rem; padding-inline: 4px; margin-top: -6px; }
+.lk > .tag { position: absolute; top: 14px; inset-inline-end: 14px; z-index: 1; }
+/* المعاينة: شاشة صغيرة بمتغيرات الثيم نفسه */
+.pv { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; height: 176px; padding: 8px; border-radius: calc(var(--r) - 6px); overflow: hidden; background: var(--bg-img, none), var(--bg); color: var(--ink); font: 400 .62rem/1.4 var(--body); pointer-events: none; }
+.pv-h { display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 12px; background: var(--hero-bg, var(--s1)); border: var(--card-bd); box-shadow: var(--card-sh); color: var(--ink); }
+.pv-h i { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--s3); border-top-color: var(--tint); border-inline-end-color: var(--tint); flex: none; }
+.pv-h span { display: grid; gap: 3px; flex: 1; } .pv-h u, .pv-c u { display: block; height: 5px; border-radius: 3px; background: var(--ink); opacity: .85; text-decoration: none; } .pv-h u + u, .pv-c u + u { width: 60%; background: var(--mut); }
+.pv-t { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } .pv-t i { height: 30px; border-radius: 8px; box-shadow: var(--tile-sh, none); }
+.pv-t i:nth-child(1) { background: var(--g1); } .pv-t i:nth-child(2) { background: var(--g2); } .pv-t i:nth-child(3) { background: var(--g3); } .pv-t i:nth-child(4) { background: var(--g4); }
+.pv-c { display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 10px; background: var(--card-bg); border: var(--card-bd); box-shadow: var(--card-sh); -webkit-backdrop-filter: var(--blur, none); backdrop-filter: var(--blur, none); }
+.pv-c span { display: grid; gap: 3px; flex: 1; } .pv-c b { padding: 3px 8px; border-radius: 7px; background: var(--acc); color: var(--on-acc); font-weight: 700; }
+.pv-n { display: flex; justify-content: space-around; align-items: center; height: 22px; margin: 0 -8px -8px; background: var(--navbg); box-shadow: var(--nav-sh, none); }
+.pv-n i { width: 6px; height: 6px; border-radius: 50%; background: var(--mut); } .pv-n i:nth-child(3) { width: 13px; height: 13px; background: var(--acc); }
+.pv.big { height: 300px; padding: 12px; gap: 10px; font-size: .8rem; border-radius: var(--r); } .pv.big .pv-h { padding: 12px; } .pv.big .pv-h i { width: 46px; height: 46px; border-width: 5px; } .pv.big .pv-t i { height: 48px; } .pv.big .pv-n { height: 34px; margin: 0 -12px -12px; }

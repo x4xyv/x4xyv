@@ -4,7 +4,9 @@ import { S, attach, detach, on, emit, setting } from './store.js';
 import { ensureAccount, sessionState, clock, joinChallenge, answerChallenge } from './ops.js';
 import { $, $$, html, put, icon, toast, mmss, busy, errText, orbit, empty, track } from './ui.js';
 import { ITEM } from './econ.js';
-import { FEATURES, blocked, featureOn } from './features.js';
+import { LOOK, lookOf } from './looks.js';
+import { FEATURES, blocked, featureOn, featureSoon, SOON } from './features.js';
+import { HELP, helpBtn } from './help.js';
 import { playAlarm, stopAlarm, unlockAudio, initPush, notifyLocal, planSession, clearAlerts } from './notify.js';
 import { native, paintBars, wire } from './native.js';
 
@@ -13,16 +15,17 @@ const ROUTES = {
   '': ['home', 'الدراسة', 'home'], timer: ['timer', 'جلسة الدراسة', 'timer'], live: ['live', 'يدرسون الآن', 'home'],
   tasks: ['tasks', 'مهام اليوم', 'home'], schedule: ['schedule', 'الجدول الدراسي', 'home'], stats: ['stats', 'الإحصائيات', 'home'],
   ach: ['ach', 'الإنجازات', 'home'], certs: ['certs', 'شهاداتي', 'home'], comp: ['comp', 'التعويض', 'home'], commit: ['commit', 'دفتر الالتزام', 'home'],
-  duels: ['duels', 'التحديات', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'الكوكب', 'home'],
-  shop: ['shop', 'المتجر', 'home'], tube: ['tube', 'المحاضرات', 'home'], exams: ['exams', 'الاختبارات', 'home'], notes: ['notes', 'الملاحظات', 'home'], files: ['files', 'ملفاتي', 'home'],
+  duels: ['duels', 'التحديات', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'المدار', 'home'],
+  shop: ['shop', 'المتجر', 'home'], tube: ['tube', 'يوتيوب مدار', 'home'], exams: ['exams', 'الاختبارات', 'home'], notes: ['notes', 'الملاحظات', 'home'], files: ['files', 'ملفاتي', 'home'],
   people: ['people', 'المجتمع', 'home'], chat: ['chat', 'المحادثة', 'home'], u: ['user', 'ملف طالب', 'home'], parent: ['parent', 'ولي الأمر', 'me'],
-  top: ['top', 'المتصدرون', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], link: ['link', 'ربط تيليغرام', 'me'],
+  top: ['top', 'المتصدرين', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'ربط تيليغرام', 'me'],
   support: ['support', 'الدعم', 'me'], admin: ['admin', 'لوحة الإدارة', 'me'],
 };
-const TABS = [['home', '#/', 'orbit', 'الدراسة'], ['top', '#/top', 'trophy', 'التوب'], ['timer', '#/timer', 'play', 'جلسة'], ['news', '#/news', 'bell', 'التبليغات'], ['me', '#/me', 'user', 'حسابي']];
-const SUBS = [['tasks', 'list', 'مهام اليوم'], ['exams', 'exam', 'الاختبارات'], ['tube', 'video', 'المحاضرات'], ['duels', 'swords', 'التحديات'], ['people', 'chat', 'المجتمع'], ['farm', 'sprout', 'المزرعة'], ['shop', 'bag', 'المتجر']];
+const TABS = [['home', '#/', 'orbit', 'الدراسة'], ['top', '#/top', 'trophy', 'المتصدرين'], ['timer', '#/timer', 'play', 'جلسة'], ['news', '#/news', 'bell', 'التبليغات'], ['me', '#/me', 'user', 'حسابي']];
+const SUBS = [['tasks', 'list', 'مهام اليوم'], ['exams', 'exam', 'الاختبارات'], ['tube', 'video', 'يوتيوب مدار'], ['duels', 'swords', 'التحديات'], ['people', 'chat', 'المجتمع'], ['farm', 'sprout', 'المزرعة'], ['shop', 'bag', 'المتجر']];
 
 let cleanup = [], seq = 0, gate = '', cur = null;
+const HELP_OF = { settings: 'me' }; // اسم الوحدة ← مفتاح الشرح
 const trail = [], spot = {}; // الصفحات المفتوحة بالترتيب وموضع التمرير في كل منها
 const plain = x => { try { return decodeURIComponent(x); } catch { return x; } }; // «50%» مكتوبة يدوياً ليست ترميزاً
 const pathOf = () => location.hash.replace(/^#\/?/, '').split('/').map(plain); // نقسم ثم نفك، فكلمة البحث قد تحوي /
@@ -34,6 +37,11 @@ function shell() {
     ${SUBS.map(([k, i, t]) => html`<a class="sub" href="#/${k}" data-sub="${k}">${icon(i)}<span>${t}</span></a>`)}</nav>
     <div id="top"><div id="net" class="hide" role="status">لا يوجد اتصال. ما تراه محفوظ على جهازك، والحفظ يعود مع الشبكة.</div><a id="strip" class="hide" href="#/timer"></a></div>
     <main id="view" tabindex="-1"></main>`);
+  // زر «؟» في ترويسة كل قسم له شرح، ويعود إن أعادت الصفحة رسم ترويستها
+  new MutationObserver(() => {
+    const h = $('#view > header.vh, #view > .stack > header.vh'), k = HELP_OF[cur] || cur;
+    if (h && HELP[k] && !$('.hq', h)) h.insertAdjacentHTML('beforeend', String(helpBtn(k)));
+  }).observe($('#view'), { childList: true, subtree: true });
   // مشغّل المحاضرات يلتصق تحت الشريط العلوي، وارتفاع الشريط يتغير مع الجلسة
   if (window.ResizeObserver) new ResizeObserver(([e]) => document.documentElement.style.setProperty('--st', `${Math.round(e.contentRect.height)}px`)).observe($('#top'));
 }
@@ -59,6 +67,7 @@ async function route() {
   cur = gate ? null : r[0];
   if (gate) {
     put(root, gate === 'maint' ? empty('gear', 'التطبيق في صيانة', S.ctl.maintMsg || 'نعود بعد قليل. ساعاتك ونجومك محفوظة.', html`<a class="btn" href="#/news">التبليغات</a>`)
+      : gate === 'soon' ? empty('clock', SOON, 'نعمل على هذا القسم، وسيصلك في تحديث قادم.', html`<a class="btn" href="#/">الرئيسية</a>`)
       : empty('lock', 'هذا القسم متوقف حالياً', 'أوقفته الإدارة مؤقتاً. جرّب لاحقاً.', html`<a class="btn" href="#/">الرئيسية</a>`));
     return;
   }
@@ -71,6 +80,8 @@ async function route() {
     if (my !== seq) return;
     // off(fn) يسجّل تنظيفاً؛ alive() تمنع الكتابة بعد مغادرة الصفحة
     await m.default(root, args, { off: f => { if (my === seq) cleanup.push(f); else f(); }, alive: () => my === seq, go });
+    // حركة الدخول للعرض الأول فقط؛ إعادة الرسم بعدها لا تحرّك البطاقات
+    setTimeout(() => { if (my === seq) root.classList.remove('in'); }, 700);
   } catch (e) {
     console.error(e);
     // وحدة لم تُحمّل لانقطاع الشبكة ليست خطأ في الصفحة
@@ -151,15 +162,16 @@ function onChallenge() {
 }
 
 export function applyTheme() {
-  const t = setting('theme'), r = document.documentElement;
-  try { localStorage.setItem('theme', t); } catch { /* التخزين ممنوع */ }
-  r.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+  const id = S.trialLook || lookOf(S.priv?.settings), L = LOOK[id], r = document.documentElement;
+  r.dataset.look = id; r.dataset.theme = L.dark ? 'dark' : 'light';
+  // ثيم التجربة لا يُحفظ: إعادة فتح التطبيق ترجع إلى المعتمد
+  if (!S.trialLook) try { localStorage.setItem('look', id); localStorage.setItem('lookMode', r.dataset.theme); localStorage.setItem('lookBg', L.bg); } catch { /* التخزين ممنوع */ }
   const k = S.inv.has(setting('skin')) && ITEM[setting('skin')];
   if (k && r.dataset.theme === 'dark') { r.style.setProperty('--tint', k.v[0]); r.style.setProperty('--deep', k.v[1]); } else { r.style.removeProperty('--tint'); r.style.removeProperty('--deep'); }
   bars();
 }
 function bars() {
-  const r = document.documentElement, bg = getComputedStyle(r).getPropertyValue('--bg').trim();
+  const r = document.documentElement, bg = LOOK[r.dataset.look]?.bg || getComputedStyle(r).getPropertyValue('--bg').trim();
   $('meta[name=theme-color]').content = bg;
   paintBars(r.dataset.theme, bg);
 }
@@ -171,10 +183,15 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwa.install =
 const net = () => $('#net')?.classList.toggle('hide', navigator.onLine);
 addEventListener('online', net); addEventListener('offline', net);
 addEventListener('hashchange', route);
+// زر أوقفه المالك مع إبقائه ظاهراً: يبقى مكانه ويخبر الطالب بدل أن يفتح صفحة فارغة
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#/"]'); if (!a) return;
+  const k = a.getAttribute('href').slice(2).split('/')[0];
+  if (featureSoon(k)) { e.preventDefault(); toast(SOON); }
+}, true);
 history.scrollRestoration = 'manual';
 addEventListener('scroll', () => { if (cur) spot[trail.at(-1)] = scrollY; }, { passive: true });
 addEventListener('input', e => { if (e.target.type === 'range') track(e.target); });
-matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (S.me) applyTheme(); });
 document.addEventListener('pointerdown', unlockAudio, { once: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rung = native; tick(); rung = false; emit('tick'); } });
 on('priv inv', applyTheme);
