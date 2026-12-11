@@ -85,7 +85,8 @@ service cloud.firestore {
         'c_storm': 1800, 'c_galaxy': 3000, 'c_galaxy2': 5000,
         's_book': 40, 's_butterfly': 60, 's_earth': 80, 's_car': 120, 's_rocket': 200, 's_crown': 300,
         'a_aurora': 50, 'a_coral': 100, 'a_cloud': 150, 'a_phoenix': 200,
-        'open_timer': 100,
+        'open_timer': 100, 'snd_rain': 120, 'snd_waves': 150, 'snd_fire': 180,
+        'bp_tags': 120, 'bp_paper': 100, 'bp_sci': 80, 'bp_math': 80, 'gold_post': 200,
         'farm_4': 100, 'farm_5': 200, 'farm_6': 400, 'farm_7': 700, 'farm_8': 1000
       };
     }

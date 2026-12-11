@@ -16,7 +16,8 @@ const srv = http.createServer((q, s) => {
 }).listen(5055);
 
 const errs = new Set();
-const browser = await chromium.launch();
+// WebGL دون بطاقة رسوميات في CI: SwiftShader
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ar', reducedMotion: 'reduce' });
 const page = await ctx.newPage();
 let where = 'start';
@@ -178,6 +179,92 @@ await go('#/tube'); await shot('tube');
 await go('#/tube/fav'); await page.waitForTimeout(600); await shot('tube-fav');
 await go('#/tube/history'); await page.waitForTimeout(600); await shot('tube-history');
 await go('#/tube/dQw4w9WgXcQ'); await page.waitForTimeout(2500); await shot('tube-player', true);
+
+// المرحلة 4: الإنجازات والمدار والمتجر وصوت التركيز وحزم لوحة الرسم
+where = 'ach';
+await seed(`profiles/${me}`, { stars: 900, totalSec: 100000, bestStreak: 9, sessions: 30, exams: 4 }, true);
+await page.waitForTimeout(800);
+await go('#/ach'); await page.waitForSelector('.bdg', { timeout: 15000 }).catch(() => {}); await shot('ach', true);
+await page.locator('.bdg.ready').first().click(); await page.waitForSelector('dialog.sheet #cl', { timeout: 10000 }); await page.waitForTimeout(300); await shot('ach-claim');
+await page.click('dialog.sheet #cl'); await page.waitForTimeout(1500);
+await go('#/ach'); await page.waitForTimeout(600); await shot('ach-after');
+const png = await page.evaluate(async () => {
+  const m = await import('/js/views/ach.js'), st = await import('/js/store.js');
+  const got = new Map(['o_h5', 'o_h25', 'o_s3', 'o_s7', 'o_n5', 'o_n25', 'o_e3'].map(k => [k, new Date()]));
+  const b = await m.shareImage(st.S.me, got);
+  return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(b); });
+});
+writeFileSync(`${OUT}/ach-share.png`, Buffer.from(png, 'base64'));
+where = 'orbit';
+await go('#/planet'); await page.waitForTimeout(1500); await shot('orbit', true);
+
+where = 'shop';
+await go('#/shop'); await page.waitForTimeout(500); await shot('shop', true);
+for (const id of ['bp_tags', 'bp_paper', 'bp_math', 'snd_rain', 'gold_post']) {
+  await go(id === 'gold_post' ? '#/shop/perk' : '#/shop/tool');
+  await page.click(`[data-b=${id}]`); await page.waitForSelector('dialog.sheet [data-yes]');
+  if (id === 'gold_post') await shot('shop-buy');
+  await page.click('dialog.sheet [data-yes]'); await page.waitForTimeout(1500);
+}
+await go('#/shop/tool'); await page.waitForTimeout(500); await shot('shop-owned', true);
+await go('#/shop/perk'); await page.waitForTimeout(500); await shot('shop-perk');
+await go('#/shop/shape'); await page.waitForTimeout(500); await shot('shop-shape');
+await go('#/shop/mine'); await page.waitForTimeout(500); await shot('shop-mine');
+
+where = 'sound';
+await page.evaluate(id => import('/js/ops.js').then(m => m.startSession(id, { subject: 'الفيزياء', mode: 'timer', focus: 'normal', planSec: 3600, workMin: 0, breakMin: 0, pub: false })), me);
+await go('#/timer'); await page.waitForSelector('#amb', { timeout: 15000 });
+await page.click('#amb'); await page.waitForSelector('dialog.sheet .amb-list');
+await page.click('dialog.sheet [data-a=snd_rain]'); await page.waitForTimeout(500); await shot('timer-sound');
+await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300); await shot('timer-sound-on');
+await page.evaluate(id => import('/js/ops.js').then(m => m.cancelSession(id)), me); await page.waitForTimeout(1200);
+
+where = 'board packs';
+await go('#/files/draw');
+await page.click('#dr'); await page.waitForSelector('dialog.board .bd-ink'); await page.waitForTimeout(400);
+await page.click('dialog.board #pp'); await page.waitForTimeout(200); await shot('board-papers');
+await page.click('dialog.board [data-p=cornell]'); await page.waitForTimeout(300);
+const bx = await page.locator('dialog.board .bd-ink').boundingBox();
+await page.click('dialog.board [data-t=sticker]'); await page.waitForTimeout(200); await shot('board-packs');
+await page.click('dialog.board [data-e="tag:مهم"]'); await page.mouse.click(bx.x + bx.width * .86, bx.y + bx.height * .2);
+await page.click('dialog.board #pk'); await page.click('dialog.board [data-e="tag:راجع"]'); await page.mouse.click(bx.x + bx.width * .86, bx.y + bx.height * .3);
+await page.click('dialog.board #pk'); await page.click('dialog.board [data-e="math:∫"]'); await page.click('dialog.board [data-c="#1769C2"]'); await page.mouse.click(bx.x + bx.width * .4, bx.y + bx.height * .3);
+await page.waitForTimeout(300); await shot('board-cornell');
+await page.click('dialog.board #sv'); await page.waitForTimeout(1200);
+
+// المزرعة ثلاثية الأبعاد: أرض فارغة، ثم محاصيل بمراحل مختلفة، والتنقل بين الأماكن
+where = 'farm';
+await page.evaluate(() => localStorage.removeItem('farmView'));
+await go('#/farm'); await page.waitForSelector('.farm3d .f3-gl', { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(3500);
+console.log('farm 3d:', await page.locator('.farm3d .f3-gl').count(), 'list:', await page.locator('#fl:not(.hide)').count());
+await shot('farm-3d');
+await page.locator('.f3-tag[data-plot="1"]').click().catch(() => page.locator('[data-p="1"]').click());
+await page.waitForSelector('dialog.sheet [data-c=wheat]', { timeout: 10000 }); await page.waitForTimeout(900); await shot('farm-plant');
+await page.click('dialog.sheet [data-c=wheat]'); await page.waitForTimeout(1500);
+const tot = 100000;
+await seed(`users/${me}/inventory/farm_4`, { price: 100, at: new Date() });
+await seed(`users/${me}/inventory/farm_5`, { price: 200, at: new Date() });
+for (const [n, crop, g] of [['2', 'tomato', 0.55], ['3', 'rose', 1], ['4', 'palm', 0.85], ['5', 'pomegranate', 1], ['6', 'wheat', 0.25]]) {
+  const min = { wheat: 60, tomato: 120, rose: 240, palm: 480, pomegranate: 900 }[crop];
+  await seed(`users/${me}/farm/${n}`, { crop, atSec: Math.round(tot - g * min * 60), at: new Date() });
+}
+await seed(`users/${me}/farm/1`, { crop: 'wheat', atSec: tot - 3600, at: new Date() });
+await page.waitForTimeout(2500); await shot('farm-crops');
+const has3d = await page.locator('.farm3d .f3-gl').count();
+if (!has3d) errs.add('farm: 3D view did not start');
+if (has3d) {
+for (const id of ['sky', 'barn', 'mill', 'pond']) { await page.click(`.f3-places [data-go=${id}]`); await page.waitForTimeout(1600); await shot(`farm-${id}`); }
+await page.click('.f3-places [data-go=field]'); await page.waitForTimeout(1500);
+await page.locator('.f3-tag[data-plot="5"]').click(); await page.waitForSelector('dialog.sheet #hv', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-ripe');
+await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
+await page.locator('.f3-tag[data-plot="2"]').click(); await page.waitForSelector('dialog.sheet .stages', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-growing');
+await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
+await page.locator('.f3-tag[data-plot="7"]').click(); await page.waitForSelector('dialog.sheet #ob', { timeout: 10000 }); await page.waitForTimeout(900); await shot('farm-locked');
+await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
+}
+await page.click('#fv'); await page.waitForTimeout(800); await shot('farm-list', true);
+await page.click('#fv'); await page.waitForTimeout(3000);
+await go('#/'); await page.waitForTimeout(500);
 
 console.log('looks:', looks.length, 'browser errors:', errs.size);
 for (const e of errs) console.log(' -', e);

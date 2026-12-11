@@ -10,8 +10,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   const own = u.origin === location.origin && !u.pathname.startsWith('/__/');
-  const lib = u.href.startsWith('https://www.gstatic.com/firebasejs/') || u.hostname === 'fonts.gstatic.com' || u.hostname === 'fonts.googleapis.com';
-  if (lib) { // ملفات بإصدار ثابت: المخزن أولاً
+  const lib = u.href.startsWith('https://www.gstatic.com/firebasejs/') || u.hostname === 'fonts.gstatic.com' || u.hostname === 'fonts.googleapis.com' || (own && u.pathname.startsWith('/vendor/'));
+  if (lib) { // ملفات بإصدار ثابت (ومكتبات vendor المثبتة): المخزن أولاً
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(x => keep(e.request, x))));
   } else if (own) { // ملفاتنا: الشبكة أولاً ليصل التحديث فوراً
     e.respondWith(fetch(e.request).then(x => keep(e.request, x)).catch(() =>

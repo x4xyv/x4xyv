@@ -152,6 +152,14 @@ export const SHOP = [
   { id: 'a_cloud', cat: 'shape', name: 'الشفق الأخضر', price: 150, v: ['#0B3D2A', '#3DFF8B', '#EAFFF2'] },
   { id: 'a_phoenix', cat: 'shape', name: 'المجرّة الذهبية', price: 200, v: ['#141A2E', '#F2C14E', '#FFF6DE'] },
   { id: 'open_timer', cat: 'tool', name: 'المؤقت المفتوح', price: 100, v: '∞', desc: 'ابدأ جلسة دون مدة محددة، حتى 6 ساعات.' },
+  { id: 'snd_rain', cat: 'tool', kind: 'sound', name: 'صوت المطر', price: 120, v: 'rain', desc: 'زخات مطر هادئة ترافق جلستك.' },
+  { id: 'snd_waves', cat: 'tool', kind: 'sound', name: 'صوت الموج', price: 150, v: 'waves', desc: 'موج يأتي ويذهب ببطء، يساعد على تنظيم النفَس.' },
+  { id: 'snd_fire', cat: 'tool', kind: 'sound', name: 'صوت الموقد', price: 180, v: 'fire', desc: 'طقطقة حطب وهدير نار منخفض.' },
+  { id: 'bp_tags', cat: 'tool', kind: 'board', name: 'وسوم المذاكرة', price: 120, v: ['مهم', 'راجع', 'احفظ', 'سؤال'], desc: 'ثمانية وسوم ملونة تضعها على ملخصاتك في لوحة الرسم.' },
+  { id: 'bp_paper', cat: 'tool', kind: 'board', name: 'أوراق الدراسة', price: 100, v: ['كورنيل', 'هندسي', 'خريطة ذهنية'], desc: 'ورقة كورنيل للتلخيص، وورق هندسي دقيق، وخريطة ذهنية.' },
+  { id: 'bp_sci', cat: 'tool', kind: 'board', name: 'ملصقات العلوم', price: 80, v: ['⚛️', '🧬', '🔭', '🧲'], desc: 'ستة عشر ملصقاً للفيزياء والكيمياء والأحياء.' },
+  { id: 'bp_math', cat: 'tool', kind: 'board', name: 'رموز الرياضيات', price: 80, v: ['π', '∑', '√', '∫'], desc: 'ستة عشر رمزاً رياضياً بلون القلم الذي تختاره.' },
+  { id: 'gold_post', cat: 'perk', name: 'قسيمة منشور ذهبي بالمجتمع', price: 200, v: 'gold', once: true, desc: 'تميّز منشوراً واحداً في المجتمع بإطلالة ذهبية. تُستخدم مرة واحدة، وتستطيع شراء غيرها بعد استخدامها.' },
   { id: 'farm_4', cat: 'farm', name: 'القطعة الرابعة', price: 100, v: 4 },
   { id: 'farm_5', cat: 'farm', name: 'القطعة الخامسة', price: 200, v: 5 },
   { id: 'farm_6', cat: 'farm', name: 'القطعة السادسة', price: 400, v: 6 },
@@ -159,7 +167,8 @@ export const SHOP = [
   { id: 'farm_8', cat: 'farm', name: 'القطعة الثامنة', price: 1000, v: 8 },
 ];
 export const ITEM = Object.fromEntries(SHOP.map(i => [i.id, i]));
-export const CATS = { theme: 'ثيمات المؤقت', color: 'ألوان الاسم', sticker: 'الملصقات', shape: 'أشكال الإنجازات', tool: 'أدوات' };
+// ترتيب أقسام المتجر كما تظهر. «ألوان المؤقت» ليست ثيمات التطبيق: الثيمات الأربعة عشر مجانية في صفحة «الثيمات».
+export const CATS = { tool: ['أدوات الدراسة', 'note'], perk: ['امتيازات', 'star'], theme: ['ألوان المؤقت', 'clock'], color: ['ألوان الاسم', 'palette'], sticker: ['ملصق الاسم', 'smile'], shape: ['بطاقة الإنجازات', 'medal'] };
 
 // مستويات مشتقة من مجموع الساعات؛ لا تُخزَّن.
 export const LEVELS = [

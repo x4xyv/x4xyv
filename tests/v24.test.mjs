@@ -186,4 +186,32 @@ await ok('exams badge', () => O.claimAch(ac.uid, 'o_e3'));
 eq('badge stars', (await P(ac.uid)).stars - ac0, 10 + 20 + 8 + 10);
 for (const [k, a] of Object.entries(E.ACH)) if (!(a.n > 0 && a.s > 0 && E.TIERS[a.t])) { fail++; console.log('BAD ACH', k); }
 
+// ---- المرحلة 4: المتجر (أدوات الدراسة والقسيمة الذهبية) ----
+const forgeBuy = async (u, id, price) => {
+  const p = await P(u.uid), oid = O.randCode(20), b = writeBatch(db);
+  b.set(O.R.sub(u.uid, 'inventory', id), { price, at: serverTimestamp() });
+  b.update(O.R.profile(u.uid), { stars: p.stars - price, lastOp: { id: oid, t: 'buy', ref: id, d: -price, sec: 0, at: serverTimestamp() } });
+  b.set(O.R.sub(u.uid, 'ledger', oid), { t: 'buy', ref: id, d: -price, after: p.stars - price, at: serverTimestamp() });
+  await b.commit();
+};
+const sh = await user('متسوق'); await admin(`profiles/${sh.uid}`, { stars: 1000 }); await as(sh);
+await no('voucher cheaper than 200', () => forgeBuy(sh, 'gold_post', 150));
+await no('unknown item', () => forgeBuy(sh, 'gold_post2', 200));
+await ok('golden voucher for 200', () => O.buy(sh.uid, 'gold_post'));
+eq('voucher cost', (await P(sh.uid)).stars, 800);
+await no('second voucher while one is unused', () => forgeBuy(sh, 'gold_post', 200));
+await no('second voucher from the app', () => O.buy(sh.uid, 'gold_post'));
+await ok('rain sound', () => O.buy(sh.uid, 'snd_rain'));
+await ok('study tags', () => O.buy(sh.uid, 'bp_tags'));
+await no('papers pack underpaid', () => forgeBuy(sh, 'bp_paper', 10));
+eq('shop stars', (await P(sh.uid)).stars, 800 - 120 - 120);
+for (const i of E.SHOP) if (!(i.price > 0 && (E.CATS[i.cat] || i.cat === 'farm'))) { fail++; console.log('BAD ITEM', i.id); }
+{ // أسعار القواعد تطابق المتجر في التطبيق، عنصراً عنصراً
+  const { readFileSync } = await import('node:fs');
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const body = rules.slice(rules.indexOf('function basePrice()'), rules.indexOf('function catalogDoc'));
+  const table = Object.fromEntries([...body.matchAll(/'([a-z0-9_]+)':\s*(\d+)/g)].map(m => [m[1], +m[2]]));
+  eq('rules price table', table, Object.fromEntries(E.SHOP.map(i => [i.id, i.price])));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -8,6 +8,7 @@ import { back } from '../parts.js';
 import { askBotChallenge } from '../guard.js';
 import { native } from '../native.js';
 import * as Y from '../yt.js';
+import { stopAmbient } from '../ambient.js';
 
 /** يستخرج معرّف الفيديو أو قائمة التشغيل من أي رابط يوتيوب. */
 export function parseYT(s) {
@@ -367,7 +368,7 @@ async function player(root, id, list, { off, alive, go }) {
           if (!alive()) return;
           const d = p.getVideoData?.();
           if (!v.title && d?.title) { v.title = d.title; v.teacher ||= d.author || ''; label(); } // رابط ملصوق دون مفتاح بحث
-          if (e.data === 1) put($('#er', root), '');
+          if (e.data === 1) { put($('#er', root), ''); stopAmbient(); }
           const pb = $('#pl', root); put(pb, icon(e.data === 1 ? 'pause' : 'play')); pb.setAttribute('aria-label', e.data === 1 ? 'إيقاف مؤقت' : 'تشغيل'); pb.classList.toggle('on', e.data === 1); tick();
           if (e.data !== 1) save();
           if (e.data === 0 && next && auto()) save(true).then(() => go(`#/tube/${next.id}/${list}`));

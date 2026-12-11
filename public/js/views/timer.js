@@ -7,6 +7,7 @@ import { today, clock } from '../ops.js';
 import { askBotChallenge, myBotChallenge } from '../guard.js';
 import { askNotify } from '../notify.js';
 import { native, keepAwake } from '../native.js';
+import { AMBIENT, canPlay, playAmbient, stopAmbient, ambientNow, ambientVolume } from '../ambient.js';
 
 const DUR = [[3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات']];
 const focusOf = f => FOCUS[f] || FOCUS_OLD[f] || FOCUS.normal;
@@ -28,9 +29,11 @@ export default async function (root, _a, { off }) {
     (native ? keepAwake() : navigator.wakeLock?.request('screen'))?.then(w => { wake = w; }).catch(() => {});
     put(root, html`<div class="timer"><div><h1>${l.subject}</h1><p class="mut">${focusOf(f).name}${l.workMin ? `، ${l.workMin} دقيقة تركيز و${l.breakMin} استراحة` : ''}</p></div><div id="orb"></div>
       <div class="acts" id="acts"></div>
-      <div class="acts">${native ? '' : html`<button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button>`}<a class="btn s" href="#/tube">${icon('video', 'sm')}يوتيوب مدار</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
+      <div class="acts">${native ? '' : html`<button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button>`}<a class="btn s" href="#/tube">${icon('video', 'sm')}يوتيوب مدار</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="amb">${icon('sound', 'sm')}صوت التركيز</button><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
     $('#pip', root)?.addEventListener('click', floating);
     $('#pub', root).onclick = e => busy(e.target, () => setLivePublic(S.uid, !S.live.pub));
+    $('#amb', root).onclick = sounds;
+    ambLabel();
     resting = null;
   }
 
@@ -73,6 +76,36 @@ export default async function (root, _a, { off }) {
         }
       }
     });
+  }
+
+  // صوت التركيز: يعمل طوال الجلسة ولو انتقلت إلى صفحة أخرى، ويتوقف معها
+  function ambLabel() {
+    const b = $('#amb', root), a = AMBIENT.find(x => x.id === ambientNow());
+    if (!b) return;
+    put(b, html`${icon('sound', 'sm')}${a ? a.name : 'صوت التركيز'}`);
+    b.classList.toggle('pri', !!a);
+  }
+  function sounds() {
+    const d = sheet('صوت التركيز', html`<div class="stack"></div>`), box = $('.stack', d);
+    const paint2 = () => {
+      const v = setting('ambVol') ?? 60;
+      put(box, html`<p class="mut">أصوات تُولَّد على جهازك دون إنترنت، وتتوقف مع نهاية الجلسة.</p>
+      <div class="amb-list"><button class="opt" data-a="" aria-pressed="${!ambientNow()}"><b>دون صوت</b></button>${AMBIENT.map(a => (canPlay(a.id)
+        ? html`<button class="opt" data-a="${a.id}" aria-pressed="${ambientNow() === a.id}"><b>${a.name}</b><small>${a.desc}</small></button>`
+        : html`<a class="opt lock" href="#/shop/tool"><b>${icon('lock', 'sm')}${a.name}</b><small>${stars(ITEM[a.id].price)} من المتجر</small></a>`))}</div>
+      <label class="stack"><span>مستوى الصوت</span><input type="range" min="5" max="100" step="5" value="${v}" id="av" style="--p:${v}%"></label>
+      <div class="row end"><button class="btn pri" data-close>تم</button></div>`);
+      $$('[data-a]', box).forEach(b => {
+        b.onclick = () => {
+          if (b.dataset.a) { if (!playAmbient(b.dataset.a)) toast('تعذر تشغيل الصوت على هذا الجهاز.', true); } else stopAmbient();
+          paint2(); ambLabel();
+        };
+      });
+      const r = $('#av', box);
+      r.oninput = () => { r.style.setProperty('--p', r.value + '%'); ambientVolume(+r.value); };
+      r.onchange = () => saveSetting({ ambVol: +r.value });
+    };
+    paint2();
   }
 
   async function finish(btn) {

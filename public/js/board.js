@@ -1,6 +1,7 @@
 // لوحة الرسم: قلم وتظليل وممحاة وأشكال وملصقات ونص، بأزرار كبيرة أسفل الشاشة تناسب الإصبع.
 // الرسم طبقة فوق الخلفية (ورقة أو صورة)، فالممحاة لا تمسح الصورة، وكل خطوة قابلة للتراجع والإعادة.
 import { $, $$, html, raw, put, icon, toast, form } from './ui.js';
+import { owns } from './store.js';
 
 const COLORS = ['#1C2430', '#0B7A45', '#3DFF8B', '#1769C2', '#C23A48', '#F29F05', '#8E44AD', '#FFFFFF'];
 const SIZES = [[3, 'رفيع'], [7, 'متوسط'], [14, 'عريض'], [26, 'عريض جداً']];
@@ -11,6 +12,16 @@ const STICKERS = {
   'رموز': ['✅', '❌', '⭐', '🔥', '💯', '❤️', '👍', '👏', '🙏', '💪', '❓', '❗', '➡️', '⬅️', '⬆️', '⬇️'],
 };
 const PAPERS = [['plain', 'أبيض'], ['lines', 'مسطّر'], ['grid', 'مربعات'], ['dots', 'نقاط']];
+// حزم المتجر: تظهر لمن اشتراها. الوسوم تُرسم كبطاقة ملونة، والرموز الرياضية بلون القلم.
+const PACKS = {
+  bp_tags: ['وسوم المذاكرة', ['مهم', 'راجع', 'احفظ', 'سؤال', 'قاعدة', 'مثال', 'ملاحظة', 'امتحان'].map(t => 'tag:' + t)],
+  bp_sci: ['العلوم', ['⚛️', '🧬', '🔭', '🧲', '⚗️', '🧫', '🦠', '🌡️', '🔋', '⚡', '💧', '🌱', '🪐', '🌍', '🌋', '🧊']],
+  bp_math: ['الرياضيات', ['π', '∑', '√', '∞', '∫', '≠', '≤', '≥', '±', '÷', '×', 'Δ', 'θ', 'α', 'β', '%'].map(t => 'math:' + t)],
+};
+const TAG_C = { 'مهم': '#C23A48', 'راجع': '#1769C2', 'احفظ': '#0B7A45', 'سؤال': '#F29F05', 'قاعدة': '#8E44AD', 'مثال': '#0E7C86', 'ملاحظة': '#172029', 'امتحان': '#B9851A' };
+const PAPERS_PRO = [['cornell', 'كورنيل'], ['eng', 'هندسي'], ['mind', 'خريطة ذهنية']];
+const label = ch => ch.replace(/^(tag|math):/, '');
+const chip = (ch, attrs = '') => (ch.startsWith('tag:') ? html`<button class="bd-tag" ${raw(attrs)} style="--c:${TAG_C[label(ch)]}">${label(ch)}</button>` : ch.startsWith('math:') ? html`<button class="bd-math" ${raw(attrs)}>${label(ch)}</button>` : html`<button ${raw(attrs)}>${ch}</button>`);
 const TOOLS = [['pen', 'pen', 'قلم'], ['marker', 'marker', 'تظليل'], ['eraser', 'eraser', 'ممحاة'], ['shape', 'shapes', 'أشكال'], ['sticker', 'smile', 'ملصقات'], ['text', 'text', 'نص']];
 
 /** يفتح اللوحة. bg: صورة Blob للرسم عليها (اختياري). يعيد Blob الصورة النهائية أو null. */
@@ -52,6 +63,30 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       if (st.paper === 'lines') { for (let y = step * 2; y < H; y += step) { gb.beginPath(); gb.moveTo(0, y); gb.lineTo(W, y); gb.stroke(); } gb.strokeStyle = 'rgba(194,58,72,.35)'; gb.beginPath(); gb.moveTo(W - 90, 0); gb.lineTo(W - 90, H); gb.stroke(); }
       if (st.paper === 'grid') { for (let y = step; y < H; y += step) { gb.beginPath(); gb.moveTo(0, y); gb.lineTo(W, y); gb.stroke(); } for (let x = step; x < W; x += step) { gb.beginPath(); gb.moveTo(x, 0); gb.lineTo(x, H); gb.stroke(); } }
       if (st.paper === 'dots') for (let y = step; y < H; y += step) for (let x = step; x < W; x += step) { gb.beginPath(); gb.arc(x, y, 2.6, 0, 7); gb.fill(); }
+      const line = (x1, y1, x2, y2) => { gb.beginPath(); gb.moveTo(x1, y1); gb.lineTo(x2, y2); gb.stroke(); };
+      const note = (t, x, y) => { gb.save(); gb.font = '600 26px "IBM Plex Sans Arabic", system-ui, sans-serif'; gb.direction = 'rtl'; gb.textAlign = 'right'; gb.fillStyle = 'rgba(11,122,69,.55)'; gb.fillText(t, x, y); gb.restore(); };
+      if (st.paper === 'cornell') { // عمود الكلمات المفتاحية يميناً، والخلاصة أسفل
+        const cx = W - 300, sy = H - 300;
+        for (let y = 150; y < sy; y += step) line(0, y, W, y);
+        gb.strokeStyle = 'rgba(11,122,69,.55)'; gb.lineWidth = 3;
+        line(0, 110, W, 110); line(cx, 110, cx, sy); line(0, sy, W, sy);
+        note('العنوان والتاريخ', W - 30, 70); note('الكلمات المفتاحية', W - 30, 150); note('الملاحظات', cx - 30, 150); note('الخلاصة', W - 30, sy + 46);
+      }
+      if (st.paper === 'eng') { // ورق هندسي: خطوط دقيقة كل 18 وأعرض كل 90
+        for (let k = 18, i = 1; k < Math.max(W, H); k += 18, i++) { gb.lineWidth = i % 5 ? 1 : 2.4; gb.strokeStyle = i % 5 ? 'rgba(23,105,194,.14)' : 'rgba(23,105,194,.32)'; if (k < H) line(0, k, W, k); if (k < W) line(k, 0, k, H); }
+      }
+      if (st.paper === 'mind') { // فكرة رئيسية في الوسط وستة فروع
+        const cx = W / 2, cy = H / 2;
+        gb.setLineDash([14, 12]); gb.strokeStyle = 'rgba(11,122,69,.4)'; gb.lineWidth = 3;
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + i * Math.PI / 3, x = cx + Math.cos(a) * 380, y = cy + Math.sin(a) * 470;
+          line(cx + Math.cos(a) * 170, cy + Math.sin(a) * 110, x - Math.cos(a) * 120, y - Math.sin(a) * 70);
+          gb.beginPath(); gb.ellipse(x, y, 130, 74, 0, 0, 7); gb.stroke();
+        }
+        gb.setLineDash([]); gb.lineWidth = 4; gb.strokeStyle = 'rgba(11,122,69,.6)';
+        gb.beginPath(); gb.ellipse(cx, cy, 190, 112, 0, 0, 7); gb.stroke();
+        gb.save(); gb.font = '600 30px "IBM Plex Sans Arabic", system-ui, sans-serif'; gb.textAlign = 'center'; gb.fillStyle = 'rgba(11,122,69,.45)'; gb.fillText('الفكرة الرئيسية', cx, cy + 10); gb.restore();
+      }
     }
 
     // ---- الرسم ----
@@ -87,7 +122,21 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       c.restore();
     }
     const FONT = s => `${s}px "IBM Plex Sans Arabic", system-ui, "Noto Color Emoji", sans-serif`;
-    function stamp(c, o) { c.save(); c.font = FONT(o.s); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(o.ch, o.x, o.y); c.restore(); }
+    function stamp(c, o) {
+      c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+      if (o.ch.startsWith('tag:')) {
+        const t = label(o.ch), s = o.s * 0.42, bg = TAG_C[t] || '#0B7A45';
+        c.font = `700 ${FONT(s)}`; c.direction = 'rtl';
+        const w = c.measureText(t).width + s * 1.6, h = s * 1.9;
+        c.fillStyle = bg; c.beginPath();
+        if (c.roundRect) c.roundRect(o.x - w / 2, o.y - h / 2, w, h, h / 2); else c.rect(o.x - w / 2, o.y - h / 2, w, h);
+        c.fill();
+        c.fillStyle = bg === '#F29F05' ? '#1C2430' : '#FFFFFF'; c.fillText(t, o.x, o.y + s * 0.06);
+      } else if (o.ch.startsWith('math:')) {
+        c.font = `700 ${o.s}px Alexandria, "IBM Plex Sans Arabic", serif`; c.fillStyle = o.color || '#1C2430'; c.fillText(label(o.ch), o.x, o.y);
+      } else { c.font = FONT(o.s); c.fillText(o.ch, o.x, o.y); }
+      c.restore();
+    }
     function text(c, o) {
       c.save(); c.font = `600 ${FONT(o.s)}`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = o.color;
       const lines = o.text.split('\n');
@@ -106,7 +155,7 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     ink.onpointerdown = e => {
       if (pid !== null) return; // إصبع ثانٍ لا يرسم
       const p = at(e);
-      if (st.tool === 'sticker') { commit({ t: 'stamp', ch: st.sticker, x: p[0], y: p[1], s: st.size * 9 + 40 }); return; }
+      if (st.tool === 'sticker') { commit({ t: 'stamp', ch: st.sticker, color: st.color, x: p[0], y: p[1], s: st.size * 9 + 40 }); return; }
       if (st.tool === 'text') { write(p); return; }
       pid = e.pointerId; ink.setPointerCapture(pid);
       cur = st.tool === 'shape' ? { t: 'shape', kind: st.shape, color: st.color, size: Math.max(3, st.size), fill: st.fill, a: p, b: p } : { t: 'stroke', tool: st.tool, color: st.color, size: st.size, pts: [p] };
@@ -134,8 +183,8 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       const t = st.tool, sizes = SIZES.map(([s, l]) => html`<button class="bd-size" data-s="${s}" aria-label="${l}" aria-pressed="${s === st.size ? 'true' : 'false'}"><i style="width:${Math.min(26, s + 4)}px;height:${Math.min(26, s + 4)}px"></i></button>`);
       const colors = COLORS.map(c => html`<button class="bd-sw" data-c="${c}" aria-label="لون" aria-pressed="${c === st.color ? 'true' : 'false'}" style="--c:${c}"></button>`);
       put($('#ctx', d), html`${t === 'shape' ? html`<button class="bd-pick" id="pk">${shapeIcon(st.shape)}<span>${SHAPES.find(s => s[0] === st.shape)[1]}</span></button><button class="bd-fill" id="fl" aria-pressed="${st.fill ? 'true' : 'false'}">${st.fill ? 'مصمت' : 'إطار'}</button>` : ''}
-        ${t === 'sticker' ? html`<button class="bd-pick" id="pk"><span class="bd-emo">${st.sticker}</span><span>اختر ملصقاً</span></button>` : ''}
-        ${t === 'eraser' || t === 'sticker' ? '' : html`<div class="bd-row">${colors}</div>`}<div class="bd-row">${sizes}</div>`);
+        ${t === 'sticker' ? html`<button class="bd-pick" id="pk"><span class="bd-emo">${label(st.sticker)}</span><span>اختر ملصقاً</span></button>` : ''}
+        ${t === 'eraser' || (t === 'sticker' && !st.sticker.startsWith('math:')) ? '' : html`<div class="bd-row">${colors}</div>`}<div class="bd-row">${sizes}</div>`);
       $$('[data-c]', d).forEach(b => { b.onclick = () => { st.color = b.dataset.c; ctx(); }; });
       $$('[data-s]', d).forEach(b => { b.onclick = () => { st.size = +b.dataset.s; ctx(); }; });
       $('#fl', d)?.addEventListener('click', () => { st.fill = !st.fill; ctx(); });
@@ -147,7 +196,8 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       $$('[data-sh]', pop).forEach(b => { b.onclick = () => { st.shape = b.dataset.sh; closePop(); ctx(); }; });
     }
     function stickers() {
-      put(pop, html`${Object.entries(STICKERS).map(([g2, list]) => html`<h4>${g2}</h4><div class="bd-emos">${list.map(e => html`<button data-e="${e}">${e}</button>`)}</div>`)}<p class="mut sm">اضغط على الرسم حيث تريد وضع الملصق. الحجم من الأزرار أسفل.</p>`);
+      const mine = Object.entries(PACKS).filter(([id]) => owns(id)).map(([, g2]) => g2), more = Object.entries(PACKS).filter(([id]) => !owns(id)).map(([, [n]]) => n);
+      put(pop, html`${[...mine, ...Object.entries(STICKERS)].map(([g2, list]) => html`<h4>${g2}</h4><div class="bd-emos">${list.map(e => chip(e, `data-e="${e}"`))}</div>`)}<p class="mut sm">اضغط على الرسم حيث تريد وضع الملصق. الحجم من الأزرار أسفل.</p>${more.length ? html`<p class="mut sm">${icon('lock', 'sm')} حزم إضافية في المتجر، قسم أدوات الدراسة: ${more.join('، ')}.</p>` : ''}`);
       pop.classList.remove('hide');
       $$('[data-e]', pop).forEach(b => { b.onclick = () => { st.sticker = b.dataset.e; closePop(); ctx(); }; });
     }
@@ -163,7 +213,7 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     $('#un', d).onclick = () => { if (ops.length) { undone.push(ops.pop()); rebuild(); sync(); } };
     $('#re', d).onclick = () => { if (undone.length) { ops.push(undone.pop()); rebuild(); sync(); } };
     $('#pp', d)?.addEventListener('click', () => {
-      put(pop, html`<div class="bd-grid">${PAPERS.map(([k, l]) => html`<button data-p="${k}" aria-pressed="${k === st.paper ? 'true' : 'false'}"><i class="bd-paper p-${k}"></i><span>${l}</span></button>`)}</div>`);
+      put(pop, html`<div class="bd-grid">${[...PAPERS, ...(owns('bp_paper') ? PAPERS_PRO : [])].map(([k, l]) => html`<button data-p="${k}" aria-pressed="${k === st.paper ? 'true' : 'false'}"><i class="bd-paper p-${k}"></i><span>${l}</span></button>`)}</div>${owns('bp_paper') ? '' : html`<p class="mut sm">${icon('lock', 'sm')} ورق كورنيل والهندسي والخريطة الذهنية في المتجر، حزمة «أوراق الدراسة».</p>`}`);
       pop.classList.toggle('hide');
       $$('[data-p]', pop).forEach(b => { b.onclick = () => { st.paper = b.dataset.p; paper(); closePop(); }; });
     });
