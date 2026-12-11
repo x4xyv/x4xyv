@@ -4,4 +4,6 @@
     <string name="title_activity_main">مدار للدراسة</string>
     <string name="package_name">com.x4xyv.madar</string>
     <string name="custom_url_scheme">com.x4xyv.madar</string>
+    <string name="guard_name">مدار: حجب التطبيقات في التركيز العميق</string>
+    <string name="guard_desc">أثناء جلسة التركيز العميق فقط: إن فتحت تطبيقاً حجبته، مثل فيسبوك أو تيك توك، يعيدك مدار إلى جلستك حتى تنهيها أو تلغيها. تعرف الخدمة اسم التطبيق المفتوح فقط، ولا تقرأ محتوى الشاشة ولا ما تكتبه، ولا ترسل شيئاً إلى أي مكان.</string>
 </resources>

@@ -21,13 +21,14 @@ let sounds = 0; w.AudioContext = class { state = 'running'; currentTime = 0; res
 
 // ---- هاتف مزيّف ----
 const calls = [], lis = {}, fire = async (p, e, d) => { for (const f of lis[`${p}.${e}`] || []) await f(d); };
-const pending = new Map([[7, { id: 7 }], [1, { id: 1 }], [1004, { id: 1004 }]]), shown = new Map(), disk = new Map(); let grant = 'prompt', pushReady = true;
+const pending = new Map([[7, { id: 7 }], [1, { id: 1 }], [1004, { id: 1004 }]]), shown = new Map(), disk = new Map(); let grant = 'prompt', pushReady = true, guardEnabled = false;
 const rec1 = (p, m, f) => async a => { calls.push([`${p}.${m}`, a]); return f?.(a); };
 const plug = (p, o) => ({ addListener: (e, f) => { (lis[`${p}.${e}`] ??= []).push(f); return { remove() {} }; }, ...Object.fromEntries(Object.entries(o).map(([m, f]) => [m, rec1(p, m, f)])) });
 globalThis.Capacitor = w.Capacitor = { isNativePlatform: () => true, Plugins: {
   App: plug('App', { minimizeApp: null }), SystemBars: plug('SystemBars', { setStyle: null }), Share: plug('Share', { share: null }), Clipboard: plug('Clipboard', { write: null }),
   Filesystem: plug('Filesystem', { writeFile: a => { disk.set(a.path, Buffer.from(a.data, 'base64')); return { uri: 'file:///cache/' + a.path }; }, appendFile: a => { disk.set(a.path, Buffer.concat([disk.get(a.path), Buffer.from(a.data, 'base64')])); } }),
-  Madar: plug('Madar', { info: () => ({ push: pushReady }), awake: null, landscape: null, paint: null, settings: null, open: null, save: () => ({ saved: true }), print: () => { printed.push(document.body.className); } }),
+  Madar: plug('Madar', { info: () => ({ push: pushReady }), awake: null, landscape: null, paint: null, settings: null, open: null, save: () => ({ saved: true }), print: () => { printed.push(document.body.className); },
+    guard: () => ({ enabled: guardEnabled }), guardStatus: () => ({ enabled: guardEnabled }), guardSettings: () => { guardEnabled = true; }, apps: () => ({ apps: [{ pkg: 'com.facebook.katana', label: 'Facebook' }, { pkg: 'com.google.android.youtube', label: 'YouTube' }, { pkg: 'com.supercell.clashroyale', label: 'Clash Royale' }] }) }),
   PushNotifications: plug('PushNotifications', { register: () => { if (!pushReady) throw new Error('app crash: Firebase not initialized'); setTimeout(() => fire('PushNotifications', 'registration', { value: 'android-token' }), 5); } }),
   LocalNotifications: plug('LocalNotifications', {
     checkPermissions: () => ({ display: grant }), requestPermissions: () => ({ display: (grant = 'granted') }),
@@ -60,11 +61,14 @@ t('منبّهات حساب سابق أُلغيت عند عدم وجود حساب
 
 // رابط رمز الدخول من البوت والتطبيق مفتوح على شاشة الدخول
 await fire('App', 'appUrlOpen', { url: 'http://localhost/#/link/ABCD2345' }); await sleep(300);
-t('رابط رمز الدخول من تيليغرام يصل إلى شاشة الدخول', $('#tg')?.textContent.includes('أكمل الدخول') && sessionStorage.getItem('linkCode') === 'ABCD2345', $('#tg')?.textContent);
+t('رابط رمز الدخول من تيليغرام يصل إلى شاشة الدخول', $('.auth form [name=c]')?.value === 'ABCD2345' && sessionStorage.getItem('linkCode') === 'ABCD2345', $('.auth form [name=c]')?.value);
 await fire('App', 'appUrlOpen', { url: 'https://evil.example/#/link/EEEE2345' }); t('رابط موقع آخر لا يُقبل', sessionStorage.getItem('linkCode') === 'ABCD2345'); sessionStorage.removeItem('linkCode'); location.hash = '#/';
 await fire('App', 'backButton', { canGoBack: true }); t('الرجوع في شاشة الدخول يصغّر التطبيق', did('App.minimizeApp').length === 1);
 
-await click('[data-m=up]', 100); await submit($('.auth form'), { email: `nt${Date.now()}@t.co`, pass: 'secret12' }, 1500);
+const EMAIL = `nt${Date.now()}@t.co`, AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake';
+const su = await (await nodeFetch(AUTH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: 'secret12', returnSecureToken: true }) })).json();
+await admin('users/' + su.localId, { settings: {}, fcmTokens: [], seen: new Date(), telegram: { id: 7001, username: 'zainab_t', name: 'زينب', at: new Date() } }); // يكتبه البوت عند الدخول برمزه
+{ const fb = await import(PUB + '/js/fb.js'); await fb.authApi.signInWithEmailAndPassword(fb.auth, EMAIL, 'secret12'); await sleep(1500); }
 await until(() => $('.auth [name=name]')); await submit($('.auth form'), { name: 'زينب', grade: 'السادس الإعدادي', province: 'بغداد' }, 1500);
 await until(() => st.S.me && $('#view')); const uid = st.S.uid; await sleep(600);
 t('لا يطلب رمز الإشعارات قبل الإذن', !did('PushNotifications.register').length);
@@ -115,6 +119,31 @@ const dlg = $('dialog.sheet'); await click('#sh', 200); t('المشاركة بن
 await fire('App', 'backButton', { canGoBack: true }); t('زر الرجوع يغلق النافذة ولا يغادر الصفحة', dlg && !$('dialog.sheet') && location.hash === '#/timer');
 t('لا منبّهات بعد الحفظ', !mins().length); t('الشاشة تعود إلى إعدادها عند مغادرة المؤقت', (await visit('#/'), did('Madar.awake').at(-1)[1].on === false));
 
+// ---- حجب التطبيقات في التركيز العميق ----
+const FIVE = ['com.facebook.katana', 'com.facebook.orca', 'com.instagram.android', 'com.zhiliaoapp.musically', 'com.snapchat.android'];
+const lastGuard = () => did('Madar.guard').at(-1)?.[1];
+t('لا حجب في الجلسة العادية', !did('Madar.guard').some(c => c[1].on));
+await visit('#/block'); t('صفحة الحجب تطلب تفعيل الخدمة', !!$('#set') && $('#view').textContent.includes('فعّل الحجب'));
+await click('#set', 100); t('الزر يفتح إعدادات إمكانية الوصول', did('Madar.guardSettings').length === 1);
+document.dispatchEvent(new w.Event('visibilitychange')); await sleep(400);
+t('وبعد العودة: الحجب يعمل', $('#view').textContent.includes('الحجب يعمل على هذا الهاتف') && !$('#set'));
+await click('#add', 600); t('اختيار من تطبيقات الهاتف دون المحجوبة أصلاً', $$('dialog .apps input').length === 2 && !$('dialog .apps input[value="com.facebook.katana"]'));
+$('dialog .apps input[value="com.google.android.youtube"]').checked = true; await click('dialog #ok', 900);
+t('حُفظت القائمة المضافة', JSON.stringify(st.S.priv.settings.blockExtra) === '["com.google.android.youtube"]' && $('#view').textContent.includes('YouTube'));
+await admin(`profiles/${uid}`, { stars: 600 }, true); await sleep(500);
+await ops.startSession(uid, { subject: 'الكيمياء', mode: 'timer', focus: 'deep', planSec: 3600 });
+await until(() => lastGuard()?.on, 40);
+const g1 = lastGuard(); t('التركيز العميق يشغّل الحجب بالخمسة وما أضافه الطالب', g1?.on && FIVE.every(x => g1.apps.includes(x)) && g1.apps.includes('com.google.android.youtube') && g1.until > Date.now() + 3600e3, g1);
+await visit('#/');
+{ const ev = new w.Event('madarblocked'); Object.assign(ev, { pkg: 'com.facebook.katana', label: 'Facebook' }); w.dispatchEvent(ev); await sleep(400); }
+t('فتح تطبيق محجوب يعيد إلى المؤقت برسالة', location.hash === '#/timer' && $('#toast').textContent.includes('Facebook محجوب'), [location.hash, $('#toast').textContent]);
+await visit('#/block'); await click('[data-free=tiktok]', 300); await click('dialog [data-yes]', 1500);
+t('إخراج تيك توك بخمسين نجمة', JSON.stringify(st.S.me.freeApps) === '["tiktok"]' && st.S.me.stars === 550, [st.S.me.freeApps, st.S.me.stars]);
+await until(() => !lastGuard()?.apps.includes('com.zhiliaoapp.musically'), 30);
+t('ويزول من الحجب في الجلسة الجارية', lastGuard().on && !lastGuard().apps.includes('com.zhiliaoapp.musically') && lastGuard().apps.includes('com.instagram.android'), lastGuard());
+await ops.cancelSession(uid); await until(() => lastGuard()?.on === false, 40);
+t('إلغاء الجلسة يوقف الحجب', lastGuard()?.on === false && lastGuard().apps.length === 0, lastGuard());
+
 // ---- تحدي البوت ----
 const now = () => Math.floor((Date.now() + ops.clock.offset) / 1000); await admin('config/bot', { beat: new Date() });
 await admin('challenges/current', { status: 'active', challengeId: 'cn1', endAtUnix: now() + 900, joinUntilUnix: now() + 600, durationSeconds: 3000, count: 3, nextAtUnix: now() + 1500 }); await sleep(800);
@@ -149,5 +178,5 @@ await visit('#/themes'); await click('[data-id=darkcard]', 300); await click('[d
 grant = 'denied'; await setHidden(true); await setHidden(false); await sleep(200); t('منع الإشعارات من إعدادات الهاتف يظهر في حسابي', $('#view').textContent.includes('متوقفة من إعدادات الهاتف'));
 grant = 'granted'; pushReady = false; await setHidden(true); await setHidden(false); await sleep(400); document.dispatchEvent(new w.Event('x')); st.emit('priv'); await sleep(100); t('دون google-services: لا انهيار، والنص صادق', $('#view').textContent.includes('رسائل البوت تجدها في التبليغات'));
 await visit('#/tube/abcdefghijk'); await until(() => $('#hp')); await click('#hp', 200); t('لا دخول إلى يوتيوب لا يفيد التطبيق', $('#er .yerr') && !$('#er').innerHTML.includes('accounts.google'));
-await visit('#/me'); await click('#out', 1500); t('الخروج يحذف رمز الجهاز ويلغي المنبّهات', await until(() => $('.auth form')) && pending.size === 1 && pending.has(7), [...pending.keys()]);
+await visit('#/me'); await click('#out', 300); await click('dialog [data-yes]', 1500); t('الخروج يحذف رمز الجهاز ويلغي المنبّهات', await until(() => $('.auth form')) && pending.size === 1 && pending.has(7), [...pending.keys()]);
 out(`\n${ok} passed, ${bad} failed, errors ${errs.length}`); process.exit(bad || errs.length ? 1 : 0);

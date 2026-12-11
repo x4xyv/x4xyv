@@ -2,9 +2,13 @@ package com.x4xyv.madar;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
@@ -19,6 +23,7 @@ import android.provider.Settings;
 import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -31,6 +36,12 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** ما تحتاجه الواجهة من الهاتف ولا توفره إضافات Capacitor الرسمية. تستدعيه public/js/native.js. */
 @CapacitorPlugin(name = "Madar")
@@ -92,6 +103,77 @@ public class MadarPlugin extends Plugin {
         super.handleOnConfigurationChanged(config);
         // Capacitor يعيد لون النافذة الأصلي عند تدوير الشاشة
         getActivity().getWindow().getDecorView().post(this::repaint);
+    }
+
+    // ---- حجب التطبيقات في التركيز العميق (FocusGuard) ----
+
+    /** on: الجلسة العميقة جارية. apps: حزم التطبيقات المحجوبة. until: وقت يتوقف بعده الحجب وحده. */
+    @PluginMethod
+    public void guard(PluginCall call) {
+        Set<String> apps = new HashSet<>();
+        JSArray list = call.getArray("apps", new JSArray());
+        for (int i = 0; i < list.length(); i++) {
+            String pkg = list.optString(i, "");
+            if (!pkg.isEmpty()) {
+                apps.add(pkg);
+            }
+        }
+        boolean on = call.getBoolean("on", false);
+        long until = call.getDouble("until", 0.0).longValue();
+        SharedPreferences prefs = getContext().getSharedPreferences(FocusGuard.PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("on", on && !apps.isEmpty()).putStringSet("apps", apps).putLong("until", until).apply();
+        call.resolve(new JSObject().put("enabled", guardEnabled()));
+    }
+
+    /** هل فعّل الطالب خدمة الحجب في إعدادات إمكانية الوصول؟ */
+    @PluginMethod
+    public void guardStatus(PluginCall call) {
+        call.resolve(new JSObject().put("enabled", guardEnabled()));
+    }
+
+    @PluginMethod
+    public void guardSettings(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("إعدادات إمكانية الوصول غير متاحة في هذا الهاتف.", "NO_APP");
+        }
+    }
+
+    private boolean guardEnabled() {
+        String on = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        ComponentName me = new ComponentName(getContext(), FocusGuard.class);
+        return on != null && (on.contains(me.flattenToString()) || on.contains(me.flattenToShortString()));
+    }
+
+    /** التطبيقات المثبتة التي تظهر في قائمة التطبيقات، ليختار الطالب ما يحجبه. */
+    @PluginMethod
+    public void apps(PluginCall call) {
+        execute(() -> {
+            PackageManager pm = getContext().getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+            Set<String> seen = new HashSet<>();
+            List<JSONObject> rows = new ArrayList<>();
+            for (ResolveInfo r : found) {
+                String pkg = r.activityInfo.packageName;
+                if (pkg.equals(getContext().getPackageName()) || !seen.add(pkg)) {
+                    continue;
+                }
+                try {
+                    rows.add(new JSONObject().put("pkg", pkg).put("label", String.valueOf(r.loadLabel(pm))));
+                } catch (JSONException e) {
+                    // يُتخطى
+                }
+            }
+            rows.sort((a, b) -> a.optString("label").compareToIgnoreCase(b.optString("label")));
+            JSArray out = new JSArray();
+            for (JSONObject row : rows) {
+                out.put(row);
+            }
+            call.resolve(new JSObject().put("apps", out));
+        });
     }
 
     /** صفحة إشعارات التطبيق في إعدادات الهاتف. */

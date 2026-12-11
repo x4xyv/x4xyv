@@ -3,8 +3,8 @@ import { APP } from '../config.js';
 import { native } from '../native.js';
 import { ensureAccount, requestLink, OpError } from '../ops.js';
 import { GRADES, PROVINCES } from '../econ.js';
-import { $, html, put, icon, busy, toast, orbit, field, readForm } from '../ui.js';
-import { db, doc, onSnapshot } from '../fb.js';
+import { $, html, put, icon, busy, orbit, field, readForm } from '../ui.js';
+import { db, doc, onSnapshot, setDoc, serverTimestamp } from '../fb.js';
 
 export const AVATARS = ['🧑‍🚀', '👨‍🎓', '👩‍🎓', '🧕', '👨‍🔬', '👩‍⚕️', '🦁', '🦊', '🐼', '🦉', '🌙', '⭐', '🚀', '🪐', '📚', '⚽'];
 
@@ -23,61 +23,78 @@ export async function useBotCode(uid, code) {
   });
 }
 
+// الدخول برمز البوت وحده (2.4). حسابك في تيليغرام هو حسابك في مدار.
+// Google بعد ربطه من «حسابي» طريق ثانٍ إلى الحساب نفسه، وعلى الموقع فقط.
 export function signIn(root) {
-  let mode = 'in';
-  const code = sessionStorage.getItem('linkCode');
-  const draw = () => {
-    const up = mode === 'up';
-    put(root, html`<div class="auth">${orbit(.68, { size: 170, inner: icon('clock') })}<div><h1>${APP.name}</h1><p class="mut">${APP.tagline}</p></div>
-      <button class="btn pri big" id="tg">${icon('tg')}${code ? 'أكمل الدخول من تيليغرام' : 'الدخول برمز من البوت'}</button>
-      <div class="seg" role="tablist"><button role="tab" aria-selected="${!up}" data-m="in">دخول بالبريد</button><button role="tab" aria-selected="${up}" data-m="up">حساب جديد</button></div>
-      <form class="form"><label class="fld"><span>البريد الإلكتروني</span><input name="email" type="email" required dir="ltr" autocomplete="email"></label>
-        <label class="fld"><span>كلمة المرور</span><input name="pass" type="password" required minlength="6" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
-        <button class="btn block">${up ? 'إنشاء حساب' : 'دخول'}</button></form>
-      ${APP.googleSignIn && !native ? html`<button class="btn" id="gg">الدخول بحساب Google</button>` : ''}
-      <div class="row sb"><button class="btn s" id="guest">تجربة كضيف</button>${up ? '' : html`<button class="btn s" id="forgot">نسيت كلمة المرور</button>`}</div>
-      <p class="mut sm">بالدخول أنت توافق على <a href="/policy.html">القواعد وسياسة الخصوصية</a>.</p></div>`);
-    root.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { mode = b.dataset.m; draw(); }; });
-    $('form', root).onsubmit = e => {
-      e.preventDefault();
-      const { email, pass } = Object.fromEntries(new FormData(e.target));
-      busy(e.submitter, () => (up ? A.createUserWithEmailAndPassword : A.signInWithEmailAndPassword)(auth, email, pass));
-    };
-    $('#guest', root).onclick = e => busy(e.target, () => A.signInAnonymously(auth));
-    $('#gg', root)?.addEventListener('click', e => busy(e.target, () => A.signInWithPopup(auth, new A.GoogleAuthProvider())));
-    $('#forgot', root)?.addEventListener('click', e => {
-      const email = $('[name=email]', root).value.trim();
-      if (!email) { toast('اكتب بريدك أولاً.', true); return; }
-      busy(e.target, () => A.sendPasswordResetEmail(auth, email), 'إن كان البريد مسجلاً فستصلك رسالة لتغيير كلمة المرور.');
-    });
-    $('#tg', root).onclick = () => codeScreen(root, draw, code);
-  };
-  draw();
-}
-
-function codeScreen(root, back, code = '') {
-  put(root, html`<div class="auth">${orbit(.3, { size: 150, inner: icon('tg') })}<h1>رمز الدخول</h1>
-    <p class="mut">افتح البوت واضغط «تطبيق مدار» ثم «رمز الدخول». الرمز من 8 خانات ويعمل 10 دقائق.</p>
-    <a class="btn" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">${icon('tg')}فتح البوت</a>
-    <form class="form"><label class="fld"><span>الرمز</span><input name="c" dir="ltr" required maxlength="8" minlength="8" autocapitalize="characters" autocomplete="one-time-code" value="${code}"></label><button class="btn pri block">دخول</button></form>
-    <button class="btn" id="b">رجوع</button></div>`);
-  $('#b', root).onclick = back;
+  const code = sessionStorage.getItem('linkCode') || '';
+  const gg = APP.googleSignIn && !native;
+  put(root, html`<div class="auth">${orbit(.68, { size: 150, inner: icon('tg') })}<div><h1>${APP.name}</h1><p class="mut">${APP.tagline}</p></div>
+    <section class="card stack signin"><h2>الدخول برمز من البوت</h2>
+      <ol class="steps"><li><b>افتح بوت مدار</b><small>واشترك في قناته إن طلب منك ذلك.</small></li><li><b>اضغط «تطبيق مدار» ثم «رمز الدخول»</b><small>رمز من 8 خانات يعمل 10 دقائق.</small></li><li><b>اكتب الرمز هنا</b><small>حسابك في تيليغرام هو حسابك في مدار.</small></li></ol>
+      <a class="btn block" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح البوت</a>
+      <form class="form"><label class="fld"><span>رمز الدخول</span><input name="c" dir="ltr" required maxlength="8" minlength="8" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" value="${code}"></label><button class="btn pri big block">دخول</button></form></section>
+    ${gg ? html`<button class="btn" id="gg">الدخول بحساب Google المرتبط</button>` : ''}
+    <p class="mut sm">كان لك حساب بالبريد أو كضيف؟ الدخول أصبح برمز البوت فقط، والحسابات غير المرتبطة بتيليغرام لم تعد تعمل.</p>
+    <p class="mut sm">بالدخول أنت توافق على <a href="/policy.html">القواعد وسياسة الخصوصية</a>.</p></div>`);
   $('form', root).onsubmit = e => {
     e.preventDefault();
-    const c = e.target.elements.c.value.trim().toUpperCase();
-    busy(e.submitter, async () => {
-      // حساب مؤقت يحمل الطلب، ثم نستبدله بالحساب المرتبط بتيليغرام
-      codeLogin.on = true;
-      try {
-        if (!auth.currentUser) await A.signInAnonymously(auth);
-        const r = await useBotCode(auth.currentUser.uid, c);
-        sessionStorage.removeItem('linkCode');
-        if (r !== 'linked') await A.signInWithCustomToken(auth, r);
-      } finally { codeLogin.on = false; }
-    });
+    busy(e.submitter, () => codeIn(e.target.elements.c.value.trim().toUpperCase()));
   };
+  $('#gg', root)?.addEventListener('click', e => busy(e.currentTarget, googleIn));
+}
+
+/** يرسل الرمز من حساب مؤقت جديد دائماً: الحساب القديم غير المرتبط لا يُربط بعد اليوم. */
+async function codeIn(c) {
+  codeLogin.on = true;
+  try {
+    if (auth.currentUser) await A.signOut(auth);
+    await A.signInAnonymously(auth);
+    const r = await useBotCode(auth.currentUser.uid, c);
+    sessionStorage.removeItem('linkCode');
+    if (r !== 'linked') await A.signInWithCustomToken(auth, r);
+  } catch (e) {
+    if (auth.currentUser?.isAnonymous) await A.signOut(auth).catch(() => {});
+    throw e;
+  } finally { codeLogin.on = false; }
+}
+
+/** Google لمن ربطه من «حسابي». حساب Google جديد لا يصنع حساباً في مدار. */
+async function googleIn() {
+  const r = await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+  if (A.getAdditionalUserInfo(r)?.isNewUser) {
+    await r.user.delete().catch(() => A.signOut(auth));
+    throw new OpError('حساب Google هذا غير مرتبط بحساب في مدار. ادخل برمز البوت، ثم اربط Google من «حسابي».');
+  }
 }
 export const codeLogin = { on: false };
+
+/** حساب لم يُربط بتيليغرام: لا يعمل بعد 2.4، والدخول من جديد برمز البوت. */
+export function cutoff(root) {
+  put(root, html`<div class="auth">${orbit(.2, { size: 140, inner: icon('tg') })}<div><h1>الدخول أصبح برمز البوت</h1>
+    <p class="mut">هذا الحساب غير مرتبط بتيليغرام، والحسابات غير المرتبطة لم تعد تعمل في مدار.</p></div>
+    <section class="card stack"><p>ادخل برمز من بوت مدار، فيصبح حسابك في تيليغرام حسابك في التطبيق. إن كنت ربطت تيليغرام بحساب آخر من قبل فستدخل إليه.</p>
+      <button class="btn pri big block" id="go">${icon('tg', 'sm')}الدخول برمز البوت</button></section>
+    <a class="btn s" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">فتح البوت</a></div>`);
+  $('#go', root).onclick = () => A.signOut(auth);
+}
+
+/** من غادر قناة البوت الرئيسية يتوقف عنده التطبيق حتى يعود، كما في البوت. */
+export function channelGate(uid, name) {
+  if (document.getElementById('gate')) return;
+  const g = document.createElement('div');
+  g.id = 'gate'; g.className = 'auth gate'; g.setAttribute('role', 'alertdialog'); g.setAttribute('aria-modal', 'true');
+  put(g, html`${orbit(.4, { size: 140, inner: icon('tg') })}<div><h1>انضم إلى قناة مدار</h1>
+    <p class="mut">الاشتراك في القناة الرئيسية شرط لاستعمال التطبيق والبوت. غادرتها، فتوقف التطبيق عندك حتى تعود إليها.</p></div>
+    <section class="card stack gate-card"><a class="btn pri big block" href="https://t.me/${name}" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح القناة @${name}</a>
+      <button class="btn block" id="chk">انضممت، تحقق</button><small class="mut">يتحقق البوت من اشتراكك خلال ثوانٍ.</small></section>`);
+  document.body.append(g);
+  $('#chk', g).onclick = e => busy(e.currentTarget, async () => {
+    await setDoc(doc(db, 'subChecks', uid), { at: serverTimestamp() });
+    await new Promise(r => setTimeout(r, 6000));
+    if (document.getElementById('gate')) throw new OpError('لم يجد البوت اشتراكك بعد. انضم إلى القناة ثم أعد المحاولة.');
+  });
+}
+export const openGate = () => document.getElementById('gate')?.remove();
 
 export function setup(root, user, done) {
   if (codeLogin.on) return; // الحساب المؤقت أثناء الدخول بالرمز لا يحتاج ملفاً

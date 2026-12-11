@@ -1,23 +1,40 @@
 import { S, on, botOnline } from '../store.js';
 import { auth, authApi as A } from '../fb.js';
 import { APP } from '../config.js';
-import { $, html, put, head, icon, busy, dateStr } from '../ui.js';
+import { OpError } from '../ops.js';
+import { $, html, put, head, icon, busy, ask, dateStr } from '../ui.js';
 import { back } from '../parts.js';
-import { useBotCode } from './auth.js';
+import { native } from '../native.js';
+
+// الدخول إلى مدار برمز البوت فقط منذ 2.4، فكل حساب يعمل هنا مرتبط بتيليغرام ولا يُفك ربطه.
+// Google طريق ثانٍ إلى الحساب نفسه، يربطه الطالب من هنا ويدخل به من الموقع.
+const google = () => auth.currentUser?.providerData.find(p => p.providerId === 'google.com');
 
 export default async function (root, _a, { off }) {
   const draw = () => {
-    const t = S.priv?.telegram, code = sessionStorage.getItem('linkCode') || '';
-    put(root, html`${back('#/me', 'حسابي')}${head('ربط تيليغرام')}<div class="stack">${t ? html`<section class="card stack"><div class="row nw">${icon('check', 'ok')}<div><h2>حسابك مرتبط</h2><p class="mut">${t.username ? `@${t.username}` : t.name || ''}${t.at ? `، منذ ${dateStr(t.at)}` : ''}</p></div></div><p>نقاط تحديات البوت تُضاف إلى نجومك، وتنبيهاتك تصلك في تيليغرام. لفك الربط اضغط «تطبيق مدار» في البوت ثم «فك الربط».</p></section>`
-      : html`<section class="card stack"><p>عند الربط تنتقل نقاطك في البوت إلى نجومك، وتشارك في تحدياته من التطبيق، وتصلك نتائجك في تيليغرام.</p><ol style="padding-inline-start:22px"><li>افتح البوت واضغط «تطبيق مدار».</li><li>اضغط «رمز الدخول».</li><li>اكتب الرمز هنا.</li></ol>
-        ${botOnline() ? '' : html`<p class="note b">البوت غير متصل الآن. سيعمل الربط عند تشغيله.</p>`}<a class="btn" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح البوت</a>
-        <form class="form"><label class="fld"><span>الرمز</span><input name="c" dir="ltr" required minlength="8" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" value="${code}"></label><button class="btn pri">ربط الحساب</button></form></section>`}</div>`);
-    $('form', root)?.addEventListener('submit', e => {
-      e.preventDefault();
-      busy(e.submitter, async () => { const r = await useBotCode(S.uid, e.target.elements.c.value.trim().toUpperCase()); sessionStorage.removeItem('linkCode'); if (r !== 'linked') await A.signInWithCustomToken(auth, r); }, 'تم الربط.');
+    const t = S.priv?.telegram, g = google(), gg = APP.googleSignIn && !native;
+    put(root, html`${back('#/me', 'حسابي')}${head('تيليغرام والدخول')}<div class="stack">
+      <section class="card stack"><div class="row nw">${icon(t ? 'check' : 'tg', t ? 'ok' : '')}<div><h2>${t ? 'حسابك مرتبط بتيليغرام' : 'بانتظار الربط'}</h2><p class="mut">${t ? html`${t.username ? `@${t.username}` : t.name || ''}${t.at ? `، منذ ${dateStr(t.at)}` : ''}` : 'يكتمل الربط عندما يرد البوت.'}</p></div></div>
+        <p>نقاط تحديات البوت تُضاف إلى نجومك، وتنبيهاتك تصلك في تيليغرام. الدخول إلى مدار برمز البوت فقط، فلا يُفك هذا الربط.</p>
+        ${botOnline() ? '' : html`<p class="note b">البوت غير متصل الآن. رموز الدخول تعمل عند تشغيله.</p>`}</section>
+      <section class="card stack"><h2>طرق الدخول</h2>
+        <div class="li">${icon('tg')}<span class="grow">رمز من بوت مدار<small>اضغط «تطبيق مدار» ثم «رمز الدخول» في البوت، على أي جهاز.</small></span><span class="tag k">أساسي</span></div>
+        ${gg ? html`<div class="li">${icon('user')}<span class="grow">حساب Google<small>${g ? `${g.email || ''}. تدخل به من موقع مدار.` : 'اربطه لتدخل به من الموقع دون رمز.'}</small></span>${g ? html`<button class="btn s" id="gun">فك</button>` : html`<button class="btn s pri" id="gin">ربط</button>`}</div>` : ''}
+        <a class="btn" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح البوت</a></section></div>`);
+    $('#gin', root)?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      try { await A.linkWithPopup(auth.currentUser, new A.GoogleAuthProvider()); } catch (x) {
+        if (x.code === 'auth/credential-already-in-use' || x.code === 'auth/email-already-in-use') throw new OpError('حساب Google هذا مستعمل في حساب آخر. اختر حساباً غيره.');
+        throw x;
+      }
+      draw();
+    }, 'رُبط حساب Google.'));
+    $('#gun', root)?.addEventListener('click', async e => {
+      const b = e.currentTarget;
+      if (!(await ask('فك ربط Google؟', 'لن تستطيع الدخول به بعد الآن. يبقى الدخول برمز البوت.', 'فك الربط', true))) return;
+      busy(b, async () => { await A.unlink(auth.currentUser, 'google.com'); draw(); }, 'فُك ربط Google.');
     });
   };
   draw();
-  let was = !!S.priv?.telegram;
-  off(on('priv', () => { if (!!S.priv?.telegram !== was) { was = !was; draw(); } }));
+  let was = JSON.stringify(S.priv?.telegram || null);
+  off(on('priv', () => { const n = JSON.stringify(S.priv?.telegram || null); if (n !== was) { was = n; draw(); } }));
 }

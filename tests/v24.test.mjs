@@ -10,7 +10,7 @@ const eq = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; e
 const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : typeof v === 'boolean' ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: v };
 const admin = async (path, d, merge = true) => { const m = merge ? '?' + Object.keys(d).map(k => `updateMask.fieldPaths=${k}`).join('&') : ''; const r = await fetch(`${H}/v1/projects/${PROJECT}/databases/(default)/documents/${path}${m}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: enc(d).mapValue.fields }) }); if (!r.ok) throw new Error(await r.text()); };
 const P = async u => (await getDoc(O.R.profile(u))).data();
-const user = async (n, info = {}) => { const c = await A.createUserWithEmailAndPassword(auth, `${n}${Date.now()}@t.co`, 'secret12'); const u = { uid: c.user.uid, email: c.user.email }; await O.ensureAccount(u.uid, { name: n, grade: 'السادس الإعدادي', province: 'بغداد', ...info }); return u; };
+const user = async (n, info = {}) => { const c = await A.createUserWithEmailAndPassword(auth, `${n}${Date.now()}@t.co`, 'secret12'); const u = { uid: c.user.uid, email: c.user.email }; await admin(`users/${u.uid}`, { settings: {}, fcmTokens: [], seen: new Date(), telegram: { id: 7001, username: 't', name: 'طالب', at: new Date() } }, false); await O.ensureAccount(u.uid, { name: n, grade: 'السادس الإعدادي', province: 'بغداد', ...info }); return u; };
 const as = u => A.signInWithEmailAndPassword(auth, u.email, 'secret12');
 const CTL = { off: [], soon: [], maint: false, maintMsg: '', closed: false, ytKey: '', ytSafe: 'strict', ytEdu: false, ytChannels: [] };
 
@@ -406,6 +406,55 @@ for (const i of E.SHOP) if (!(i.price > 0 && (E.CATS[i.cat] || i.cat === 'farm')
   const s3 = doc(collection(db, 'seasons'));
   await as(dv); await no('dev creates a season', () => logged(s3.id, (b, lid) => b.set(s3, { ...SD(lid), by: dv.uid })));
   await as(sm); await ok('seasons role creates a season', () => logged(s3.id, (b, lid) => b.set(s3, { ...SD(lid), by: sm.uid })));
+}
+
+// ---- المرحلة 7: الدخول برمز البوت، وحجب التطبيقات في التركيز العميق، وقناة التليجرام ----
+{
+  // الحساب غير المرتبط بتيليغرام لا يكمل، والمرتبط يُطلب منه ملفه
+  const old = await A.createUserWithEmailAndPassword(auth, `old${Date.now()}@t.co`, 'secret12');
+  eq('unlinked is cut off', await O.ensureAccount(old.user.uid), 'cut');
+  await no('cut account cannot write telegram itself', () => setDoc(O.R.user(old.user.uid), { settings: {}, fcmTokens: [], seen: serverTimestamp(), telegram: { id: 1 } }));
+  const nu = await A.createUserWithEmailAndPassword(auth, `nu${Date.now()}@t.co`, 'secret12');
+  await admin(`users/${nu.user.uid}`, { settings: {}, fcmTokens: [], seen: new Date(), telegram: { id: 9, username: '', name: 'x', at: new Date() } }, false);
+  eq('linked asks for the profile', await O.ensureAccount(nu.user.uid), false);
+  await no('student writes telegram.left', () => updateDoc(O.R.user(nu.user.uid), { 'telegram.left': false }));
+
+  // إخراج تطبيق من الحجب: 50 نجمة، مرة لكل تطبيق، تطبيقان على الأكثر، دون دين
+  const b = await user('حاجب'); await admin(`profiles/${b.uid}`, { stars: 120 });
+  await as(b);
+  await ok('unblock tiktok', () => O.unblockApp(b.uid, 'tiktok'));
+  eq('paid 50, tiktok out', [(await P(b.uid)).stars, (await P(b.uid)).freeApps], [70, ['tiktok']]);
+  await no('same app twice', () => O.unblockApp(b.uid, 'tiktok'));
+  await no('unknown app', () => O.unblockApp(b.uid, 'youtube'));
+  await ok('unblock instagram', () => O.unblockApp(b.uid, 'instagram'));
+  eq('two out', [(await P(b.uid)).stars, (await P(b.uid)).freeApps], [20, ['tiktok', 'instagram']]);
+  await admin(`profiles/${b.uid}`, { stars: 500 });
+  await no('third app', () => O.unblockApp(b.uid, 'snapchat'));
+  const c = await user('حاجب ثان'); await admin(`profiles/${c.uid}`, { stars: 49 });
+  const forge = (d, ref, free) => P(c.uid).then(pr => updateDoc(O.R.profile(c.uid), { freeApps: free, stars: pr.stars + d, lastOp: { id: 'f' + Math.random().toString(36).slice(2, 12), t: 'unblock', ref, d, sec: 0, at: serverTimestamp() } }));
+  await as(c); await no('no debt', () => O.unblockApp(c.uid, 'facebook'));
+  await no('forged: no debt at server', () => forge(-50, 'facebook', ['facebook']));
+  await admin(`profiles/${c.uid}`, { stars: 300 });
+  await no('forged: cheaper', () => forge(-10, 'facebook', ['facebook']));
+  await no('forged: free list does not match', () => forge(-50, 'facebook', ['facebook', 'tiktok']));
+  await no('forged: three at once', () => forge(-50, 'facebook', ['snapchat', 'tiktok', 'facebook']));
+  await no('forged: app not in the list', () => forge(-50, 'youtube', ['youtube']));
+  await no('forged: freeApps without an op', () => updateDoc(O.R.profile(c.uid), { freeApps: ['messenger'] }));
+  await ok('real unblock after forging fails', () => O.unblockApp(c.uid, 'messenger'));
+  // قائمة التطبيقات المضافة: 30 على الأكثر
+  await ok('30 extra apps', () => updateDoc(O.R.user(c.uid), { settings: { blockExtra: Array.from({ length: 30 }, (_, i) => `com.app${i}`) } }));
+  await no('31 extra apps', () => updateDoc(O.R.user(c.uid), { settings: { blockExtra: Array.from({ length: 31 }, (_, i) => `com.app${i}`) } }));
+
+  // «انضممت، تحقق»: طلب باسمه فقط ووقت الخادم، والبوت يقرؤه
+  await ok('sub check', () => setDoc(doc(db, 'subChecks', c.uid), { at: serverTimestamp() }));
+  await ok('sub check again', () => setDoc(doc(db, 'subChecks', c.uid), { at: serverTimestamp() }));
+  await no('sub check for another', () => setDoc(doc(db, 'subChecks', b.uid), { at: serverTimestamp() }));
+  await no('sub check with extra', () => setDoc(doc(db, 'subChecks', c.uid), { at: serverTimestamp(), ok: true }));
+  await no('sub check with a client time', () => setDoc(doc(db, 'subChecks', c.uid), { at: Timestamp.fromMillis(Date.now() - 60000) }));
+  // منشورات القناة: يقرؤها المسجّلون ولا يكتبها إلا البوت
+  await admin('channel/120', { id: 120, chat: 'Manhajak_Darasy', text: 'منشور', kind: 'text', at: new Date(), edited: false }, false);
+  await ok('read channel posts', () => getDocs(query(collection(db, 'channel'))));
+  await no('student writes a channel post', () => setDoc(doc(db, 'channel', '121'), { id: 121, chat: 'x', text: 'y', kind: 'text', at: serverTimestamp(), edited: false }));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

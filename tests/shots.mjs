@@ -26,13 +26,17 @@ page.on('console', m => { if (m.type() === 'error' && !/GrpcConnection|youtube|E
 const shot = (n, full = false) => page.screenshot({ path: `${OUT}/${n}.png`, fullPage: full });
 const settle = () => page.waitForFunction(() => document.querySelector('nav.tabs') && !document.querySelector('#view .sk'), null, { timeout: 30000 }).then(() => page.waitForTimeout(500));
 
-// حساب جديد بالبريد على المحاكي
+// الدخول برمز البوت فقط (2.4). على المحاكي: حساب بالبريد ومعه ربط تيليغرام كما يكتبه البوت، ثم الدخول من الصفحة نفسها
 where = 'sign-in';
 await page.goto('http://localhost:5055/?emu=1');
 await page.waitForSelector('.auth form', { timeout: 60000 });
-await page.click('[data-m=up]');
-await page.fill('.auth [name=email]', `s${Date.now()}@t.co`); await page.fill('.auth [name=pass]', 'secret12');
-await page.locator('.auth form button:not([type=button])').first().click();
+await page.waitForTimeout(600); await shot('signin', true);
+const DB = 'http://127.0.0.1:8080/v1/projects/x4xyv-b2abb/databases/(default)/documents';
+const tgUser = (uid, tg) => fetch(`${DB}/users/${uid}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { settings: { mapValue: { fields: {} } }, fcmTokens: { arrayValue: {} }, ...(tg ? { telegram: { mapValue: { fields: { id: { integerValue: String(tg) }, username: { stringValue: 'zainab_t' }, name: { stringValue: 'زينب علي' } } } } } : {}) } }) });
+const account = async (email, tg) => { const r = await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'secret12', returnSecureToken: true }) })).json(); await tgUser(r.localId, tg); return r.localId; };
+const EMAIL = `s${Date.now()}@t.co`;
+await account(EMAIL, 7001);
+await page.evaluate(e => import('/js/fb.js').then(m => m.authApi.signInWithEmailAndPassword(m.auth, e, 'secret12')), EMAIL);
 where = 'setup';
 await page.waitForSelector('.auth [name=name]', { timeout: 30000 });
 await page.fill('.auth [name=name]', 'زينب علي');
@@ -63,6 +67,19 @@ for (const [id, name, avatar, tag, h, color, sticker] of P) await seed(`profiles
 const subj = ['الرياضيات', 'الفيزياء', 'الكيمياء', 'الأحياء'];
 for (let i = 0; i < 4; i++) { const [id, name, avatar] = P[i]; await seed(`live/${id}`, { uid: id, name, avatar, subject: subj[i], mode: 'timer', focus: i === 1 ? 'deep' : 'normal', planSec: 14400, workMin: 0, breakMin: 0, startedAt: new Date(Date.now() - (5400 - i * 1500) * 1000), sid: 'demo' + id + 'abcdefgh', pub: true, pausedAt: null, pausedMs: 0 }); }
 await seed(`profiles/${me}`, { stars: 260 }, true);
+
+// المرحلة 7: تيليغرام والدخول، وحجب التطبيقات، وقناة التليجرام، وشاشة مغادرة القناة
+where = 'phase 7';
+await go('#/link'); await shot('link', true);
+await go('#/block'); await shot('block', true);
+await go('#/timer'); await page.locator('[data-f=deep]').click(); await page.waitForTimeout(400); await shot('timer-deep', true);
+await seed('announcements/a7', { title: 'جدول المراجعة المركزة', body: 'تبدأ المراجعة المركزة للسادس الإعدادي يوم الأحد. تابع الجدول في قسم الدراسة.', kind: 'إعلان', pinned: true, toTelegram: false, sent: false, by: 'الإدارة', at: new Date() });
+await go('#/news'); await page.waitForTimeout(1500); await shot('news-channel', true);
+await seed(`users/${me}`, { telegram: { id: 7001, username: 'zainab_t', name: 'زينب علي', left: true } }, true);
+await page.waitForSelector('#gate', { timeout: 15000 }).catch(() => errs.add('no channel gate'));
+await page.waitForTimeout(500); await shot('channel-gate');
+await seed(`users/${me}`, { telegram: { id: 7001, username: 'zainab_t', name: 'زينب علي', left: false } }, true);
+await page.waitForSelector('#gate', { state: 'detached', timeout: 15000 }).catch(() => errs.add('channel gate stayed'));
 
 for (const id of ['paper', 'darkcard']) {
   where = `pages ${id}`;
@@ -409,6 +426,14 @@ where = 'community';
 }
 
 await go('#/'); await page.waitForTimeout(500);
+
+// حساب قديم غير مرتبط بتيليغرام: يتوقف ويُطلب الدخول برمز البوت
+where = 'cutoff';
+const OLD = `old${Date.now()}@t.co`;
+await account(OLD, 0);
+await page.evaluate(e => import('/js/fb.js').then(async m => { await m.authApi.signOut(m.auth); await m.authApi.signInWithEmailAndPassword(m.auth, e, 'secret12'); }), OLD);
+await page.waitForFunction(() => document.body.textContent.includes('الدخول أصبح برمز البوت'), null, { timeout: 20000 }).catch(() => errs.add('no cutoff screen'));
+await page.waitForTimeout(500); await shot('cutoff', true);
 
 console.log('looks:', looks.length, 'browser errors:', errs.size);
 for (const e of errs) console.log(' -', e);

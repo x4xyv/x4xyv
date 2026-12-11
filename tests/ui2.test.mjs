@@ -29,7 +29,10 @@ const visit = async h => { where = h; location.hash = h + (location.hash === h ?
 await import(PUB + '/js/app.js');
 const st = await import(PUB + '/js/store.js');
 if (!(await until(() => $('.auth form')))) { console.log('no sign-in screen'); console.log(errs); process.exit(1); }
-await click('[data-m=up]', 100); await submit($('.auth form'), { email: `ui${Date.now()}@t.co`, pass: 'secret12' }, 1500);
+const EMAIL = `ui${Date.now()}@t.co`, AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake';
+const su = await (await nodeFetch(AUTH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: 'secret12', returnSecureToken: true }) })).json();
+await admin('users/' + su.localId, { settings: {}, fcmTokens: [], seen: new Date(), telegram: { id: 7001, username: 'zainab_t', name: 'زينب', at: new Date() } }); // يكتبه البوت عند الدخول برمزه
+{ const fb = await import(PUB + '/js/fb.js'); await fb.authApi.signInWithEmailAndPassword(fb.auth, EMAIL, 'secret12'); await sleep(1500); }
 await until(() => $('.auth [name=name]')); await submit($('.auth form'), { name: 'زينب', grade: 'السادس الإعدادي', province: 'بغداد' }, 1500);
 await until(() => st.S.me && $('#view')); const uid = st.S.uid; console.log('signed in', !!uid, st.S.me?.name);
 // بيانات مساعدة: طالب آخر، صداقة، محتوى

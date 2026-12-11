@@ -1,8 +1,11 @@
 package com.x4xyv.madar;
 
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.JSObject;
 
 public class MainActivity extends BridgeActivity {
 
@@ -18,6 +21,24 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null) {
             getBridge().getWebView().setWebChromeClient(new FullscreenClient(getBridge()));
         }
+    }
+
+    /** FocusGuard أعاد الطالب من تطبيق محجوب: تخبره الواجهة باسمه. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String pkg = intent == null ? null : intent.getStringExtra("blocked");
+        if (pkg == null || getBridge() == null) {
+            return;
+        }
+        String label = pkg;
+        try {
+            PackageManager pm = getPackageManager();
+            label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            // يبقى اسم الحزمة
+        }
+        getBridge().triggerWindowJSEvent("madarblocked", new JSObject().put("pkg", pkg).put("label", label).toString());
     }
 
     @Override

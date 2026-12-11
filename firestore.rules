@@ -9,7 +9,7 @@ rules_version = '2';
 //   stars,totalSec,daySec,dayNum,weekSec,weekNum,seasonSec,streak,bestStreak,
 //   lastDay,freezeDay,sessions,cancels,exams,farmDay,farmSold : int
 //   seasonId, schoolId, schoolName : string   banned : bool   createdAt : timestamp
-//   lastOp {id,t,ref,d,sec,at}
+//   lastOp {id,t,ref,d,sec,at}   freeApps : list (تطبيقان أُخرجا من حجب التركيز العميق)
 // users/{uid}      بيانات خاصة: settings, fcmTokens, telegram (البوت فقط), seen
 //   sessions, ledger, inventory, farm, certs, comps, ach, gifts, daily, team,
 //   tasks, notes, schedule, videos, questions, exams, blocks, inbox, warnings
@@ -22,6 +22,8 @@ rules_version = '2';
 // config/app الموسم، config/ctl مفاتيح تشغيل التطبيق، config/bot نبض البوت
 // botCmds/{id}     أوامر لوحة التحكم إلى البوت: ينفذها ويكتب الرد في المستند نفسه
 // botState/{id}    حالة البوت كما ينشرها، يقرؤها فريق الإدارة الكامل وحده
+// الدخول (2.4) برمز البوت فقط: users/{uid}.telegram يكتبه البوت، وleft فيه إن غادر القناة الرئيسية.
+// subChecks/{uid}  طلب «انضممت، تحقق» يقرؤه البوت ويحذفه. channel/{id} منشورات القناة يعكسها البوت.
 // البوت يعمل عبر Admin SDK فيتجاوز هذه القواعد.
 // ===============================================================
 
@@ -298,6 +300,15 @@ service cloud.firestore {
           && exists(priv(uid, 'inventory', 'gold_post')) && !existsAfter(priv(uid, 'inventory', 'gold_post'))
           && changed(['stars', 'lastOp']);
       }
+      // إخراج تطبيق من حجب التركيز العميق: من القائمة الافتراضية، مرة لكل تطبيق، تطبيقان على الأكثر، 50 نجمة
+      function opUnblock() {
+        let was = resource.data.get('freeApps', []);
+        return op().sec == 0 && op().d == -50
+          && op().ref in ['facebook', 'messenger', 'instagram', 'tiktok', 'snapchat']
+          && !(op().ref in was) && was.size() < 2
+          && inc().freeApps == was.concat([op().ref])
+          && changed(['stars', 'lastOp', 'freeApps']);
+      }
       function opSchool() {
         let before = resource.data.schoolId;
         let sc = getAfter(/databases/$(database)/documents/schools/$(op().ref)).data;
@@ -330,6 +341,7 @@ service cloud.firestore {
           || (op().t == 'exam' && open('exams') && opExam())
           || (op().t == 'contest' && open('duels') && opContest())
           || (op().t == 'gold' && open('people') && opGold())
+          || (op().t == 'unblock' && opUnblock())
           || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && open('schools') && opSchool());
       }
 
@@ -427,6 +439,7 @@ service cloud.firestore {
       allow update: if isMe(uid) && changed(['settings', 'fcmTokens', 'seen']) && validPriv();
       function validPriv() {
         return inc().settings is map && inc().settings.size() <= 40
+          && inc().settings.get('blockExtra', []) is list && inc().settings.get('blockExtra', []).size() <= 30
           && inc().fcmTokens is list && inc().fcmTokens.size() <= 10
           && inc().fcmTokens.toSet().size() == inc().fcmTokens.size()
           && (inc().fcmTokens.size() == 0 || inc().fcmTokens.join('').size() <= 4000);
@@ -1080,6 +1093,15 @@ service cloud.firestore {
               || (inc().answer == 'left' && cur().status == 'active')))
         || (resource.data.answer == 'left' && changed(['answer', 'at']) && inc().answer == ''
             && inc().at == request.time && active() && open('duels') && joinable()));
+    }
+    // «انضممت، تحقق» بعد مغادرة القناة: البوت يفحص الاشتراك ويحدّث telegram.left ثم يحذف الطلب
+    match /subChecks/{uid} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid) && only(['at']) && inc().at == request.time;
+    }
+    // منشورات قناة البوت الرئيسية مختصرة. العرض نفسه بعارض تيليغرام الرسمي
+    match /channel/{id} {
+      allow read: if authed();
     }
     match /linkRequests/{uid} {
       allow read: if isMe(uid);

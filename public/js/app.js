@@ -9,6 +9,7 @@ import { FEATURES, blocked, featureOn, featureSoon, SOON } from './features.js';
 import { HELP, helpBtn } from './help.js';
 import { playAlarm, stopAlarm, unlockAudio, initPush, notifyLocal, planSession, clearAlerts } from './notify.js';
 import { native, paintBars, wire } from './native.js';
+import { syncGuard } from './focus.js';
 
 // المسار ← [الوحدة، العنوان، التبويب]
 const ROUTES = {
@@ -18,7 +19,7 @@ const ROUTES = {
   duels: ['duels', 'التحديات', 'home'], seasons: ['season', 'الموسم', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'المدار', 'home'],
   shop: ['shop', 'المتجر', 'home'], tube: ['tube', 'يوتيوب مدار', 'home'], exams: ['exams', 'الاختبارات', 'home'], notes: ['notes', 'الملاحظات', 'home'], files: ['files', 'ملفاتي', 'home'],
   people: ['people', 'المجتمع', 'home'], chat: ['chat', 'المحادثة', 'home'], u: ['user', 'ملف طالب', 'home'], parent: ['parent', 'ولي الأمر', 'me'],
-  top: ['top', 'المتصدرين', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'ربط تيليغرام', 'me'],
+  top: ['top', 'المتصدرين', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'تيليغرام والدخول', 'me'], block: ['block', 'حجب التطبيقات', 'me'],
   support: ['support', 'الدعم', 'me'], admin: ['admin', 'لوحة الإدارة', 'me'],
 };
 const TABS = [['home', '#/', 'orbit', 'الدراسة'], ['top', '#/top', 'trophy', 'المتصدرين'], ['timer', '#/timer', 'play', 'جلسة'], ['news', '#/news', 'bell', 'التبليغات'], ['me', '#/me', 'user', 'حسابي']];
@@ -198,6 +199,25 @@ on('priv inv', applyTheme);
 on('challenge', onChallenge);
 on('ctl role', controls);
 on('unread', unread);
+// قناة البوت الرئيسية شرط للتطبيق كما للبوت. المشرفون لا يُحجبون، والبوت يحدّث العلامة عند المغادرة والعودة
+let chan = '';
+on('priv role', async () => {
+  const AU = await import('./views/auth.js');
+  if (!S.priv?.telegram?.left || S.role) return AU.openGate();
+  chan ||= await channelName();
+  AU.channelGate(S.uid, chan);
+});
+export async function channelName() {
+  const { db, doc, getDoc } = await import('./fb.js');
+  const n = (await getDoc(doc(db, 'config', 'channel')).catch(() => null))?.data()?.name;
+  return n || APP.channel;
+}
+// التركيز العميق يحجب التطبيقات المختارة في أندرويد، ويعود الطالب إلى مدار عند فتح أحدها
+on('live me priv', syncGuard);
+addEventListener('madarblocked', e => {
+  toast(`${e.label || 'هذا التطبيق'} محجوب حتى تنهي جلسة التركيز العميق أو تلغيها.`);
+  go('#/timer');
+});
 on('me', () => { if (S.me?.banned && !$('#banned')) toast('حسابك موقوف. تستطيع مراسلة الدعم من صفحة حسابي.', true); });
 // المواسم الرسمية: تُزامن ساعات الطالب عند فتح التطبيق وبعد كل تغير في مجموع دراسته (جلسة، تعويض، قطع تركيز)
 let seasonTotal = -1;
@@ -224,12 +244,19 @@ wire({
 });
 
 A.onAuthStateChanged(auth, async user => {
+  const AU = await import('./views/auth.js');
+  // الحساب المؤقت أثناء الدخول برمز البوت: تبقى صفحة الدخول كما هي حتى يرد البوت
+  if (AU.codeLogin.on && (!user || user.isAnonymous)) return;
   detach();
   cleanup.forEach(f => f()); cleanup = [];
   S.user = user; known = true;
-  if (!user) { clearAlerts(); (await import('./views/auth.js')).signIn($('#app')); return; }
+  AU.openGate();
+  if (!user) { clearAlerts(); AU.signIn($('#app')); return; }
   try {
-    if (!(await ensureAccount(user.uid))) { (await import('./views/auth.js')).setup($('#app'), user, start); return; }
+    const r = await ensureAccount(user.uid);
+    // الدخول برمز البوت فقط منذ 2.4: الحساب غير المرتبط بتيليغرام لا يعمل
+    if (r === 'cut') { clearAlerts(); AU.cutoff($('#app')); return; }
+    if (!r) { AU.setup($('#app'), user, start); return; }
   } catch (e) {
     // دون شبكة نكمل من النسخة المحفوظة على الجهاز
     if (e.code !== 'unavailable' && navigator.onLine) { console.error(e); toast(errText(e), true); }

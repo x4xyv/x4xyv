@@ -39,8 +39,10 @@ async function syncClock(uid) {
 }
 
 export async function ensureAccount(uid, info) {
+  // الدخول برمز البوت فقط منذ 2.4: البوت يكتب telegram عند الربط وينشئ المستند للحساب الجديد،
+  // فمن ليس له ربط (بريد أو ضيف قديم) لا يكمل. يعيد 'cut' له، وfalse لمن لم يكتب ملفه بعد.
   const u = await getDoc(R.user(uid));
-  if (!u.exists()) await setDoc(R.user(uid), { settings: {}, fcmTokens: [], seen: serverTimestamp() });
+  if (!u.data()?.telegram) return 'cut';
   const p = await getDoc(R.profile(uid));
   if (!p.exists()) {
     if (!info) return false;
@@ -117,6 +119,20 @@ async function profileIn(tx, uid) {
   if (!s.exists()) fail('تعذر العثور على حسابك.');
   if (s.data().banned) fail('حسابك موقوف. راسل الدعم للاعتراض.');
   return s.data();
+}
+
+// ---- حجب التطبيقات في التركيز العميق ----
+// تطبيقان على الأكثر من القائمة الافتراضية يُخرجهما الطالب من الحجب، بـ50 نجمة لكل واحد ولمرة واحدة.
+// القواعد تتحقق من السعر والمفتاح والعدد، فلا يُخرج أحد تطبيقاً دون أن يدفع.
+export const UNBLOCK = { keys: ['facebook', 'messenger', 'instagram', 'tiktok', 'snapchat'], max: 2, price: 50 };
+export function unblockApp(uid, k) {
+  if (!UNBLOCK.keys.includes(k)) fail('هذا التطبيق ليس في قائمة الحجب.');
+  return run(async tx => {
+    const p = await profileIn(tx, uid), was = p.freeApps || [];
+    if (was.includes(k)) fail('أخرجت هذا التطبيق من الحجب من قبل.');
+    if (was.length >= UNBLOCK.max) fail(`أخرجت ${UNBLOCK.max} تطبيقين من الحجب، وهذا الحد.`);
+    return commit(tx, uid, p, { t: 'unblock', ref: k, stars: p.stars - UNBLOCK.price, patch: { freeApps: [...was, k] } });
+  });
 }
 
 // ---- الجلسات ----

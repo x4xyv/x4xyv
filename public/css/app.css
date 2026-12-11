@@ -667,3 +667,22 @@ img.gi { object-fit: cover; background: var(--s3); box-shadow: none; }
 .code { font: 700 1.15rem/1 var(--disp); letter-spacing: 2px; padding: 8px 12px; border-radius: 10px; background: var(--s2); color: var(--acct); }
 .lv-me { gap: 10px; margin-bottom: 12px; }
 .msgs .seen { justify-self: end; font-size: .74rem; margin-top: -4px; }
+
+/* ---------- الدخول والقناة والحجب (2.4 المرحلة 7) ---------- */
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: st; display: grid; gap: 12px; }
+.steps > li { counter-increment: st; display: grid; grid-template-columns: 30px 1fr; column-gap: 12px; align-items: start; }
+.steps > li::before { content: counter(st); grid-row: span 2; inline-size: 30px; block-size: 30px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 22%, var(--s1)); color: var(--acct); font: 700 .9rem/1 var(--body); }
+.steps > li small { display: block; color: var(--mut); font-size: .86rem; margin-top: 2px; }
+.steps.sm > li { grid-template-columns: 26px 1fr; } .steps.sm > li::before { inline-size: 26px; block-size: 26px; font-size: .8rem; grid-row: auto; }
+.auth .signin .mut, .auth .gate-card .mut { text-align: start; }
+.gate { position: fixed; inset: 0; z-index: 95; background: var(--bg); overflow-y: auto; }
+.center { text-align: center; }
+.chan .row.nw > .ic { inline-size: 30px; block-size: 30px; color: var(--acct); flex: none; }
+.tgpost { padding: 0; overflow: hidden; display: grid; }
+.tgpost iframe { inline-size: 100%; block-size: 320px; border: 0; display: block; background: transparent; transition: block-size .2s ease; }
+.tgpost:not(.ok) iframe { background: var(--s2); animation: fade .9s infinite alternate; }
+@keyframes fade { to { opacity: .55; } }
+.tgpost > .row { padding: 8px 12px; border-top: 1px solid var(--line); }
+.apps { max-block-size: 52dvh; overflow-y: auto; margin-block: 10px; }
+.apps .li input { inline-size: 20px; block-size: 20px; accent-color: var(--acc); flex: none; }
+.apps .li small { overflow-wrap: anywhere; }

@@ -8,10 +8,18 @@ const step = async (n, f) => { try { const r = await f(); ok(n, true); return r;
 const until = async (f, n = 120) => { for (let i = 0; i < n; i++) { const v = await f().catch(() => null); if (v) return v; await new Promise(r => setTimeout(r, 250)); } return null; };
 const P = async u => (await getDoc(O.R.profile(u))).data();
 const link = async (u, c) => { await O.requestLink(u, c); return until(async () => { const d = (await getDoc(doc(db, 'linkRequests', u))).data(); return d && d.status !== 'pending' ? d : null; }); };
+// حساب بالبريد من إصدار قبل 2.4، كما كان ينشئه التطبيق، ليجرب البوت ربطه
+const legacy = async (uid, info) => {
+  await setDoc(O.R.user(uid), { settings: {}, fcmTokens: [], seen: serverTimestamp() });
+  await setDoc(O.R.profile(uid), { name: info.name, avatar: '🧑‍🚀', tag: O.randCode(6), grade: info.grade || '', branch: '', province: info.province || '', bio: '', color: 'default', sticker: '', stars: 20,
+    totalSec: 0, daySec: 0, dayNum: 0, weekSec: 0, weekNum: 0, seasonSec: 0, seasonId: '', streak: 0, bestStreak: 0, lastDay: 0, freezeDay: 0, sessions: 0, cancels: 0, exams: 0,
+    farmDay: 0, farmSold: 0, schoolId: '', schoolName: '', banned: false, createdAt: serverTimestamp(), lastOp: { id: 'init', t: 'init', ref: '', d: 20, sec: 0, at: serverTimestamp() } });
+};
 const mail = `e2e${Date.now()}@t.co`;
 
 const a = (await A.createUserWithEmailAndPassword(auth, mail, 'secret12')).user.uid;
-await step('email account', () => O.ensureAccount(a, { name: 'علي', grade: 'السادس الإعدادي', province: 'بغداد' }));
+await step('email account from 2.3', () => legacy(a, { name: 'علي', grade: 'السادس الإعدادي', province: 'بغداد' }));
+ok('unlinked account is cut off', await O.ensureAccount(a) === 'cut');
 let r = await link(a, codeA); ok('link reply', r?.status === 'done' && !r.token, r);
 ok('old points became stars', await until(async () => (await P(a)).stars === 69), (await P(a)).stars);
 ok('telegram visible in settings', (await getDoc(O.R.user(a))).data().telegram?.id === 501);

@@ -8,11 +8,15 @@
     <!-- منبّه نهاية الجلسة في وقته والهاتف نائم. بقية أذونات الإشعارات تأتي من إضافات Capacitor -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
-    <!-- برامج فتح PDF -->
+    <!-- برامج فتح PDF، والتطبيقات المثبتة ليختار الطالب ما يحجبه في التركيز العميق -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="application/pdf" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
@@ -58,6 +62,20 @@
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
+        </service>
+
+        <!-- حجب التطبيقات في التركيز العميق. لا يعمل حتى يفعّله الطالب بنفسه من إعدادات إمكانية الوصول -->
+        <service
+            android:name=".FocusGuard"
+            android:exported="true"
+            android:label="@string/guard_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/focus_guard" />
         </service>
 
         <provider
