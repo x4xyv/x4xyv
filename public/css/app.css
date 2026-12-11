@@ -64,7 +64,7 @@ nav.tabs .brand, nav.tabs .sub { display: none; }
   nav.tabs .fab { order: -1; background: var(--acc); color: var(--on-acc) !important; font-weight: 600; margin-bottom: 10px; }
   nav.tabs .fab > .ic { width: 22px; height: 22px; padding: 0; margin: 0; box-shadow: none; } nav.tabs a.fab:hover { background: var(--acc); }
   nav.tabs .brand { order: -2; display: flex; align-items: center; gap: 10px; font: 700 1.1rem var(--disp); padding: 4px 12px 18px; color: var(--ink); }
-  nav.tabs .brand .ic { color: var(--acct); width: 28px; height: 28px; } nav.tabs .sub { display: flex; } .dot { position: static; margin-inline-start: auto; }
+  nav.tabs .brand .ic { color: var(--ink); width: 28px; height: 28px; } nav.tabs .sub { display: flex; } .dot { position: static; margin-inline-start: auto; }
 }
 .vh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .vh p { color: var(--mut); max-width: 60ch; } .vh > div { min-width: 0; }

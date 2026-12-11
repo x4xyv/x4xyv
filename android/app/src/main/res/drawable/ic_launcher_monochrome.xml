@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- نسخة الرمز بلون واحد للأيقونات ذات الألوان الموحّدة (أندرويد 13+). أندرويد يقرأ الشفافية فقط.
+     اللوحة 432 = 108dp، والرمز داخل الدائرة الظاهرة من أيقونة أندرويد (72 من 108) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+    <group
+        android:pivotX="128"
+        android:pivotY="128"
+        android:scaleX="1.26263"
+        android:scaleY="1.26263"
+        android:translateX="83.5"
+        android:translateY="86">
+        <!-- المدار -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M128,29A99,99 0 1 1 54.43,61.76L73.75,79.15A73,73 0 1 0 128,55Z" />
+        <!-- الكوكب -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M88,128A40,40 0 1 1 168,128A40,40 0 1 1 88,128Z" />
+        <!-- القمر -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M43.09,70.45A21,21 0 1 1 85.09,70.45A21,21 0 1 1 43.09,70.45Z" />
+    </group>
+</vector>

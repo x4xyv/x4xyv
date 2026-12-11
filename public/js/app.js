@@ -29,7 +29,7 @@ const pathOf = () => location.hash.replace(/^#\/?/, '').split('/').map(plain); /
 export const go = h => { location.hash = h; };
 
 function shell() {
-  put($('#app'), html`<nav class="tabs" aria-label="التنقل الرئيسي"><span class="brand">${icon('orbit')}${APP.name}</span>
+  put($('#app'), html`<nav class="tabs" aria-label="التنقل الرئيسي"><span class="brand">${icon('mark')}${APP.name}</span>
     ${TABS.map(([k, h, i, t]) => html`<a class="${k === 'timer' ? 'fab' : ''}" href="${h}" data-tab="${k}">${icon(i)}<span>${t}</span></a>`)}
     ${SUBS.map(([k, i, t]) => html`<a class="sub" href="#/${k}" data-sub="${k}">${icon(i)}<span>${t}</span></a>`)}</nav>
     <div id="top"><div id="net" class="hide" role="status">لا يوجد اتصال. ما تراه محفوظ على جهازك، والحفظ يعود مع الشبكة.</div><a id="strip" class="hide" href="#/timer"></a></div>

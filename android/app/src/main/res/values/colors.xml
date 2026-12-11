@@ -2,7 +2,7 @@
 <resources>
     <color name="bg">#202833</color>
     <!-- خلفية الأيقونة -->
-    <color name="icon">#545454</color>
+    <color name="icon">#172029</color>
     <color name="accent">#3DFF8B</color>
     <color name="colorPrimary">#202833</color>
     <color name="colorPrimaryDark">#202833</color>

@@ -1,40 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- رسم public/icons/icon.svg. دائرته تساوي الجزء الظاهر من أيقونة أندرويد (72 من 108) -->
+<!-- رمز هوية مدار: «المدار المفتوح». مصدره android-foreground.svg في حزمة الهوية.
+     اللوحة 432 = 108dp، والرمز داخل الدائرة الظاهرة من أيقونة أندرويد (72 من 108) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
+    android:viewportWidth="432"
+    android:viewportHeight="432">
     <group
-        android:translateX="160"
-        android:translateY="160">
+        android:pivotX="128"
+        android:pivotY="128"
+        android:scaleX="1.26263"
+        android:scaleY="1.26263"
+        android:translateX="83.5"
+        android:translateY="86">
+        <!-- المدار -->
         <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M250.2,120.75L259.4,136.75L236.1,150.25L226.8,134.25A13.5,13.5 0 0 1 250.2,120.75Z" />
+            android:fillColor="#F4EFE6"
+            android:pathData="M128,29A99,99 0 1 1 54.43,61.76L73.75,79.15A73,73 0 1 0 128,55Z" />
+        <!-- الكوكب -->
         <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M389.8,120.75L380.6,136.75L403.9,150.25L413.2,134.25A13.5,13.5 0 0 0 389.8,120.75Z" />
+            android:fillColor="#F4EFE6"
+            android:pathData="M88,128A40,40 0 1 1 168,128A40,40 0 1 1 88,128Z" />
+        <!-- القمر -->
         <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M184.5,270A135.5,135.5 0 1 1 455.5,270A135.5,135.5 0 1 1 184.5,270ZM200.5,270A119.5,119.5 0 1 0 439.5,270A119.5,119.5 0 1 0 200.5,270Z" />
-        <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M324.25,159.58A110.5,110.5 0 0 1 430.42,265.75H411.5V274.25H430.42A110.5,110.5 0 0 1 324.25,380.42V361.5H315.75V380.42A110.5,110.5 0 0 1 209.58,274.25H228.5V265.75H209.58A110.5,110.5 0 0 1 315.75,159.58V178.5H324.25ZM315.75,197V271.76L350.5,306.5L356.5,300.5L324.25,268.24V197Z" />
-        <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M134.5,443.5H290A26,26 0 0 1 316,469.5V486H134.5V469.5H264.5L267.5,461H134.5Z" />
-        <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M505.5,443.5H350A26,26 0 0 0 324,469.5V486H505.5V469.5H375.5L372.5,461H505.5Z" />
-        <path
-            android:fillColor="#CCCCCC"
-            android:fillType="evenOdd"
-            android:pathData="M115,508.5A14,14 0 0 1 129,494.5H511A14,14 0 0 1 525,508.5V525H115Z" />
+            android:fillColor="#3DFF8B"
+            android:pathData="M43.09,70.45A21,21 0 1 1 85.09,70.45A21,21 0 1 1 43.09,70.45Z" />
     </group>
 </vector>
