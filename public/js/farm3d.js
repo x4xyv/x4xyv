@@ -265,7 +265,7 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   let down = null, hover = 0, selected = 0;
   const pick = e => { const r2 = renderer.domElement.getBoundingClientRect(); ptr.set(((e.clientX - r2.left) / r2.width) * 2 - 1, -((e.clientY - r2.top) / r2.height) * 2 + 1); ray.setFromCamera(ptr, camera); return ray.intersectObjects(beds, false)[0]?.object.userData.plot || 0; };
   const el = renderer.domElement;
-  const onDown = e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; tween = null; stopTour(); };
+  const onDown = e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; tween = null; moved = true; stopTour(); };
   const onUp = e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 600) { const n = pick(e); if (n) { select(n); onPlot?.(n); } } down = null; };
   const onMove = e => { if (e.pointerType !== 'mouse' || down) return; const n = pick(e); if (n !== hover) { hover = n; el.style.cursor = n ? 'pointer' : ''; paintSel(); } };
   el.addEventListener('pointerdown', onDown); el.addEventListener('pointerup', onUp); el.addEventListener('pointermove', onMove);
@@ -273,17 +273,24 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   function select(n) { selected = n; paintSel(); }
 
   // ---- حركة الكاميرا بين الأماكن ----
-  let tween = null;
+  let tween = null, moved = false;
+  // منظر الحقل كاملاً: المسافة تُحسب من عرض الشاشة وارتفاعها حتى تظهر القطع الثماني في الهاتف العمودي أيضاً
+  function fieldView() {
+    const hh = Math.tan(T.MathUtils.degToRad(camera.fov / 2)), hw = hh * camera.aspect;
+    const d = T.MathUtils.clamp(Math.max(11.2 / hw, 9 / hh) * 1.04, 20, 66);
+    const t = new T.Vector3(0, 0, 2.2);
+    return [t.toArray(), new T.Vector3(0, 0.66, 0.75).normalize().multiplyScalar(d).add(t).toArray()];
+  }
   const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function fly(target, pos, ms = 900) {
     const t0 = controls.target.clone(), p0 = camera.position.clone(), t1 = new T.Vector3(...target), p1 = new T.Vector3(...pos);
     if (reduce) { controls.target.copy(t1); camera.position.copy(p1); controls.update(); return; }
     tween = { t0, p0, t1, p1, start: performance.now(), ms };
   }
-  const go = id => { const p = PLACES.find(x => x[0] === id); if (!p) return; const [tx, ty, tz] = p[2], [ox, oy, oz] = p[3]; stopTour(); fly(p[2], [tx + ox, ty + oy, tz + oz]); };
-  const zoom = k => { const off = camera.position.clone().sub(controls.target), d = T.MathUtils.clamp(off.length() * k, controls.minDistance, controls.maxDistance); fly(controls.target.toArray(), controls.target.clone().add(off.setLength(d)).toArray(), 450); };
-  const turn = deg => { const off = camera.position.clone().sub(controls.target); off.applyAxisAngle(new T.Vector3(0, 1, 0), (deg * Math.PI) / 180); fly(controls.target.toArray(), controls.target.clone().add(off).toArray(), 550); };
-  const focusPlot = n => { const [x, z] = PLOTS[n - 1]; fly([x, 0.6, z], [x + 3, 7.5, z + 9], 700); };
+  const go = id => { const p = PLACES.find(x => x[0] === id); if (!p) return; moved = true; stopTour(); if (id === 'field') { fly(...fieldView()); return; } const [tx, ty, tz] = p[2], [ox, oy, oz] = p[3]; fly(p[2], [tx + ox, ty + oy, tz + oz]); };
+  const zoom = k => { moved = true; const off = camera.position.clone().sub(controls.target), d = T.MathUtils.clamp(off.length() * k, controls.minDistance, controls.maxDistance); fly(controls.target.toArray(), controls.target.clone().add(off.setLength(d)).toArray(), 450); };
+  const turn = deg => { moved = true; const off = camera.position.clone().sub(controls.target); off.applyAxisAngle(new T.Vector3(0, 1, 0), (deg * Math.PI) / 180); fly(controls.target.toArray(), controls.target.clone().add(off).toArray(), 550); };
+  const focusPlot = n => { moved = true; const [x, z] = PLOTS[n - 1]; fly([x, 0.6, z], [x + 3, 7.5, z + 9], 700); };
   let touring = false;
   const tour = on => { touring = on ?? !touring; controls.autoRotate = touring; return touring; };
   function stopTour() { if (touring) { touring = false; controls.autoRotate = false; host.dispatchEvent(new CustomEvent('tour', { detail: false })); } }
@@ -329,7 +336,11 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
       if (key !== lastMark) { lastMark = key; mark.setAttribute('transform', `translate(${mx} ${my}) rotate(${-az})`); }
     }
   }
-  const resize = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const resize = () => {
+    const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (!moved) { const [t, p] = fieldView(); controls.target.set(...t); camera.position.set(...p); controls.update(); }
+  };
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
   const vis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   document.addEventListener('visibilitychange', vis);

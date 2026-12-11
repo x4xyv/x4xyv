@@ -238,7 +238,9 @@ await page.evaluate(() => localStorage.removeItem('farmView'));
 await go('#/farm'); await page.waitForSelector('.farm3d .f3-gl', { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(3500);
 console.log('farm 3d:', await page.locator('.farm3d .f3-gl').count(), 'list:', await page.locator('#fl:not(.hide)').count());
 await shot('farm-3d');
-await page.locator('.f3-tag[data-plot="1"]').click().catch(() => page.locator('[data-p="1"]').click());
+// البطاقات تتحرك مع كل إطار، فالضغط عليها من الصفحة نفسها
+const tag = n => page.evaluate(x => (document.querySelector(`.f3-tag[data-plot="${x}"]`) || document.querySelector(`[data-p="${x}"], [data-o="${x}"]`))?.click(), n);
+await tag(1);
 await page.waitForSelector('dialog.sheet [data-c=wheat]', { timeout: 10000 }); await page.waitForTimeout(900); await shot('farm-plant');
 await page.click('dialog.sheet [data-c=wheat]'); await page.waitForTimeout(1500);
 const tot = 100000;
@@ -255,11 +257,11 @@ if (!has3d) errs.add('farm: 3D view did not start');
 if (has3d) {
 for (const id of ['sky', 'barn', 'mill', 'pond']) { await page.click(`.f3-places [data-go=${id}]`); await page.waitForTimeout(1600); await shot(`farm-${id}`); }
 await page.click('.f3-places [data-go=field]'); await page.waitForTimeout(1500);
-await page.locator('.f3-tag[data-plot="5"]').click(); await page.waitForSelector('dialog.sheet #hv', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-ripe');
+await tag(5); await page.waitForSelector('dialog.sheet #hv', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-ripe');
 await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
-await page.locator('.f3-tag[data-plot="2"]').click(); await page.waitForSelector('dialog.sheet .stages', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-growing');
+await tag(2); await page.waitForSelector('dialog.sheet .stages', { timeout: 10000 }); await page.waitForTimeout(1200); await shot('farm-growing');
 await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
-await page.locator('.f3-tag[data-plot="7"]').click(); await page.waitForSelector('dialog.sheet #ob', { timeout: 10000 }); await page.waitForTimeout(900); await shot('farm-locked');
+await tag(7); await page.waitForSelector('dialog.sheet #ob', { timeout: 10000 }); await page.waitForTimeout(900); await shot('farm-locked');
 await page.click('dialog.sheet [data-close]'); await page.waitForTimeout(300);
 }
 await page.click('#fv'); await page.waitForTimeout(800); await shot('farm-list', true);
