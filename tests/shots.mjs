@@ -55,13 +55,13 @@ await go('#/me'); await shot('me', true);
 where = 'seed';
 const H = 'http://127.0.0.1:8080', PR = 'x4xyv-b2abb';
 const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: v };
-const seed = (p, d) => fetch(`${H}/v1/projects/${PR}/databases/(default)/documents/${p}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: enc(d).mapValue.fields }) });
+const seed = (p, d, merge) => fetch(`${H}/v1/projects/${PR}/databases/(default)/documents/${p}${merge ? '?' + Object.keys(d).map(k => `updateMask.fieldPaths=${k}`).join('&') : ''}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: enc(d).mapValue.fields }) });
 const [day, week, me] = await page.evaluate(() => Promise.all([import('/js/ops.js'), import('/js/econ.js'), import('/js/store.js')]).then(([o, e, s]) => [o.today(), e.weekNumOf(o.today()), s.S.uid]));
 const P = [['u1', 'سارة أحمد', '🦊', 'K7M2QX', 7.2, 'c_gold', 's_crown'], ['u2', 'علي حسن', '🐼', 'P3T9ZA', 6.1, 'default', ''], ['u3', 'مريم كاظم', '🦉', 'B8N4WE', 5.4, 'c_pink', 's_book'], ['u4', 'حسين جبار', '🐯', 'H2R6YU', 3.9, 'default', ''], ['u5', 'نور الهدى', '🐬', 'D5C3VK', 2.5, 'default', ''], ['u6', 'يوسف عادل', '🦁', 'M9L2PS', 1.8, 'default', '']];
 for (const [id, name, avatar, tag, h, color, sticker] of P) await seed(`profiles/${id}`, { name, avatar, tag, grade: 'السادس الإعدادي', branch: '', province: 'بغداد', bio: '', color, sticker, stars: Math.round(h * 140), totalSec: Math.round(h * 36000), daySec: Math.round(h * 3600), dayNum: day, weekSec: Math.round(h * 14000), weekNum: week, seasonSec: Math.round(h * 30000), seasonId: 's1', streak: 4, bestStreak: 9, lastDay: day, freezeDay: 0, sessions: 20, cancels: 0, exams: 0, farmDay: 0, farmSold: 0, schoolId: '', schoolName: '', banned: false, createdAt: new Date(), lastOp: { id: 'init', t: 'init', ref: '', d: 20, sec: 0, at: new Date() } });
 const subj = ['الرياضيات', 'الفيزياء', 'الكيمياء', 'الأحياء'];
 for (let i = 0; i < 4; i++) { const [id, name, avatar] = P[i]; await seed(`live/${id}`, { uid: id, name, avatar, subject: subj[i], mode: 'timer', focus: i === 1 ? 'deep' : 'normal', planSec: 14400, workMin: 0, breakMin: 0, startedAt: new Date(Date.now() - (5400 - i * 1500) * 1000), sid: 'demo' + id + 'abcdefgh', pub: true, pausedAt: null, pausedMs: 0 }); }
-await seed(`profiles/${me}`, { stars: 260 });
+await seed(`profiles/${me}`, { stars: 260 }, true);
 
 for (const id of ['paper', 'darkcard']) {
   where = `pages ${id}`;
