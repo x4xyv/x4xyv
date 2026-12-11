@@ -114,12 +114,13 @@ service cloud.firestore {
     function certPrice() { return { 'official': 1, 'rosy': 2, 'space': 3, 'fantasy': 3, 'royal': 3 }; }
     function achTable() {
       return {
-        'first_session': ['sessions', 1, 5], 'ten_sessions': ['sessions', 10, 15],
-        'hundred_sessions': ['sessions', 100, 80],
-        'h10': ['totalSec', 36000, 10], 'h50': ['totalSec', 180000, 40],
-        'h100': ['totalSec', 360000, 80], 'h500': ['totalSec', 1800000, 300],
-        'streak3': ['bestStreak', 3, 5], 'streak7': ['bestStreak', 7, 20], 'streak30': ['bestStreak', 30, 100],
-        'exam1': ['exams', 1, 10], 'exam10': ['exams', 10, 40]
+        // إنجازات 2.4. القديمة (first_session حتى exam10) حُذفت
+        'o_h5': ['totalSec', 18000, 10], 'o_h25': ['totalSec', 90000, 25], 'o_h75': ['totalSec', 270000, 50],
+        'o_h150': ['totalSec', 540000, 90], 'o_h300': ['totalSec', 1080000, 150], 'o_h600': ['totalSec', 2160000, 250],
+        'o_s3': ['bestStreak', 3, 8], 'o_s7': ['bestStreak', 7, 20], 'o_s14': ['bestStreak', 14, 35],
+        'o_s30': ['bestStreak', 30, 70], 'o_s60': ['bestStreak', 60, 120], 'o_s100': ['bestStreak', 100, 200],
+        'o_n5': ['sessions', 5, 8], 'o_n25': ['sessions', 25, 20], 'o_n100': ['sessions', 100, 60], 'o_n300': ['sessions', 300, 140],
+        'o_e3': ['exams', 3, 10], 'o_e15': ['exams', 15, 40], 'o_e50': ['exams', 50, 120]
       };
     }
     // التركيز العميق +50%. نسخ التطبيق قبل 2.4 تحسبه +40% فنقبل ذلك منها لأنه أقل
@@ -515,10 +516,12 @@ service cloud.firestore {
         allow delete: if isMe(uid);
       }
       match /notes/{id} {
+        // folder اختياري: معرّف مجلد من settings.folders، والنسخ القديمة تكتب دونه
         function ok() {
-          return only(['title', 'body', 'subject', 'video', 'at'])
+          return inc().keys().hasOnly(['title', 'body', 'subject', 'video', 'folder', 'at'])
+            && inc().keys().hasAll(['title', 'body', 'subject', 'video', 'at'])
             && str(inc().title, 1, 120) && str(inc().body, 0, 30000) && str(inc().subject, 0, 40)
-            && str(inc().video, 0, 40) && inc().at == request.time;
+            && str(inc().video, 0, 40) && inc().get('folder', '').matches('[a-z0-9]{0,12}') && inc().at == request.time;
         }
         allow read, delete: if isMe(uid);
         allow create, update: if isMe(uid) && ok();
@@ -541,6 +544,17 @@ service cloud.firestore {
         }
         allow read, delete: if isMe(uid);
         allow create, update: if isMe(uid) && ok();
+      }
+      // المفضلة في يوتيوب مدار: المعرّف هو معرّف الفيديو أو القائمة
+      match /favs/{id} {
+        function ok() {
+          return only(['yt', 'list', 'title', 'teacher', 'ch', 'dur', 'at'])
+            && id.matches('[A-Za-z0-9_-]{11,64}') && (inc().yt == id || inc().list == id)
+            && str(inc().yt, 0, 20) && str(inc().list, 0, 64) && str(inc().title, 1, 160)
+            && str(inc().teacher, 0, 80) && str(inc().ch, 0, 40) && nat(inc().dur, 100000) && inc().at == request.time;
+        }
+        allow read, delete: if isMe(uid);
+        allow create: if isMe(uid) && ok();
       }
       match /questions/{id} {
         allow read, delete: if isMe(uid);

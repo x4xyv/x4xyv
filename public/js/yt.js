@@ -56,10 +56,11 @@ async function details(list) {
   return note(list.map(x => { const v = m.get(x.id); return v ? { ...x, dur: secs(v.contentDetails?.duration), views: Number(v.statistics?.viewCount || 0), lock: lockOf(v) } : x; }));
 }
 
+/** بحث الفيديوهات محصور في فئة «التعليم» (27) دائماً: يوتيوب مدار للمحتوى التعليمي فقط. */
 export async function search({ q, type = 'video', order = 'relevance', dur = '', page = '', ch = '' }) {
   const v = type === 'video', r = await call('search', {
     part: 'snippet', maxResults: 25, q, type, order, pageToken: page, channelId: ch, safeSearch: S.ctl?.ytSafe || 'strict', relevanceLanguage: 'ar', regionCode: 'IQ',
-    ...(v ? { videoEmbeddable: 'true', videoDuration: dur, videoCategoryId: S.ctl?.ytEdu ? '27' : '' } : {}),
+    ...(v ? { videoEmbeddable: 'true', videoDuration: dur, videoCategoryId: '27' } : {}),
   }, 24 * H);
   const list = (r.items || []).filter(x => x.id?.videoId || x.id?.channelId || x.id?.playlistId).map(x => (x.id.videoId ? item('video', x.id.videoId, x.snippet) : x.id.playlistId ? item('list', x.id.playlistId, x.snippet) : item('channel', x.id.channelId, x.snippet)));
   return { list: v ? await details(list) : list, next: r.nextPageToken || '' };

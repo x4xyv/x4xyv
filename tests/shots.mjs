@@ -94,6 +94,91 @@ await page.fill('#ot', oath); await page.waitForTimeout(300); await shot('comp-o
 await page.click('#og'); await page.waitForTimeout(1500); await shot('comp-done');
 await go('#/timer'); await shot('timer-new', true);
 
+// ---- المرحلة 3: الملاحظات والمجلدات وملفاتي والقارئ ولوحة الرسم ويوتيوب مدار ----
+where = 'learn seed';
+await page.evaluate(async () => {
+  const [fb, o, s] = await Promise.all([import('/js/fb.js'), import('/js/ops.js'), import('/js/store.js')]);
+  await s.saveSetting({ folders: [{ id: 'phy1', name: 'الفيزياء', tint: 'sea' }, { id: 'math1', name: 'الرياضيات', tint: 'green' }, { id: 'ar1', name: 'اللغة العربية', tint: 'coral' }] });
+  const add = d => fb.addDoc(o.R.subs(s.S.uid, 'notes'), { video: '', at: fb.serverTimestamp(), ...d });
+  await add({ title: 'قوانين نيوتن الثلاثة', subject: 'الفيزياء', folder: 'phy1', body: 'القانون الأول: يبقى الجسم ساكناً أو متحركاً بسرعة ثابتة ما لم تؤثر فيه قوة خارجية.\nالقانون الثاني: القوة = الكتلة × التعجيل (F = m·a).\nالقانون الثالث: لكل فعل رد فعل مساوٍ له في المقدار ومعاكس له في الاتجاه.' });
+  await add({ title: 'المشتقة وقواعدها', subject: 'الرياضيات', folder: 'math1', body: 'مشتقة الثابت صفر.\nمشتقة xⁿ = n·xⁿ⁻¹\nمشتقة حاصل الضرب: u′v + uv′' });
+  await add({ title: 'إعراب المفعول المطلق', subject: 'اللغة العربية', body: 'مصدر منصوب يُذكر بعد فعل من لفظه لتوكيده أو بيان نوعه أو عدده.' });
+  await add({ title: 'أفكار للمراجعة', subject: '', body: 'حل أسئلة الوزاري للسنوات الخمس الأخيرة، ثم مراجعة الأخطاء.' });
+});
+await go('#/notes'); await page.waitForSelector('.nt-card', { timeout: 15000 }).catch(() => {}); await shot('notes');
+await go('#/notes/f/phy1'); await page.waitForTimeout(600); await shot('notes-folder');
+await page.locator('.nt-card').first().click(); await page.waitForSelector('.nt-ed', { timeout: 15000 }); await page.waitForTimeout(600); await shot('note-edit', true);
+
+// ملف PDF بهوية مدار يُبنى في المتصفح، ثم يفتحه القارئ بـ pdf.js الحقيقي
+where = 'pdf';
+const long = Array.from({ length: 26 }, (_, i) => `${i + 1}. القانون الثاني لنيوتن: محصلة القوى المؤثرة في جسم تساوي حاصل ضرب كتلته في تعجيله، والتعجيل باتجاه المحصلة دائماً. مثال محلول رقم ${i + 1}.`).join('\n');
+const pdf64 = await page.evaluate(async body => {
+  const m = await import('/js/pdf.js');
+  const b = await m.notePdf({ title: 'قوانين نيوتن الثلاثة', body, subject: 'الفيزياء', date: '11 كانون الأول 2026', by: 'زينب علي' });
+  window.__pdf = b;
+  const a = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192));
+  return btoa(s);
+}, long);
+writeFileSync(`${OUT}/note.pdf`, Buffer.from(pdf64, 'base64'));
+await page.evaluate(async () => { const v = await import('/js/viewer.js'); v.view('قوانين نيوتن الثلاثة.pdf', window.__pdf, { sub: 'الفيزياء' }); });
+await page.waitForSelector('dialog.viewer .vw-page canvas', { timeout: 30000 }).catch(() => errs.add('pdf: no page rendered'));
+await page.waitForTimeout(800); await shot('pdf-viewer');
+console.log('pdf pages shown:', await page.evaluate(() => document.querySelector('#pg')?.textContent));
+await page.click('dialog.viewer [data-close]'); await page.waitForTimeout(300);
+
+// ملفات على الجهاز: صورة، والـ PDF نفسه، ومقطع مسجّل هنا لتُفحص مدته وصورته المصغّرة
+where = 'files seed';
+const vid = await page.evaluate(async () => {
+  const [L, F, s] = await Promise.all([import('/js/local.js'), import('/js/views/files.js'), import('/js/store.js')]);
+  const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
+  const paint = i => { g.fillStyle = `hsl(${150 + i * 6} 55% 45%)`; g.fillRect(0, 0, 640, 480); g.fillStyle = '#fff'; g.font = '700 64px sans-serif'; g.textAlign = 'center'; g.fillText(`${(i / 15).toFixed(1)}s`, 320, 260); };
+  paint(0);
+  const rec = new MediaRecorder(c.captureStream(15), { mimeType: 'video/webm' }), parts = [];
+  rec.ondataavailable = e => parts.push(e.data); rec.start();
+  for (let i = 1; i < 40; i++) { await new Promise(r => setTimeout(r, 66)); paint(i); }
+  rec.stop(); await new Promise(r => { rec.onstop = r; });
+  const video = new Blob(parts, { type: 'video/webm' }), p = await F.probe(video);
+  const img = await new Promise(r => { g.fillStyle = '#f4efe6'; g.fillRect(0, 0, 640, 480); g.fillStyle = '#172029'; g.font = '600 40px sans-serif'; g.fillText('دفتر الفيزياء ص 12', 320, 250); c.toBlob(r, 'image/jpeg', .85); });
+  const put = (blob, name, kind, extra) => L.files.put({ id: crypto.randomUUID(), uid: s.S.uid, blob, name, kind, subject: 'الفيزياء', folder: 'phy1', at: Date.now(), ...extra });
+  await put(window.__pdf, 'ملزمة قوانين نيوتن', 'file');
+  await put(img, 'صفحة الدفتر', 'file', { folder: '' });
+  await put(video, 'توثيق بالفيديو', 'photo', { dur: Math.round(p.dur), thumb: p.thumb });
+  await put(img, 'توثيق 11 كانون الأول', 'photo', {});
+  return { dur: p.dur, thumb: !!p.thumb };
+});
+console.log('video probe:', JSON.stringify(vid));
+if (!(vid.dur > 1.5 && vid.dur < 4) || !vid.thumb) errs.add(`video probe wrong: ${JSON.stringify(vid)}`);
+await go('#/files/photo'); await go('#/files'); await page.waitForTimeout(800); await shot('files');
+await go('#/files/photo'); await page.waitForTimeout(800); await shot('files-photo');
+await go('#/files/folder/phy1'); await page.waitForTimeout(1000); await shot('files-folder', true);
+await page.locator('.fl-o').filter({ hasText: 'توثيق' }).first().click().catch(() => page.locator('.fl-o').first().click());
+await page.waitForTimeout(1200); await shot('viewer-video');
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await go('#/files'); await page.locator('.fl-o').filter({ hasText: 'صفحة الدفتر' }).first().click(); await page.waitForTimeout(800); await shot('viewer-image');
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+
+// لوحة الرسم: خط، ثم سهم، ثم ملصق
+where = 'board';
+await go('#/files/draw');
+await page.click('#dr'); await page.waitForSelector('dialog.board .bd-ink'); await page.waitForTimeout(400);
+const box = await page.locator('dialog.board .bd-ink').boundingBox();
+const line = async pts => { await page.mouse.move(box.x + pts[0][0] * box.width, box.y + pts[0][1] * box.height); await page.mouse.down(); for (const [x, y] of pts.slice(1)) await page.mouse.move(box.x + x * box.width, box.y + y * box.height, { steps: 6 }); await page.mouse.up(); };
+await line([[.2, .2], [.35, .3], [.5, .22], [.7, .32], [.8, .25]]);
+await page.click('dialog.board [data-c="#C23A48"]'); await line([[.2, .5], [.4, .45], [.6, .55]]);
+await page.click('dialog.board [data-t=shape]'); await page.waitForTimeout(200); await shot('board-shapes');
+await page.click('dialog.board [data-sh=arrow]'); await line([[.25, .75], [.7, .62]]);
+await page.click('dialog.board [data-t=sticker]'); await page.waitForTimeout(200); await shot('board-stickers');
+await page.click('dialog.board [data-e="⭐"]'); await page.mouse.click(box.x + box.width * .78, box.y + box.height * .78);
+await page.click('dialog.board [data-t=pen]'); await page.waitForTimeout(200); await shot('board');
+await page.click('dialog.board #sv'); await page.waitForTimeout(1200); await shot('files-draw');
+
+// يوتيوب مدار دون مفتاح بحث: الأقسام الثلاثة
+where = 'tube';
+await go('#/tube'); await shot('tube');
+await go('#/tube/fav'); await page.waitForTimeout(600); await shot('tube-fav');
+await go('#/tube/history'); await page.waitForTimeout(600); await shot('tube-history');
+await go('#/tube/dQw4w9WgXcQ'); await page.waitForTimeout(2500); await shot('tube-player', true);
+
 console.log('looks:', looks.length, 'browser errors:', errs.size);
 for (const e of errs) console.log(' -', e);
 writeFileSync(`${OUT}/errors.txt`, [...errs].join('\n'));

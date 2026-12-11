@@ -1,37 +1,91 @@
-import { S } from '../store.js';
+import { S, on } from '../store.js';
 import { R } from '../ops.js';
 import { SUBJECTS } from '../econ.js';
 import { query, orderBy, limit, onSnapshot, addDoc, setDoc, getDoc, deleteDoc, serverTimestamp } from '../fb.js';
-import { $, html, put, head, empty, icon, ask, ago, share, download, form } from '../ui.js';
+import { $, $$, html, put, head, empty, icon, ask, ago, share, download, form, busy, toast, dateStr } from '../ui.js';
 import { back } from '../parts.js';
+import { notePdf, pdfName, shareFile } from '../pdf.js';
+import { folders, folderOf, folderField, folderTag, editFolder } from '../folders.js';
 
-export default async function (root, [id], { off, alive, go }) {
-  if (id) return one(root, id, alive, go);
-  let list = [], q = '';
-  put(root, html`${head('الملاحظات', '', html`<button class="btn pri" id="new">${icon('plus', 'sm')}ملاحظة</button>`)}<div class="stack"><input id="q" placeholder="ابحث في ملاحظاتك" aria-label="بحث"><div id="c"></div></div>`);
-  const draw = () => {
-    const v = list.filter(n => !q || (n.title + n.body + n.subject).includes(q));
-    put($('#c', root), v.length ? html`<div class="g2">${v.map(n => html`<a class="card" href="#/notes/${n.id}" style="text-decoration:none;color:inherit"><h3>${n.title}</h3><p class="mut sm">${n.body.slice(0, 110)}</p><small class="mut">${[n.subject, ago(n.at)].filter(Boolean).join('، ')}</small></a>`)}</div>` : empty('note', list.length ? 'لا نتائج' : 'لا ملاحظات بعد', 'اكتب القوانين والملخصات هنا وافتحها من أي جهاز.'));
-  };
-  $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };
-  $('#new', root).onclick = () => form('ملاحظة جديدة', [{ k: 'title', label: 'العنوان', max: 120 }, { k: 'subject', label: 'المادة', type: 'select', req: false, opts: [['', 'دون مادة'], ...SUBJECTS] }], 'إنشاء', async v => { const r = await addDoc(R.subs(S.uid, 'notes'), { ...v, body: '', video: '', at: serverTimestamp() }); go('#/notes/' + r.id); });
-  off(onSnapshot(query(R.subs(S.uid, 'notes'), orderBy('at', 'desc'), limit(200)), s => { list = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); draw(); }));
+// لون ثابت لكل مادة يميّز بطاقاتها
+const hueOf = s => { let h = 0; for (const c of s || '') h = (h * 31 + c.charCodeAt(0)) % 360; return s ? h : 150; };
+const words = t => (t.trim().match(/\S+/g) || []).length;
+const KEEP = n => ({ title: n.title, body: n.body, subject: n.subject || '', video: n.video || '', ...(n.folder ? { folder: n.folder } : {}) });
+
+export default async function (root, [id, arg], { off, alive, go }) {
+  if (id === 'f') return list(root, arg || '', { off, go });
+  if (id) return one(root, id, alive, go, off);
+  return list(root, '', { off, go });
 }
-async function one(root, id, alive, go) {
+
+function list(root, fid, { off, go }) {
+  let all = [], q = '', loaded = false;
+  put(root, html`${head('الملاحظات', 'ملخصاتك وقوانينك في مكان واحد، وتُنزَّل PDF بهوية مدار.', html`<button class="btn pri" id="new">${icon('plus', 'sm')}ملاحظة</button>`)}
+    <div class="stack"><label class="srch">${icon('search', 'sm')}<input id="q" type="search" placeholder="ابحث في عناوين ملاحظاتك ونصوصها" aria-label="بحث"></label>
+    <div class="chips fchips" id="fc"></div><div id="c"><div class="nt-grid">${[1, 2, 3, 4].map(() => html`<div class="sk nt-sk"></div>`)}</div></div></div>`);
+  const chips = () => {
+    const fs = folders();
+    put($('#fc', root), html`<a class="chip" href="#/notes" ${fid ? '' : 'aria-current="true"'}>الكل</a>${fs.map(f => html`<a class="chip fchip t-${f.tint}" href="#/notes/f/${f.id}" ${fid === f.id ? 'aria-current="true"' : ''}>${icon('folder', 'sm')}${f.name}</a>`)}${fs.length ? html`<a class="chip" href="#/notes/f/none" ${fid === 'none' ? 'aria-current="true"' : ''}>دون مجلد</a>` : ''}<button class="chip ghost" id="nf">${icon('plus', 'sm')}مجلد</button>`);
+    $('#nf', root).onclick = async () => { const f = await editFolder(); if (f) go(`#/notes/f/${f.id}`); };
+  };
+  const draw = () => {
+    if (!loaded) return;
+    const v = all.filter(n => (!fid || (fid === 'none' ? !folderOf(n.folder) : n.folder === fid)) && (!q || `${n.title} ${n.body} ${n.subject}`.includes(q)));
+    const f = folderOf(fid);
+    put($('#c', root), v.length ? html`<div class="nt-grid">${v.map(n => html`<a class="nt-card" href="#/notes/${n.id}" style="--h:${hueOf(n.subject)}">
+        <b>${n.title}</b><p>${n.body.slice(0, 160) || 'ملاحظة فارغة'}</p>
+        <footer>${n.subject ? html`<span class="nt-sub">${n.subject}</span>` : ''}${fid ? '' : folderTag(n.folder)}${n.video ? html`<span class="nt-v" title="من محاضرة">${icon('video', 'sm')}</span>` : ''}<small>${ago(n.at)}</small></footer></a>`)}</div>`
+      : empty('note', all.length ? (q ? 'لا نتائج' : f ? `مجلد «${f.name}» فارغ` : 'لا ملاحظات هنا') : 'لا ملاحظات بعد', q ? 'جرّب كلمة أخرى.' : f ? 'افتح أي ملاحظة واختر هذا المجلد من خانة «المجلد».' : 'اكتب القوانين والملخصات هنا وافتحها من أي جهاز.'));
+  };
+  chips(); off(on('priv', () => { chips(); draw(); }));
+  $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };
+  $('#new', root).onclick = () => form('ملاحظة جديدة', [
+    { k: 'title', label: 'العنوان', max: 120 },
+    { k: 'subject', label: 'المادة', type: 'select', req: false, opts: [['', 'دون مادة'], ...SUBJECTS] },
+    ...(folders().length ? [folderField(folderOf(fid) ? fid : '')] : []),
+  ], 'إنشاء', async v => {
+    const r = await addDoc(R.subs(S.uid, 'notes'), { title: v.title, subject: v.subject, body: '', video: '', ...(v.folder ? { folder: v.folder } : {}), at: serverTimestamp() });
+    go('#/notes/' + r.id);
+  });
+  off(onSnapshot(query(R.subs(S.uid, 'notes'), orderBy('at', 'desc'), limit(300)), s => { all = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); loaded = true; draw(); }));
+}
+
+async function one(root, id, alive, go, off) {
   const ref = R.sub(S.uid, 'notes', id), s = await getDoc(ref);
   if (!alive()) return;
   if (!s.exists()) { put(root, html`${back('#/notes', 'الملاحظات')}${empty('note', 'الملاحظة غير موجودة', 'ربما حُذفت.')}`); return; }
-  const n = s.data();
-  put(root, html`${back('#/notes', 'الملاحظات')}<form class="stack"><input name="title" required maxlength="120" value="${n.title}" aria-label="العنوان" style="font:700 1.3rem var(--disp)">
-    <textarea name="body" rows="16" maxlength="30000" aria-label="نص الملاحظة" placeholder="ابدأ الكتابة">${n.body}</textarea>
-    <div class="row sb"><span class="mut sm" id="st">آخر حفظ ${ago(n.at)}</span><div class="row">${n.video ? html`<a class="btn s" href="#/tube/${n.video}">${icon('video', 'sm')}المحاضرة</a>` : ''}<button type="button" class="btn s" id="sh">${icon('share', 'sm')}مشاركة</button><button type="button" class="btn s" id="dl">تنزيل</button><button type="button" class="btn s" id="rm">${icon('trash', 'sm')}حذف</button></div></div></form>`);
-  const f = $('form', root); let t;
-  const save = () => setDoc(ref, { ...n, title: f.elements.title.value.trim() || 'دون عنوان', body: f.elements.body.value, at: serverTimestamp() })
-    .then(() => { const e = $('#st', root); if (e) e.textContent = 'محفوظة'; }, () => { const e = $('#st', root); if (e) e.textContent = 'تعذر الحفظ'; });
-  // الحفظ تلقائي بعد توقف الكتابة
-  f.oninput = () => { $('#st', root).textContent = 'جارٍ الحفظ…'; clearTimeout(t); t = setTimeout(save, 900); };
+  const n = KEEP(s.data()), at = s.data().at;
+  const sel = (k, opts, v) => html`<select name="${k}" aria-label="${k === 'subject' ? 'المادة' : 'المجلد'}">${opts.map(([ov, ol]) => html`<option value="${ov}" ${ov === v ? 'selected' : ''}>${ol}</option>`)}</select>`;
+  put(root, html`${back(n.folder && folderOf(n.folder) ? `#/notes/f/${n.folder}` : '#/notes', 'الملاحظات')}
+    <form class="nt-ed" style="--h:${hueOf(n.subject)}">
+      <input name="title" class="nt-title" required maxlength="120" value="${n.title}" aria-label="العنوان" placeholder="عنوان الملاحظة">
+      <div class="nt-meta"><label>${icon('note', 'sm')}${sel('subject', [['', 'دون مادة'], ...SUBJECTS.map(x => [x, x])], n.subject)}</label>
+        <label>${icon('folder', 'sm')}${sel('folder', [['', 'دون مجلد'], ...folders().map(f => [f.id, f.name])], folderOf(n.folder) ? n.folder : '')}</label>
+        ${n.video ? html`<a class="chip" href="#/tube/${n.video}">${icon('video', 'sm')}المحاضرة</a>` : ''}</div>
+      <textarea name="body" class="nt-body" maxlength="30000" aria-label="نص الملاحظة" placeholder="ابدأ الكتابة…">${n.body}</textarea>
+      <div class="nt-st"><span id="wc"></span><span id="st">آخر حفظ ${ago(at)}</span></div>
+    </form>
+    <div class="nt-act">
+      <button type="button" class="btn pri" id="pdf">${icon('download', 'sm')}تنزيل PDF</button>
+      <button type="button" class="btn" id="spdf">${icon('share', 'sm')}مشاركة PDF</button>
+      <button type="button" class="btn" id="sh">${icon('link', 'sm')}مشاركة النص</button>
+      <button type="button" class="btn ghost danger" id="rm">${icon('trash', 'sm')}حذف</button>
+    </div>`);
+  const f = $('form', root), body = f.elements.body; let t;
+  const grow = () => { body.style.height = 'auto'; body.style.height = `${Math.max(320, body.scrollHeight + 4)}px`; $('#wc', root).textContent = `${words(body.value)} كلمة`; };
+  const cur = () => ({ title: f.elements.title.value.trim() || 'دون عنوان', body: body.value, subject: f.elements.subject.value, video: n.video, ...(f.elements.folder.value ? { folder: f.elements.folder.value } : {}) });
+  const save = () => { t = null; return setDoc(ref, { ...cur(), at: serverTimestamp() })
+    .then(() => { const e = $('#st', root); if (e) e.textContent = 'محفوظة'; }, () => { const e = $('#st', root); if (e) e.textContent = 'تعذر الحفظ'; }); };
+  const later = ms => { $('#st', root).textContent = 'جارٍ الحفظ…'; clearTimeout(t); t = setTimeout(save, ms); };
+  // الحفظ تلقائي بعد توقف الكتابة، وفوراً عند تغيير المادة أو المجلد
+  f.oninput = e => { if (e.target === body) grow(); if (e.target.tagName !== 'SELECT') later(900); };
+  f.onchange = e => { if (e.target.tagName === 'SELECT') { f.style.setProperty('--h', hueOf(f.elements.subject.value)); later(0); } };
   f.onsubmit = e => e.preventDefault();
-  $('#sh', root).onclick = () => share(`${f.elements.title.value}\n\n${f.elements.body.value}`);
-  $('#dl', root).onclick = () => download(`${f.elements.title.value}.txt`, f.elements.body.value);
-  $('#rm', root).onclick = async () => { if (await ask('حذف الملاحظة؟', 'لا يمكن استرجاعها.', 'حذف', true)) { clearTimeout(t); await deleteDoc(ref); go('#/notes'); } };
+  off(() => { if (t) { clearTimeout(t); save(); } });
+  grow();
+  const pdf = () => { const c = cur(); return notePdf({ title: c.title, body: c.body, subject: c.subject, date: dateStr(Date.now()), by: S.me?.name || '' }); };
+  $('#pdf', root).onclick = e => busy(e.currentTarget, async () => download(pdfName(cur().title), await pdf()));
+  $('#spdf', root).onclick = e => busy(e.currentTarget, async () => { const b = await pdf(), name = pdfName(cur().title); if (!await shareFile(name, b, cur().title)) { download(name, b); toast('جهازك لا يشارك الملفات من هنا، فنزّلناه لك.'); } });
+  $('#sh', root).onclick = () => share(`${cur().title}\n\n${body.value}`);
+  $('#rm', root).onclick = async () => { if (await ask('حذف الملاحظة؟', 'لا يمكن استرجاعها.', 'حذف', true)) { clearTimeout(t); t = null; await deleteDoc(ref); go('#/notes'); } };
 }

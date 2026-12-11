@@ -10,7 +10,10 @@ globalThis.FileReader = class { readAsDataURL(b) { b.arrayBuffer().then(a => { t
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, userAgent: 'test', language: 'ar', serviceWorker: { register: () => { throw new Error('service worker on native'); } } }, configurable: true });
 globalThis.addEventListener = w.addEventListener.bind(w); globalThis.scrollTo = () => {}; globalThis.innerHeight = 800; globalThis.devicePixelRatio = 2; globalThis.scrollY = 0; globalThis.matchMedia = () => ({ matches: false });
 globalThis.print = () => { throw new Error('browser print on native'); };
-w.Element.prototype.scrollIntoView = () => {}; globalThis.screen = w.screen; w.open = globalThis.open = () => { throw new Error('window.open on native'); };
+w.Element.prototype.scrollIntoView = () => {};
+// jsdom لا يعرف المراقبين: كل صفحة PDF تُعد ظاهرة
+w.IntersectionObserver = globalThis.IntersectionObserver = class { constructor(f) { this.f = f; } observe(e) { setTimeout(() => this.f([{ target: e, isIntersecting: true }]), 0); } disconnect() {} };
+w.ResizeObserver = globalThis.ResizeObserver = class { observe() {} disconnect() {} }; globalThis.screen = w.screen; w.open = globalThis.open = () => { throw new Error('window.open on native'); };
 w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { if (this.hasAttribute('open')) { this.removeAttribute('open'); this.dispatchEvent(new w.Event('close')); } };
 w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ width: 10 })), set: (t, k, v) => (t[k] = v, true) }); w.HTMLCanvasElement.prototype.toBlob = function (f) { f(new Blob(['x'], { type: 'image/png' })); };
 globalThis.fetch = (u, o) => (typeof u === 'string' && u.startsWith('/') ? Promise.resolve(new Response(readFileSync(PUB + u))) : nodeFetch(u, o));
@@ -128,8 +131,15 @@ await fire('App', 'backButton', { canGoBack: false }); await sleep(200); t('فُ
 
 // ---- الملفات والطباعة والنسخ ----
 const L = await import(PUB + '/js/local.js'), big = Buffer.alloc(2_000_001, 0); for (let i = 0; i < big.length; i++) big[i] = i % 251;
-await L.files.add(uid, new Blob([big], { type: 'application/pdf' }), 'ملزمة: الفصل/1', 'file'); await visit('#/files'); await until(() => $('#view [data-o]')); await click('#view [data-o]', 1200);
-const o = did('Madar.open')[0]?.[1]; t('ملف PDF يُفتح ببرنامج الهاتف', o?.type === 'application/pdf' && o.uri.endsWith('.pdf'), o); t('ووصل كاملاً', [...disk.values()][0]?.equals(big) && did('Filesystem.appendFile').length === 2, [[...disk.keys()], [...disk.values()][0]?.length]);
+await L.files.add(uid, new Blob([big], { type: 'application/pdf' }), 'ملزمة: الفصل/1', 'file'); await visit('#/files'); await until(() => $('#view [data-o]')); await click('#view [data-o]', 600);
+t('PDF يُفتح داخل التطبيق بصفحاته', await until(() => $$('dialog.viewer.v-pdf[open] .vw-page').length === 3 && $('#pg')?.textContent === '1 / 3'), $('dialog.viewer')?.textContent);
+t('لا يُفتح ببرنامج آخر من نفسه', !did('Madar.open').length);
+await click('dialog.viewer #vo', 1200);
+const o = did('Madar.open')[0]?.[1]; t('ثم يُفتح ببرنامج الهاتف عند الطلب', o?.type === 'application/pdf' && o.uri.endsWith('.pdf'), o); t('ووصل كاملاً', [...disk.values()][0]?.equals(big) && did('Filesystem.appendFile').length === 2, [[...disk.keys()], [...disk.values()][0]?.length]);
+$('dialog.viewer [data-close]').click(); await sleep(50); t('يُغلق القارئ', !$('dialog.viewer'));
+await L.files.add(uid, new Blob(['BAD file'], { type: 'application/pdf' }), 'تالف', 'file'); await visit('#/files/file'); await until(() => $$('#view [data-o]').length === 2); await click('#view [data-o]', 600);
+t('ملف تالف: رسالة واضحة', await until(() => $('dialog.viewer .vw-err')?.textContent.includes('تعذر عرض')), $('dialog.viewer')?.textContent); await visit('#/me'); await sleep(200); t('الانتقال يغلق القارئ', !$('dialog.viewer'));
+await visit('#/files'); await sleep(300);
 t('نص الصفحة عن حذف التطبيق', $('#view').textContent.includes('حذف التطبيق يحذفها'));
 const ui = await import(PUB + '/js/ui.js'); ui.download('a.csv', 'س,1', 'text/csv'); await sleep(200); t('التنزيل بنافذة «حفظ باسم»', did('Madar.save')[0]?.[1].name === 'a.csv' && disk.get('out/a.csv')?.toString() === 'س,1' && $('#toast').textContent.includes('حُفظ الملف'));
 await visit('#/me'); await click('#tag', 200); t('النسخ', did('Clipboard.write')[0]?.[1].string === st.S.me.tag);

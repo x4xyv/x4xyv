@@ -51,7 +51,7 @@ async function route() {
   const [path, ...args] = pathOf();
   const r = ROUTES[path] || ROUTES[''], my = ++seq, hash = location.hash, same = cur === r[0];
   cleanup.forEach(f => f()); cleanup = [];
-  $$('dialog.sheet').forEach(d => d.close());
+  $$('dialog.sheet, dialog.viewer').forEach(d => d.close()); // لوحة الرسم تبقى حتى لا يضيع رسم لم يُحفظ
   const back = trail.at(-2) === hash, y = spot[hash];
   if (back) trail.pop(); else if (trail.at(-1) !== hash) trail.push(hash);
   if (trail.length > 40) trail.shift();

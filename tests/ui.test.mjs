@@ -6,7 +6,10 @@ const nodeFetch = globalThis.fetch;
 for (const k of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'HTMLElement', 'Event', 'FormData', 'getComputedStyle', 'MutationObserver', 'requestAnimationFrame', 'EventTarget', 'CustomEvent', 'DOMParser', 'history', 'FileReader', 'AbortController']) Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, userAgent: 'test', language: 'ar', clipboard: { writeText: async () => {} } }, configurable: true });
 globalThis.addEventListener = w.addEventListener.bind(w); globalThis.scrollTo = () => {}; globalThis.innerHeight = 800; globalThis.devicePixelRatio = 2; globalThis.scrollY = 0; globalThis.print = () => {}; globalThis.matchMedia = () => ({ matches: false });
-w.Element.prototype.scrollIntoView = () => {}; globalThis.screen = w.screen; w.open = globalThis.open = () => {}; globalThis.URL.createObjectURL ??= () => 'blob:x';
+w.Element.prototype.scrollIntoView = () => {};
+// jsdom لا يعرف المراقبين: كل صفحة PDF تُعد ظاهرة
+w.IntersectionObserver = globalThis.IntersectionObserver = class { constructor(f) { this.f = f; } observe(e) { setTimeout(() => this.f([{ target: e, isIntersecting: true }]), 0); } disconnect() {} };
+w.ResizeObserver = globalThis.ResizeObserver = class { observe() {} disconnect() {} }; globalThis.screen = w.screen; w.open = globalThis.open = () => {}; globalThis.URL.createObjectURL ??= () => 'blob:x';
 w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { if (this.hasAttribute('open')) { this.removeAttribute('open'); this.dispatchEvent(new w.Event('close')); } };
 w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ width: 10 })), set: (t, k, v) => (t[k] = v, true) }); w.HTMLCanvasElement.prototype.toBlob = function (f) { f(new Blob(['x'], { type: 'image/png' })); };
 globalThis.fetch = (u, o) => (typeof u === 'string' && u.startsWith('/') ? Promise.resolve(new Response(readFileSync(PUB + u))) : nodeFetch(u, o));
@@ -47,7 +50,7 @@ await visit('#/timer'); await click('#start', 1200); where = 'session'; if (!st.
 const routes = ['#/', '#/live', '#/tasks', '#/schedule', '#/stats', '#/stats/log', '#/stats/stars', '#/ach', '#/certs', '#/comp', '#/commit', '#/duels', '#/duels/team', '#/duels/bot', '#/schools', '#/schools/sc1', '#/farm', '#/planet', '#/shop', '#/shop/color', '#/shop/sticker', '#/shop/shape', '#/shop/tool', '#/shop/mine', '#/tube', '#/tube/abcdefghijk', '#/exams', '#/exams/new', '#/exams/wrong', '#/exams/mine', '#/notes', '#/files', '#/files/photo', '#/files/draw', '#/people', '#/people/chats', '#/people/groups', '#/chat/' + pair.join('_'), '#/u/' + O2, '#/parent', '#/top', '#/top/week', '#/top/season', '#/top/stars', '#/top/schools', '#/news', '#/news/inbox', '#/me', '#/link', '#/support', '#/admin'];
 await visit('#/admin'); await admin('admins/' + uid, { role: 'owner', name: 'زينب', at: new Date() }); await sleep(800);
 const SKIP = /تسجيل الخروج|حذف الحساب|إيقاف الحساب|حذف المجموعة/;
-for (const h of [...routes, '#/admin/app', '#/tube/mine', '#/tube/lib', '#/admin/users', '#/admin/users/' + O2, '#/admin/req', '#/admin/content', '#/admin/eco', '#/admin/schools', '#/admin/roles', '#/admin/log']) {
+for (const h of [...routes, '#/admin/app', '#/tube/mine', '#/tube/lib', '#/tube/fav', '#/tube/history', '#/notes/f/none', '#/files/photo', '#/files/folder/nope', '#/admin/users', '#/admin/users/' + O2, '#/admin/req', '#/admin/content', '#/admin/eco', '#/admin/schools', '#/admin/roles', '#/admin/log']) {
   const t = await visit(h); if (process.env.V) console.log(h, '→', t.slice(0, 130));
   // ضغط كل زر يفتح نافذة أو يبدّل حالة
   const n = $$('#view button').length;

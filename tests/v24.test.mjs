@@ -139,4 +139,51 @@ await no('approve extra field', () => setDoc(O.R.sub(op.uid, 'pages', String(O.t
 await ok('approve the notebook', () => pg(3));
 await no('approve twice', () => pg(5));
 
+// ---- المرحلة 3: الملاحظات في مجلدات، ومفضلة يوتيوب مدار ----
+const note = (d, id = 'n1') => setDoc(O.R.sub(op.uid, 'notes', id), { title: 'قانون', body: 'V=IR', subject: '', video: '', at: serverTimestamp(), ...d });
+await ok('note without folder (older app)', () => note({}));
+await ok('note in a folder', () => note({ folder: 'k3x9ab12' }));
+await ok('note leaves the folder', () => note({ folder: '' }));
+await no('folder with odd characters', () => note({ folder: '../x' }));
+await no('folder too long', () => note({ folder: 'a'.repeat(13) }));
+await no('folder not a string', () => note({ folder: 7 }));
+await no('note with a stranger field', () => note({ stars: 9 }));
+await ok('folder removal updates only folder and time', () => updateDoc(O.R.sub(op.uid, 'notes', 'n1'), { folder: '', at: serverTimestamp() }));
+await no('folder removal without the time', () => updateDoc(O.R.sub(op.uid, 'notes', 'n1'), { folder: 'abc' }));
+const V11 = 'dQw4w9WgXcQ', fav = (id, d) => setDoc(O.R.sub(op.uid, 'favs', id), { yt: id, list: '', title: 'محاضرة', teacher: 'مدرس', ch: 'UC' + 'x'.repeat(22), dur: 600, at: serverTimestamp(), ...d });
+await ok('favourite a video', () => fav(V11));
+await no('favourite twice is not an edit', () => fav(V11, { title: 'تغيير' }));
+await ok('unfavourite', () => deleteDoc(O.R.sub(op.uid, 'favs', V11)));
+await ok('favourite a playlist', () => fav('PL' + '9'.repeat(16), { yt: '', list: 'PL' + '9'.repeat(16) }));
+await no('favourite id does not match', () => fav('abcdefghijk', { yt: V11 }));
+await no('favourite with extra field', () => fav(V11, { stars: 5 }));
+await no('favourite without a title', () => fav(V11, { title: '' }));
+await ok('read own favourites', () => getDocs(collection(db, 'users', op.uid, 'favs')));
+await as(s); await no('read another student favourites', () => getDocs(collection(db, 'users', op.uid, 'favs')));
+await no('write another student favourites', () => setDoc(doc(db, 'users', op.uid, 'favs', V11), { yt: V11, list: '', title: 'x', teacher: '', ch: '', dur: 0, at: serverTimestamp() }));
+
+// ---- المرحلة 4: الإنجازات الجديدة. تطبيق معدَّل يكتب الاستلام بنفسه ----
+const forgeAch = async (u, id, d) => {
+  const p = await P(u.uid), oid = O.randCode(20), b = writeBatch(db);
+  b.set(O.R.sub(u.uid, 'ach', id), { at: serverTimestamp() });
+  b.update(O.R.profile(u.uid), { stars: p.stars + d, lastOp: { id: oid, t: 'ach', ref: id, d, sec: 0, at: serverTimestamp() } });
+  if (d) b.set(O.R.sub(u.uid, 'ledger', oid), { t: 'ach', ref: id, d, after: p.stars + d, at: serverTimestamp() });
+  await b.commit();
+};
+const ac = await user('أوسمة'); await as(ac);
+await no('old achievement (first_session) is gone', () => forgeAch(ac, 'first_session', 5));
+await no('old achievement from the app', () => O.claimAch(ac.uid, 'first_session'));
+await no('hours not reached', () => forgeAch(ac, 'o_h5', 10));
+await admin(`profiles/${ac.uid}`, { totalSec: 18000, bestStreak: 7, sessions: 5, exams: 3 });
+const ac0 = (await P(ac.uid)).stars;
+await no('more stars than the badge', () => forgeAch(ac, 'o_h5', 11));
+await ok('five hours badge', () => forgeAch(ac, 'o_h5', 10));
+await no('same badge twice', () => forgeAch(ac, 'o_h5', 10));
+await no('next hours badge too early', () => forgeAch(ac, 'o_h25', 25));
+await ok('streak badge from the app', async () => eq('streak stars', await O.claimAch(ac.uid, 'o_s7'), 20));
+await ok('sessions badge', () => O.claimAch(ac.uid, 'o_n5'));
+await ok('exams badge', () => O.claimAch(ac.uid, 'o_e3'));
+eq('badge stars', (await P(ac.uid)).stars - ac0, 10 + 20 + 8 + 10);
+for (const [k, a] of Object.entries(E.ACH)) if (!(a.n > 0 && a.s > 0 && E.TIERS[a.t])) { fail++; console.log('BAD ACH', k); }
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

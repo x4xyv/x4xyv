@@ -26,7 +26,7 @@ const b64 = blob => new Promise((res, rej) => {
   r.readAsDataURL(blob);
 });
 const STEP = 768 * 1024; // نمرر الملف أجزاء، فملف 60 ميغابايت دفعة واحدة يملأ الذاكرة
-async function stash(name, blob) {
+export async function stash(name, blob) {
   const path = `out/${name.replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 80) || 'file'}`, at = { path, directory: 'CACHE' };
   const { uri } = await P.Filesystem.writeFile({ ...at, data: await b64(blob.slice(0, STEP)), recursive: true });
   for (let i = STEP; i < blob.size; i += STEP) await P.Filesystem.appendFile({ ...at, data: await b64(blob.slice(i, i + STEP)) });

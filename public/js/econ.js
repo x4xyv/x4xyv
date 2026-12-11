@@ -97,19 +97,30 @@ export const CERTS = {
 
 export const SCHOOL = { create: 500, join: 50, leave: 300, upgrade: 5000, cap: 30, capUp: 60 };
 
+// الإنجازات (2.4): أربع مجموعات، ولكل إنجاز درجة (t) تحدد شكل وسامه ولونه.
+// المعرّفات جديدة كلها: إنجازات «الانطلاقة» حتى «محترف الاختبارات» حُذفت، فلا تظهر ولا تُستلم. القواعد تحمل الجدول نفسه.
+export const ACH_GROUPS = [['hours', 'ساعات المدار', 'clock'], ['streak', 'الثبات', 'flame'], ['sessions', 'الجلسات', 'orbit'], ['exams', 'الاختبارات', 'exam']];
+export const TIERS = ['', 'برونزي', 'فضي', 'ذهبي', 'زمردي', 'ليلي', 'أسطوري'];
 export const ACH = {
-  first_session: { f: 'sessions', n: 1, s: 5, name: 'الانطلاقة', desc: 'أكمل أول جلسة' },
-  ten_sessions: { f: 'sessions', n: 10, s: 15, name: 'مدار ثابت', desc: 'أكمل 10 جلسات' },
-  hundred_sessions: { f: 'sessions', n: 100, s: 80, name: 'رائد فضاء', desc: 'أكمل 100 جلسة' },
-  h10: { f: 'totalSec', n: 36_000, s: 10, name: 'عشر ساعات', desc: 'ادرس 10 ساعات' },
-  h50: { f: 'totalSec', n: 180_000, s: 40, name: 'خمسون ساعة', desc: 'ادرس 50 ساعة' },
-  h100: { f: 'totalSec', n: 360_000, s: 80, name: 'مئة ساعة', desc: 'ادرس 100 ساعة' },
-  h500: { f: 'totalSec', n: 1_800_000, s: 300, name: 'خمسمئة ساعة', desc: 'ادرس 500 ساعة' },
-  streak3: { f: 'bestStreak', n: 3, s: 5, name: 'شرارة', desc: '3 أيام متتالية' },
-  streak7: { f: 'bestStreak', n: 7, s: 20, name: 'أسبوع مشتعل', desc: '7 أيام متتالية' },
-  streak30: { f: 'bestStreak', n: 30, s: 100, name: 'شهر لا ينطفئ', desc: '30 يوماً متتالياً' },
-  exam1: { f: 'exams', n: 1, s: 10, name: 'أول اختبار', desc: 'أكمل اختباراً واحداً' },
-  exam10: { f: 'exams', n: 10, s: 40, name: 'محترف الاختبارات', desc: 'أكمل 10 اختبارات' },
+  o_h5: { g: 'hours', t: 1, f: 'totalSec', n: 18_000, s: 10, name: 'أول مدار', desc: 'ادرس 5 ساعات' },
+  o_h25: { g: 'hours', t: 2, f: 'totalSec', n: 90_000, s: 25, name: 'مدار منتظم', desc: 'ادرس 25 ساعة' },
+  o_h75: { g: 'hours', t: 3, f: 'totalSec', n: 270_000, s: 50, name: 'مدار مرتفع', desc: 'ادرس 75 ساعة' },
+  o_h150: { g: 'hours', t: 4, f: 'totalSec', n: 540_000, s: 90, name: 'مدار بعيد', desc: 'ادرس 150 ساعة' },
+  o_h300: { g: 'hours', t: 5, f: 'totalSec', n: 1_080_000, s: 150, name: 'حافة المجرّة', desc: 'ادرس 300 ساعة' },
+  o_h600: { g: 'hours', t: 6, f: 'totalSec', n: 2_160_000, s: 250, name: 'المدار الأسطوري', desc: 'ادرس 600 ساعة' },
+  o_s3: { g: 'streak', t: 1, f: 'bestStreak', n: 3, s: 8, name: 'نبض ثابت', desc: 'ادرس 3 أيام متتالية' },
+  o_s7: { g: 'streak', t: 2, f: 'bestStreak', n: 7, s: 20, name: 'أسبوع كامل', desc: 'ادرس 7 أيام متتالية' },
+  o_s14: { g: 'streak', t: 3, f: 'bestStreak', n: 14, s: 35, name: 'أسبوعان بلا انقطاع', desc: 'ادرس 14 يوماً متتالياً' },
+  o_s30: { g: 'streak', t: 4, f: 'bestStreak', n: 30, s: 70, name: 'شهر في المدار', desc: 'ادرس 30 يوماً متتالياً' },
+  o_s60: { g: 'streak', t: 5, f: 'bestStreak', n: 60, s: 120, name: 'ستون يوماً', desc: 'ادرس 60 يوماً متتالياً' },
+  o_s100: { g: 'streak', t: 6, f: 'bestStreak', n: 100, s: 200, name: 'مئة يوم', desc: 'ادرس 100 يوم متتالٍ' },
+  o_n5: { g: 'sessions', t: 1, f: 'sessions', n: 5, s: 8, name: 'خمس جلسات', desc: 'أكمل 5 جلسات' },
+  o_n25: { g: 'sessions', t: 2, f: 'sessions', n: 25, s: 20, name: 'خمس وعشرون جلسة', desc: 'أكمل 25 جلسة' },
+  o_n100: { g: 'sessions', t: 4, f: 'sessions', n: 100, s: 60, name: 'مئة جلسة', desc: 'أكمل 100 جلسة' },
+  o_n300: { g: 'sessions', t: 5, f: 'sessions', n: 300, s: 140, name: 'ثلاثمئة جلسة', desc: 'أكمل 300 جلسة' },
+  o_e3: { g: 'exams', t: 1, f: 'exams', n: 3, s: 10, name: 'ثلاثة اختبارات', desc: 'أكمل 3 اختبارات' },
+  o_e15: { g: 'exams', t: 3, f: 'exams', n: 15, s: 40, name: 'خمسة عشر اختباراً', desc: 'أكمل 15 اختباراً' },
+  o_e50: { g: 'exams', t: 5, f: 'exams', n: 50, s: 120, name: 'خمسون اختباراً', desc: 'أكمل 50 اختباراً' },
 };
 
 // فئات المتجر. v = قيمة العرض (ألوان CSS أو معرّف الرسم).
@@ -136,10 +147,10 @@ export const SHOP = [
   { id: 's_car', cat: 'sticker', name: 'سيارة', price: 120, v: '🏎️' },
   { id: 's_rocket', cat: 'sticker', name: 'صاروخ', price: 200, v: '🚀' },
   { id: 's_crown', cat: 'sticker', name: 'تاج', price: 300, v: '👑' },
-  { id: 'a_aurora', cat: 'shape', name: 'الشفق القطبي', price: 50, v: ['#0c2b3a', '#1c7f78', '#8df0c8'] },
-  { id: 'a_coral', cat: 'shape', name: 'مدينة المرجان', price: 100, v: ['#3a0f2a', '#c8476b', '#ffc2a1'] },
-  { id: 'a_cloud', cat: 'shape', name: 'قلعة السحاب', price: 150, v: ['#2a3f7a', '#7fa6e8', '#f3f7ff'] },
-  { id: 'a_phoenix', cat: 'shape', name: 'عرش العنقاء', price: 200, v: ['#2a0703', '#c23a0e', '#ffd166'] },
+  { id: 'a_aurora', cat: 'shape', name: 'مدار الليل', price: 50, v: ['#172029', '#3DFF8B', '#F4EFE6'] },
+  { id: 'a_coral', cat: 'shape', name: 'رمل الصباح', price: 100, v: ['#F4EFE6', '#0B7A45', '#172029'] },
+  { id: 'a_cloud', cat: 'shape', name: 'الشفق الأخضر', price: 150, v: ['#0B3D2A', '#3DFF8B', '#EAFFF2'] },
+  { id: 'a_phoenix', cat: 'shape', name: 'المجرّة الذهبية', price: 200, v: ['#141A2E', '#F2C14E', '#FFF6DE'] },
   { id: 'open_timer', cat: 'tool', name: 'المؤقت المفتوح', price: 100, v: '∞', desc: 'ابدأ جلسة دون مدة محددة، حتى 6 ساعات.' },
   { id: 'farm_4', cat: 'farm', name: 'القطعة الرابعة', price: 100, v: 4 },
   { id: 'farm_5', cat: 'farm', name: 'القطعة الخامسة', price: 200, v: 5 },
@@ -164,8 +175,8 @@ export function levelOf(totalSec) {
 }
 
 export const PLANET = [
-  [0, 'النواة'], [50, 'التكوين'], [200, 'التضاريس'], [600, 'المياه'],
-  [1500, 'الغطاء النباتي'], [4000, 'البناء'], [10000, 'الحضارة'], [25000, 'المجرة'],
+  [0, 'الانطلاق'], [50, 'الدورة الأولى'], [200, 'المدار المنخفض'], [600, 'المدار المتوسط'],
+  [1500, 'المدار العالي'], [4000, 'المحطة'], [10000, 'المجرّة'], [25000, 'المدار الكامل'],
 ];
 
 export const TEAM = {

@@ -41,7 +41,7 @@ await no('self admin', () => setDoc(doc(db, 'admins', a.uid), { role: 'owner', n
 await ok('edit', () => updateDoc(O.R.profile(a.uid), { name: 'علي حسن', bio: 'مرحبا' }));
 
 await ok('comp hour', async () => eq('comp stars', (await O.compensate(a.uid, 'hour', E.oathOf('hour'))).stars, 12)); try { await O.compensate(a.uid, 'two', E.oathOf('two')); fail++; console.log('HOLE comp twice'); } catch { pass++; }
-await ok('tasks', () => O.claimTasks(a.uid, 3)); await ok('ach', () => O.claimAch(a.uid, 'first_session'));
+await ok('tasks', () => O.claimTasks(a.uid, 3)); await admin(`profiles/${a.uid}`, { bestStreak: 3 }); await ok('ach', () => O.claimAch(a.uid, 'o_s3'));
 await admin(`profiles/${a.uid}`, { stars: 9000 });
 await ok('buy', () => O.buy(a.uid, 'c_gold')); await ok('use color', () => updateDoc(O.R.profile(a.uid), { color: 'c_gold' })); await ok('buy open', () => O.buy(a.uid, 'open_timer')); await ok('open start', () => start({ mode: 'open' })); await ago(a.uid, 120); await ok('open finish', () => O.finishSession(a.uid));
 await admin('catalog/s_book', { price: 7, active: true }); await ok('buy override', async () => eq('override', await O.buy(a.uid, 's_book'), -7)); await ok('sticker', () => updateDoc(O.R.profile(a.uid), { sticker: 's_book' }));

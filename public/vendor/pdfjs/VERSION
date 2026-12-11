@@ -1,0 +1,2 @@
+pdf.js 6.5.438 (pdfjs-dist, legacy build) from https://registry.npmjs.org/pdfjs-dist
+Apache-2.0, see LICENSE. File contents unchanged; .mjs renamed to .js so every server sends a JavaScript type.

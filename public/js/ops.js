@@ -274,6 +274,7 @@ export const makeCert = (uid, { tpl, name, title, kind }) => run(async tx => {
 
 export const claimAch = (uid, id) => run(async tx => {
   const p = await profileIn(tx, uid), a = E.ACH[id], ref = R.sub(uid, 'ach', id);
+  if (!a) fail('هذا الإنجاز غير موجود.');
   if ((await tx.get(ref)).exists()) fail('استلمت هذا الإنجاز.');
   if (p[a.f] < a.n) fail('لم تكتمل شروط الإنجاز بعد.');
   tx.set(ref, { at: serverTimestamp() });
