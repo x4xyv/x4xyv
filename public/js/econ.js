@@ -12,16 +12,26 @@ export const OPEN_CAP = 21_600;
 export const FINISH_GRACE = 10_800;
 export const MAX_DAY_SEC = 72_000;
 
+// لا يُخصم وقت دراسة أبداً. إلغاء التركيز العميق يخصم 150 نجمة (يشترط وجودها) ويحفظ الدقائق المدروسة بنجومها العادية.
+export const DEEP_CANCEL = 150;
 export const FOCUS = {
   normal: { name: 'عادي', pen: 2, desc: 'إيقاف مؤقت وإنهاء مبكر مسموحان، ويُحسب ما درسته فعلاً.' },
-  light: { name: 'تركيز خفيف', pen: 50, desc: 'ملء الشاشة دون إيقاف. الإلغاء يخصم 50 نجمة.' },
-  deep: { name: 'تركيز عميق', pen: 100, penSec: 7200, desc: 'مكافأة +40% نجوم. الإلغاء يخصم 100 نجمة وساعتين من ساعات الموسم.' },
+  deep: { name: 'تركيز عميق', pen: DEEP_CANCEL, desc: 'نجوم أكثر بنسبة 50%، دون إيقاف مؤقت ولا إنهاء مبكر. الإلغاء يخصم 150 نجمة من رصيدك وتُحفظ دقائقك المدروسة.' },
 };
+// جلسات «تركيز خفيف» بدأت قبل 2.4 تُنهى كالعادية
+export const FOCUS_OLD = { light: { name: 'تركيز خفيف', pen: 50 } };
 
 export const starsFor = (sec, focus) => {
   const base = Math.floor(sec / 300);
-  return focus === 'deep' ? Math.floor((base * 14) / 10) : base;
+  return focus === 'deep' ? Math.floor((base * 15) / 10) : base;
 };
+
+// التطبيقات المحجوبة افتراضياً في التركيز العميق. إزالة واحد منها (حتى اثنين) تكلف 50 نجمة دون دين.
+export const BLOCK_DEFAULT = [
+  ['com.facebook.katana', 'فيسبوك'], ['com.facebook.orca', 'ماسنجر'], ['com.instagram.android', 'إنستغرام'],
+  ['com.zhiliaoapp.musically', 'تيك توك'], ['com.snapchat.android', 'سناب شات'],
+];
+export const UNBLOCK_PRICE = 50, UNBLOCK_MAX = 2;
 
 export const COLOR_BONUS = {
   default: 0, c_pink: 1, c_brown: 1, c_silver: 2, c_gold: 2,
@@ -39,12 +49,31 @@ export const dayBonus = (p, today, streak) =>
 export const shownStreak = (p, today) =>
   !p.lastDay || today - Math.max(p.lastDay, p.freezeDay) > 2 ? 0 : p.streak;
 
+// تعويض واحد في اليوم، بقسم يكتبه الطالب حرفاً بحرف. تُضاف الساعات ونجومها (نجمة لكل 5 دقائق).
 export const COMP = {
-  hour: { name: 'تعويض ساعة', sec: 3600, min: 0, max: 2, desc: 'ساعة واحدة في المرة، بحد أقصى مرتين في اليوم.' },
-  school: { name: 'تعويض المدرسة', sec: 7200, min: 5, max: 1, desc: 'ساعتان لمرة واحدة. يشترط رصيد 5 نجوم.' },
-  inst: { name: 'تعويض المعهد', sec: 7200, min: 5, max: 1, desc: 'ساعتان لمرة واحدة. يشترط رصيد 5 نجوم.' },
-  both: { name: 'المدرسة والمعهد', sec: 10800, min: 6, max: 1, desc: 'ثلاث ساعات لمرة واحدة. يشترط رصيد 6 نجوم.' },
+  hour: { name: 'تعويض ساعة', sec: 3600, label: 'ساعة' },
+  two: { name: 'تعويض ساعتين', sec: 7200, label: 'ساعتين' },
+  three: { name: 'تعويض ثلاث ساعات', sec: 10800, label: 'ثلاث ساعات' },
 };
+export const COMP_OLD = { school: ['تعويض المدرسة', 7200], inst: ['تعويض المعهد', 7200], both: ['تعويض المدرسة والمعهد', 10800] };
+export const compName = t => COMP[t]?.name || COMP_OLD[t]?.[0] || 'تعويض';
+export const compSec = t => COMP[t]?.sec || COMP_OLD[t]?.[1] || 0;
+/** نص القسم المطلوب لكل نوع. نظيره في firestore.rules. */
+export const oathOf = t => `اقسم بالله انني درست ${COMP[t].label} لكنني لم احتسبها في التطبيق`;
+// المسافات الزائدة والحركات والتطويل والعلامات الخفية ليست حروفاً، فلا تُحسب اختلافاً
+export const oathClean = t => String(t || '')
+  .replace(/[\u064B-\u0652\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+  .replace(/\s+/g, ' ').trim();
+/** أول اختلاف بين ما كُتب والقسم: ok، أو left (ما بقي)، أو موضع الحرف المختلف وكلمته. */
+export function oathDiff(typed, want) {
+  const t = oathClean(typed);
+  if (t === want) return { ok: true, t };
+  let i = 0;
+  while (i < t.length && i < want.length && t[i] === want[i]) i++;
+  if (i === t.length) return { ok: false, t, left: want.length - i };
+  const k = want.slice(0, i).split(' ').length - 1;
+  return { ok: false, t, i, k, got: t[i], need: want[i] ?? '', word: want.split(' ')[k] ?? '', mine: t.split(' ')[k] ?? '', extra: i >= want.length };
+}
 
 export const TASK_REWARD = 10, TASK_MIN = 3, TASK_MIN_SEC = 1800, TASK_MAX = 15;
 
@@ -111,7 +140,7 @@ export const SHOP = [
   { id: 'a_coral', cat: 'shape', name: 'مدينة المرجان', price: 100, v: ['#3a0f2a', '#c8476b', '#ffc2a1'] },
   { id: 'a_cloud', cat: 'shape', name: 'قلعة السحاب', price: 150, v: ['#2a3f7a', '#7fa6e8', '#f3f7ff'] },
   { id: 'a_phoenix', cat: 'shape', name: 'عرش العنقاء', price: 200, v: ['#2a0703', '#c23a0e', '#ffd166'] },
-  { id: 'open_timer', cat: 'tool', name: 'المؤقت المفتوح', price: 300, v: '∞', desc: 'ابدأ جلسة دون مدة محددة، حتى 6 ساعات.' },
+  { id: 'open_timer', cat: 'tool', name: 'المؤقت المفتوح', price: 100, v: '∞', desc: 'ابدأ جلسة دون مدة محددة، حتى 6 ساعات.' },
   { id: 'farm_4', cat: 'farm', name: 'القطعة الرابعة', price: 100, v: 4 },
   { id: 'farm_5', cat: 'farm', name: 'القطعة الخامسة', price: 200, v: 5 },
   { id: 'farm_6', cat: 'farm', name: 'القطعة السادسة', price: 400, v: 6 },

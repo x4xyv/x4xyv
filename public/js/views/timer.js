@@ -1,6 +1,6 @@
 import { S, on, owns, setting, saveSetting } from '../store.js';
-import { startSession, finishSession, cancelSession, setPaused, setLivePublic, sessionState } from '../ops.js';
-import { FOCUS, SUBJECTS, starsFor, ITEM } from '../econ.js';
+import { startSession, finishSession, cancelSession, cancelCost, setPaused, setLivePublic, sessionState } from '../ops.js';
+import { FOCUS, FOCUS_OLD, SUBJECTS, starsFor, ITEM } from '../econ.js';
 import { $, $$, html, put, icon, orbit, mmss, hm, stars, busy, ask, sheet, toast, share, head, count, DAY } from '../ui.js';
 import { db, collection, query, where, getDocs, updateDoc } from '../fb.js';
 import { today, clock } from '../ops.js';
@@ -8,7 +8,8 @@ import { askBotChallenge, myBotChallenge } from '../guard.js';
 import { askNotify } from '../notify.js';
 import { native, keepAwake } from '../native.js';
 
-const DUR = [[1800, '30 دقيقة'], [3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات']];
+const DUR = [[3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات']];
+const focusOf = f => FOCUS[f] || FOCUS_OLD[f] || FOCUS.normal;
 const CYC = [['0/0', 'دون استراحة'], ['25/5', '25 / 5'], ['50/10', '50 / 10'], ['custom', 'مخصص']];
 let wake, pip;
 
@@ -25,9 +26,9 @@ export default async function (root, _a, { off }) {
     const l = S.live, f = l.focus;
     document.body.classList.toggle('lockfs', f !== 'normal');
     (native ? keepAwake() : navigator.wakeLock?.request('screen'))?.then(w => { wake = w; }).catch(() => {});
-    put(root, html`<div class="timer"><div><h1>${l.subject}</h1><p class="mut">${FOCUS[f].name}${l.workMin ? `، ${l.workMin} دقيقة تركيز و${l.breakMin} استراحة` : ''}</p></div><div id="orb"></div>
+    put(root, html`<div class="timer"><div><h1>${l.subject}</h1><p class="mut">${focusOf(f).name}${l.workMin ? `، ${l.workMin} دقيقة تركيز و${l.breakMin} استراحة` : ''}</p></div><div id="orb"></div>
       <div class="acts" id="acts"></div>
-      <div class="acts">${native ? '' : html`<button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button>`}<a class="btn s" href="#/tube">${icon('video', 'sm')}المحاضرات</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
+      <div class="acts">${native ? '' : html`<button class="btn s" id="pip">${icon('float', 'sm')}مؤقت عائم</button>`}<a class="btn s" href="#/tube">${icon('video', 'sm')}يوتيوب مدار</a><a class="btn s" href="#/exams">${icon('exam', 'sm')}الاختبارات</a><button class="btn s" id="pub">${icon(l.pub ? 'users' : 'lock', 'sm')}${l.pub ? 'ظاهر للطلاب' : 'مخفي'}</button></div></div>`);
     $('#pip', root)?.addEventListener('click', floating);
     $('#pub', root).onclick = e => busy(e.target, () => setLivePublic(S.uid, !S.live.pub));
     resting = null;
@@ -53,11 +54,23 @@ export default async function (root, _a, { off }) {
     $('[data-f]', a)?.addEventListener('click', e => finish(e.currentTarget));
     $('[data-fs]', a)?.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
     $('[data-c]', a)?.addEventListener('click', async e => {
-      const b = e.currentTarget, s2 = sessionState(S.live), F = FOCUS[S.live.focus];
-      const text = s2.expired ? 'ستُغلق الجلسة دون احتساب ودون غرامة.' : s2.elapsed < 60 ? 'لم تمر دقيقة بعد، فالإلغاء دون غرامة.' : `لن تُحسب هذه الجلسة، وستُخصم ${stars(F.pen)}${F.penSec ? ' وساعتان من ساعات الموسم' : ''}.`;
+      const b = e.currentTarget, l2 = S.live, { pen, short, st: s2 } = cancelCost(l2, S.me), deep = l2.focus === 'deep' && pen > 0;
+      if (short) {
+        sheet('لا يكفي رصيدك للإلغاء', html`<div class="stack"><p class="lead">إلغاء التركيز العميق يخصم ${stars(pen)} من رصيد موجود، ولا يُسمح بالدين. رصيدك الآن ${stars(S.me?.stars || 0)}.</p>
+          <p class="mut">أكمل الجلسة لتحفظها كاملة مع مكافأة التركيز العميق (+50%). لن يُخصم شيء من ساعاتك.</p><div class="row end"><button class="btn pri" data-close>أكمل الجلسة</button></div></div>`);
+        return;
+      }
+      const kept = deep && s2.focus >= 60 ? s2.focus : 0;
+      const text = s2.expired ? 'ستُغلق الجلسة دون احتساب ودون غرامة.'
+        : s2.elapsed < 60 ? 'لم تمر دقيقة بعد، فالإلغاء دون غرامة.'
+          : deep ? `${kept ? `ستُحفظ ${hm(kept)} درستها مع ${stars(starsFor(kept, 'normal'))} عادية، ` : ''}وتُخصم ${stars(pen)} من رصيدك (${stars(S.me?.stars || 0)}). لا يُخصم شيء من ساعاتك.`
+            : `لن تُحسب هذه الجلسة، وستُخصم ${stars(pen)}.`;
       if (await ask('إلغاء الجلسة؟', text, 'إلغاء الجلسة', true)) {
         const r = await busy(b, () => cancelSession(S.uid));
-        if (r) { exitFs(); toast(r.pen ? `أُلغيت الجلسة وخُصمت ${stars(r.pen)}.` : 'أُغلقت الجلسة.'); }
+        if (r) {
+          exitFs();
+          toast(r.cut ? `حُفظت ${hm(r.sec)} و${stars(r.stars + r.bonus)}، وخُصمت ${stars(r.pen)} للإلغاء.` : r.pen ? `أُلغيت الجلسة وخُصمت ${stars(r.pen)}.` : 'أُغلقت الجلسة.');
+        }
       }
     });
   }
@@ -69,7 +82,7 @@ export default async function (root, _a, { off }) {
     const open = (await getDocs(query(collection(db, 'users', S.uid, 'tasks'), where('dayNum', '==', today()))).catch(() => ({ docs: [] }))).docs.filter(d => d.data().state !== 'done');
     const d = sheet('حُفظت الجلسة', html`<div class="stack"><div class="stats"><div class="stat"><b class="n">${hm(r.sec)}</b><span>${r.subject}</span></div><div class="stat"><b class="n gold">+${r.stars + r.bonus}</b><span>نجوم${r.bonus ? `، منها ${r.bonus} لأول جلسة اليوم` : ''}</span></div><div class="stat"><b class="n">${r.streak}</b><span>أيام متتالية</span></div></div>
       ${open.length ? html`<div><h3>هل أنجزت مهمة في هذه الجلسة؟</h3>${open.map(t => html`<label class="chk"><input type="checkbox" data-t="${t.id}"><span>${t.data().text}</span></label>`)}</div>` : ''}
-      <p class="mut sm">أُضيفت الساعات إلى إحصائياتك وتحدياتك ومزرعتك والكوكب.</p>
+      <p class="mut sm">أُضيفت الساعات إلى إحصائياتك وتحدياتك ومزرعتك والمدار.</p>
       <div class="row end"><button class="btn" id="sh">${icon('share', 'sm')}مشاركة</button><button class="btn pri" data-close>تم</button></div></div>`);
     $$('[data-t]', d).forEach(c => { c.onchange = () => updateDoc(open.find(x => x.id === c.dataset.t).ref, { state: c.checked ? 'done' : 'todo' }); });
     $('#sh', d).onclick = () => share(`أنهيت ${hm(r.sec)} في ${r.subject}، وأنا مستمر منذ ${count(r.streak, DAY)}.`);
@@ -92,14 +105,14 @@ async function floating() {
 function setup(root) {
   document.body.classList.remove('lockfs');
   const last = JSON.parse(localStorage.getItem('lastSession') || '{}');
-  const o = { subject: last.subject || SUBJECTS[0], plan: last.plan || 3600, cyc: last.cyc || '50/10', focus: last.focus || 'normal', mode: 'timer' };
+  // اختيارات محفوظة من إصدار سابق (نصف ساعة، مدة مخصصة، تركيز خفيف) ترجع إلى الافتراضي
+  const o = { subject: last.subject || SUBJECTS[0], plan: DUR.some(d => d[0] === last.plan) ? last.plan : 3600, cyc: last.cyc || '50/10', focus: FOCUS[last.focus] ? last.focus : 'normal', mode: 'timer' };
   const own = setting('subjects') || [];
   const draw = () => {
     const openT = o.mode === 'open';
     put(root, html`${head('جلسة جديدة', 'وقت الجلسة يُحسب بساعة الخادم، فتستطيع إغلاق الشاشة والعودة عند انتهائها.')}
     <div class="stack lg"><section class="stack"><h2>المادة</h2><div class="chips">${[...own, ...SUBJECTS].map(s => html`<button class="chip" data-s="${s}" aria-pressed="${s === o.subject}">${s}</button>`)}<button class="chip" id="adds">${icon('plus', 'sm')} مادة أخرى</button></div></section>
     <section class="stack"><h2>المدة</h2><div class="chips">${DUR.map(([v, t]) => html`<button class="chip" data-d="${v}" aria-pressed="${!openT && v === o.plan}">${t}</button>`)}
-      <button class="chip" id="cd" aria-pressed="${!openT && !DUR.some(d => d[0] === o.plan)}">${DUR.some(d => d[0] === o.plan) ? 'مدة أخرى' : hm(o.plan)}</button>
       <button class="chip" id="op" aria-pressed="${openT}">مؤقت مفتوح${owns('open_timer') ? '' : ` (${ITEM.open_timer.price} نجمة)`}</button></div></section>
     ${openT ? html`<p class="note">يعد المؤقت صعوداً حتى تنهيه، وأقصى ما يُحتسب 6 ساعات.</p>` : html`<section class="stack"><h2>الاستراحات</h2><div class="chips">${CYC.map(([v, t]) => html`<button class="chip" data-y="${v}" aria-pressed="${v === o.cyc || (v === 'custom' && !CYC.some(c => c[0] === o.cyc))}">${v === 'custom' && !CYC.some(c => c[0] === o.cyc) ? o.cyc.replace('/', ' / ') : t}</button>`)}</div></section>
     <section class="stack"><h2>نمط التركيز</h2><div class="g2">${Object.entries(FOCUS).map(([k, f]) => html`<button class="opt" data-f="${k}" aria-pressed="${k === o.focus}"><b>${f.name}</b><small>${f.desc}</small></button>`)}</div></section>`}
@@ -107,7 +120,6 @@ function setup(root) {
     const pick = (q, k, cast = x => x) => $$(q, root).forEach(b => { b.onclick = () => { o[k] = cast(Object.values(b.dataset)[0]); if (k === 'plan') o.mode = 'timer'; draw(); }; });
     pick('[data-s]', 'subject'); pick('[data-d]', 'plan', Number); pick('[data-f]', 'focus');
     $$('[data-y]', root).forEach(b => { b.onclick = () => { if (b.dataset.y === 'custom') { const w = setting('work'), r = setting('rest'); numbers([['w', 'دقائق التركيز', w, 10, 120], ['r', 'دقائق الاستراحة', r, 1, 60]], v => { o.cyc = `${v.w}/${v.r}`; saveSetting({ work: v.w, rest: v.r }); draw(); }); } else { o.cyc = b.dataset.y; draw(); } }; });
-    $('#cd', root).onclick = () => numbers([['m', 'المدة بالدقائق', Math.round(o.plan / 60), 5, 240]], v => { o.plan = v.m * 60; o.mode = 'timer'; draw(); });
     $('#adds', root).onclick = async () => { const { form } = await import('../ui.js'); form('مادة جديدة', [{ k: 's', label: 'اسم المادة', min: 2, max: 40 }], 'إضافة', async v => { await saveSetting({ subjects: [...new Set([v.s, ...own])].slice(0, 20) }); own.unshift(v.s); o.subject = v.s; draw(); }); };
     $('#op', root).onclick = async () => {
       if (owns('open_timer')) { o.mode = 'open'; draw(); return; }

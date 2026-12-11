@@ -30,6 +30,7 @@ const P = {
   palette: '<path d="M12 3a9 9 0 0 0 0 18c1 0 1.500-.8 1.500-1.600 0-1.200-1-1.400-1-2.400s.8-1.500 1.800-1.500H17a4 4 0 0 0 4-4c0-4.600-4-8.500-9-8.500z"/><circle cx="7.500" cy="11" r=".8"/><circle cx="10.500" cy="7.500" r=".8"/><circle cx="15" cy="7.500" r=".8"/>',
   orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>',
   trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
   bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8 5v14M16 5v14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',

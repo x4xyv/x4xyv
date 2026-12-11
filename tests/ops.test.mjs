@@ -24,8 +24,13 @@ await ok('pause', async () => O.setPaused(a.uid, (await getDoc(O.R.live(a.uid)))
 await ok('resume', async () => O.setPaused(a.uid, (await getDoc(O.R.live(a.uid))).data(), false));
 await admin(`live/${a.uid}`, { pausedMs: 0 }); await ago(a.uid, 3700);
 const r1 = await ok('finish', () => O.finishSession(a.uid)); eq('sec', r1?.sec, 3600); eq('stars', (await P(a.uid)).stars, 20 + 12 + 1); eq('day doc', (await getDoc(doc(db, 'days', `${a.uid}_${O.today()}`))).data()?.sec, 3600);
-await ok('deep', () => start({ focus: 'deep', planSec: 1800 })); await ago(a.uid, 600); await ok('deep cancel', async () => eq('pen', (await O.cancelSession(a.uid)).pen, 33)); eq('season cut', (await P(a.uid)).seasonSec, 0);
-await ok('deep2', () => start({ focus: 'deep', planSec: 3600 })); await ago(a.uid, 3650); await ok('deep finish', () => O.finishSession(a.uid)); eq('deep stars', (await P(a.uid)).stars, 16);
+// 2.4: إلغاء التركيز العميق يشترط 150 نجمة في الرصيد، ويحفظ الدقائق المدروسة بنجومها العادية، ولا يخصم ساعات
+await ok('deep', () => start({ focus: 'deep', planSec: 1800 })); await ago(a.uid, 600);
+try { await O.cancelSession(a.uid); fail++; console.log('HOLE deep cancel in debt'); } catch (e) { if (e instanceof O.OpError) pass++; else { fail++; console.log('ODD deep short', e.code, e.message); } }
+await admin(`profiles/${a.uid}`, { stars: 200 }); const before = await P(a.uid);
+await ok('deep cancel', async () => { const r = await O.cancelSession(a.uid); eq('pen', r.pen, 150); eq('cut', r.cut, true); eq('cut stars', r.stars, 2); });
+const afterCut = await P(a.uid); eq('cut balance', afterCut.stars, 200 + 2 - 150); eq('season kept', afterCut.seasonSec, before.seasonSec + 600); eq('total kept', afterCut.totalSec, before.totalSec + 600); eq('cut cancels', afterCut.cancels, before.cancels + 1); eq('cut sessions', afterCut.sessions, before.sessions + 1);
+await ok('deep2', () => start({ focus: 'deep', planSec: 3600 })); await ago(a.uid, 3650); await ok('deep finish', () => O.finishSession(a.uid)); eq('deep stars', (await P(a.uid)).stars, 52 + 18);
 await ok('cycle', () => start({ planSec: 3600, workMin: 25, breakMin: 5 })); await ago(a.uid, 1800); await ok('cycle finish', async () => eq('cycle sec', (await O.finishSession(a.uid)).sec, 1500));
 await ok('early', () => start({})); await ok('free cancel', async () => eq('free', (await O.cancelSession(a.uid)).pen, 0));
 await ok('exp', () => start({ planSec: 300 })); await ago(a.uid, 12000); await ok('expire', async () => eq('expired', (await O.cancelSession(a.uid)).expired, true));
@@ -35,7 +40,7 @@ await no('self stars', () => updateDoc(O.R.profile(a.uid), { stars: 99999 })); a
 await no('self admin', () => setDoc(doc(db, 'admins', a.uid), { role: 'owner', name: 'x', at: serverTimestamp() })); await no('self telegram', () => updateDoc(O.R.user(a.uid), { telegram: { id: 1 } })); await no('unowned color', () => updateDoc(O.R.profile(a.uid), { color: 'c_gold' })); await no('fake day', () => setDoc(doc(db, 'days', `${a.uid}_${O.today()}`), { uid: a.uid, dayNum: O.today(), sec: 70000, sessions: 9, at: serverTimestamp() }));
 await ok('edit', () => updateDoc(O.R.profile(a.uid), { name: 'علي حسن', bio: 'مرحبا' }));
 
-await ok('comp hour', () => O.compensate(a.uid, 'hour')); await ok('comp hour 2', () => O.compensate(a.uid, 'hour')); try { await O.compensate(a.uid, 'hour'); fail++; console.log('HOLE comp 3'); } catch { pass++; }
+await ok('comp hour', async () => eq('comp stars', (await O.compensate(a.uid, 'hour', E.oathOf('hour'))).stars, 12)); try { await O.compensate(a.uid, 'two', E.oathOf('two')); fail++; console.log('HOLE comp twice'); } catch { pass++; }
 await ok('tasks', () => O.claimTasks(a.uid, 3)); await ok('ach', () => O.claimAch(a.uid, 'first_session'));
 await admin(`profiles/${a.uid}`, { stars: 9000 });
 await ok('buy', () => O.buy(a.uid, 'c_gold')); await ok('use color', () => updateDoc(O.R.profile(a.uid), { color: 'c_gold' })); await ok('buy open', () => O.buy(a.uid, 'open_timer')); await ok('open start', () => start({ mode: 'open' })); await ago(a.uid, 120); await ok('open finish', () => O.finishSession(a.uid));
@@ -88,7 +93,7 @@ await ok('role dev', () => setDoc(doc(db, 'admins', b.uid), { role: 'dev', name:
 for (const x of ['tickets', 'reports', 'leaves', 'adminLog', 'questions', 'gifts']) await ok('admin list ' + x, () => getDocs(query(C(x), orderBy('at', 'desc'), limit(60)))); await ok('admin count', () => fb.getCountFromServer(query(C('tickets'), where('status', '==', 'new'))));
 await ok('admin school', () => updateDoc(doc(db, 'schools', sid), { name: 'اسم جديد', kind: 'ثانوية', gov: 'أهلية', province: 'بغداد', cap: 80, at: serverTimestamp() })); await ok('season switch', () => start({ planSec: 300 })); await ago(a.uid, 301); await ok('season finish', () => O.finishSession(a.uid)); eq('new season', (await P(a.uid)).seasonSec, 300);
 // أثقل مسار: أول جلسة في اليوم بعد إجازة، مع مؤسسة ولون وموسم معدّل
-await admin(`profiles/${a.uid}`, { lastDay: O.today() - 5, freezeDay: O.today() - 1, streak: 8, bestStreak: 8, dayNum: O.today() - 5, weekNum: 5, seasonId: 's1' }); await ok('worst start', () => start({ focus: 'deep', planSec: 3600, workMin: 50, breakMin: 10 })); await ago(a.uid, 4500); const ws = (await P(a.uid)).stars; await ok('worst finish', async () => { const r = await O.finishSession(a.uid); eq('worst streak', r.streak, 9); eq('worst bonus', r.bonus, 9); }); eq('worst stars', (await P(a.uid)).stars - ws, 16 + 9);
+await admin(`profiles/${a.uid}`, { lastDay: O.today() - 5, freezeDay: O.today() - 1, streak: 8, bestStreak: 8, dayNum: O.today() - 5, weekNum: 5, seasonId: 's1' }); await ok('worst start', () => start({ focus: 'deep', planSec: 3600, workMin: 50, breakMin: 10 })); await ago(a.uid, 4500); const ws = (await P(a.uid)).stars; await ok('worst finish', async () => { const r = await O.finishSession(a.uid); eq('worst streak', r.streak, 9); eq('worst bonus', r.bonus, 9); }); eq('worst stars', (await P(a.uid)).stars - ws, 18 + 9);
 await as(b); await no('support stars', async () => updateDoc(O.R.profile(a.uid), { stars: 1 })); await ok('mod warn', () => addDoc(O.R.subs(a.uid, 'warnings'), { kind: 'أخرى', reason: 'سبب', at: serverTimestamp(), by: b.uid, appeal: '' }));
 await admin(`profiles/${b.uid}`, { banned: true }); await no('banned msg', () => O.sendGroup(b.uid, 'سارة', gid, 'x')); await no('banned delete', () => deleteDoc(O.R.profile(b.uid))); await admin(`profiles/${b.uid}`, { banned: false });
 await ok('delete account', async () => { const w = writeBatch(db); w.set(doc(db, 'deletions', b.uid), { at: serverTimestamp() }); w.delete(O.R.profile(b.uid)); w.update(O.R.user(b.uid), { fcmTokens: [] }); await w.commit(); });

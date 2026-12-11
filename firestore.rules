@@ -85,7 +85,7 @@ service cloud.firestore {
         'c_storm': 1800, 'c_galaxy': 3000, 'c_galaxy2': 5000,
         's_book': 40, 's_butterfly': 60, 's_earth': 80, 's_car': 120, 's_rocket': 200, 's_crown': 300,
         'a_aurora': 50, 'a_coral': 100, 'a_cloud': 150, 'a_phoenix': 200,
-        'open_timer': 300,
+        'open_timer': 100,
         'farm_4': 100, 'farm_5': 200, 'farm_6': 400, 'farm_7': 700, 'farm_8': 1000
       };
     }
@@ -105,8 +105,12 @@ service cloud.firestore {
       return { 'wheat': [5, 60, 9], 'tomato': [10, 120, 19], 'rose': [20, 240, 38],
                'palm': [40, 480, 78], 'pomegranate': [80, 900, 155] };
     }
-    function compSec() { return { 'hour': 3600, 'school': 7200, 'inst': 7200, 'both': 10800 }; }
-    function compMin() { return { 'hour': 0, 'school': 5, 'inst': 5, 'both': 6 }; }
+    // التعويض: ثلاث فئات، مرة في اليوم، بقسم يطابق oathOf في js/econ.js حرفاً بحرف
+    function compSec() { return { 'hour': 3600, 'two': 7200, 'three': 10800 }; }
+    function oathOf(t) {
+      return 'اقسم بالله انني درست ' + { 'hour': 'ساعة', 'two': 'ساعتين', 'three': 'ثلاث ساعات' }[t]
+        + ' لكنني لم احتسبها في التطبيق';
+    }
     function certPrice() { return { 'official': 1, 'rosy': 2, 'space': 3, 'fantasy': 3, 'royal': 3 }; }
     function achTable() {
       return {
@@ -118,10 +122,12 @@ service cloud.firestore {
         'exam1': ['exams', 1, 10], 'exam10': ['exams', 10, 40]
       };
     }
+    // التركيز العميق +50%. نسخ التطبيق قبل 2.4 تحسبه +40% فنقبل ذلك منها لأنه أقل
     function starsFor(sec, focus) {
-      return focus == 'deep' ? int(int(sec / 300) * 14 / 10) : int(sec / 300);
+      return focus == 'deep' ? int(int(sec / 300) * 15 / 10) : int(sec / 300);
     }
-    function penaltyOf(focus) { return { 'normal': 2, 'light': 50, 'deep': 100 }[focus]; }
+    // «تركيز خفيف» أُزيل في 2.4، وتبقى غرامته للجلسات التي بدأت قبل التحديث
+    function penaltyOf(focus) { return { 'normal': 2, 'light': 50, 'deep': 150 }[focus]; }
 
     // العملية الجارية على ملف المستخدم كما ستُحفظ في نهاية هذه المعاملة
     function opAfter(u) { return getAfter(prof(u)).data.lastOp; }
@@ -176,24 +182,36 @@ service cloud.firestore {
 
       function opSession() {
         let s = getAfter(priv(uid, 'sessions', op().id)).data;
-        return s.endedAt == request.time && op().ref == op().id
+        return s.endedAt == request.time && op().ref == op().id && s.get('cut', false) == false
           && addTime(s.sec) && streakOk()
           && op().d == s.stars + firstBonus()
           && inc().sessions == resource.data.sessions + 1
           && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
                       'streak', 'bestStreak', 'lastDay', 'sessions', 'lastOp']);
       }
+      // إلغاء التركيز العميق بعد دقيقة: تُحفظ الدقائق المدروسة بنجومها العادية ويُخصم 150 من رصيد موجود
+      function opCut() {
+        let s = getAfter(priv(uid, 'sessions', op().id)).data;
+        let o = resource.data;
+        return s.endedAt == request.time && op().ref == op().id && s.get('cut', false) == true
+          && o.stars >= 150 && addTime(s.sec) && streakOk()
+          && op().d == s.stars + firstBonus() - 150
+          && inc().sessions == o.sessions + 1 && inc().cancels == o.cancels + 1
+          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
+                      'streak', 'bestStreak', 'lastDay', 'sessions', 'cancels', 'lastOp']);
+      }
+      // لا يُخصم وقت دراسة في أي إلغاء. التركيز العميق لا يُلغى بدين: يشترط وجود الغرامة في الرصيد
       function opCancel() {
         let l = get(liveDoc(uid)).data;
         let early = request.time < l.startedAt + duration.value(60, 's');
         let pen = early ? 0 : penaltyOf(l.focus);
-        let cut = (!early && l.focus == 'deep') ? 7200 : 0;
         let o = resource.data;
         return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().ref == l.sid
-          && inc().stars == (o.stars > pen ? o.stars - pen : 0)
-          && inc().seasonSec == (o.seasonSec > cut ? o.seasonSec - cut : 0)
+          && ((l.focus == 'deep' && !early)
+              ? (o.stars >= pen && inc().stars == o.stars - pen)
+              : inc().stars == (o.stars > pen ? o.stars - pen : 0))
           && inc().cancels == o.cancels + 1
-          && changed(['stars', 'seasonSec', 'cancels', 'lastOp']);
+          && changed(['stars', 'cancels', 'lastOp']);
       }
       // جلسة تُركت مفتوحة بعد انتهائها بوقت طويل: تُغلق بلا احتساب ولا غرامة
       function opExpire() {
@@ -209,10 +227,10 @@ service cloud.firestore {
       }
       function opComp() {
         let c = getAfter(priv(uid, 'comps', string(today()))).data;
-        return c.at == request.time && op().ref == c.type && op().d == 0
-          && resource.data.stars >= compMin()[c.type]
-          && addTime(compSec()[c.type])
-          && changed(['totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp']);
+        let sec = compSec()[c.type];
+        return c.at == request.time && op().ref == c.type && op().d == int(sec / 300)
+          && addTime(sec)
+          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp']);
       }
       function opTasks() {
         return op().sec == 0 && op().d == 10 && op().ref == string(today())
@@ -276,6 +294,7 @@ service cloud.firestore {
 
       function runOp() {
         return (op().t == 'session' && opSession())
+          || (op().t == 'cut' && opCut())
           || (op().t == 'cancel' && opCancel())
           || (op().t == 'expire' && opExpire())
           || (op().t == 'buy' && open(op().ref.matches('^farm_.*') ? 'farm' : 'shop') && opBuy())
@@ -357,7 +376,7 @@ service cloud.firestore {
                + request.time.toMillis() - resource.data.pausedAt.toMillis() - 5000));
       // لا تُحذف إلا ضمن إنهاء أو إلغاء محسوب
       allow delete: if isMe(uid) && opAfter(uid).at == request.time
-        && opAfter(uid).t in ['session', 'cancel', 'expire'] && opAfter(uid).ref == resource.data.sid;
+        && opAfter(uid).t in ['session', 'cut', 'cancel', 'expire'] && opAfter(uid).ref == resource.data.sid;
     }
 
     match /days/{id} {
@@ -368,9 +387,9 @@ service cloud.firestore {
         && only(['uid', 'dayNum', 'sec', 'sessions', 'at'])
         && inc().uid == me() && inc().dayNum == today() && inc().at == request.time
         && (resource == null || resource.data.at < request.time)
-        && opAfter(me()).at == request.time && opAfter(me()).t in ['session', 'comp']
+        && opAfter(me()).at == request.time && opAfter(me()).t in ['session', 'cut', 'comp']
         && inc().sec == base('sec') + opAfter(me()).sec
-        && inc().sessions == base('sessions') + (opAfter(me()).t == 'session' ? 1 : 0);
+        && inc().sessions == base('sessions') + (opAfter(me()).t in ['session', 'cut'] ? 1 : 0);
     }
 
     // ---------- بيانات المستخدم الخاصة ----------
@@ -391,19 +410,24 @@ service cloud.firestore {
         function ok() {
           let l = get(liveDoc(uid)).data; let d = inc();
           let ms = request.time.toMillis() - l.startedAt.toMillis();
+          let cut = d.get('cut', false);
           return sid == l.sid && d.subject == l.subject && d.focus == l.focus && d.mode == l.mode
+            && (cut == false || (cut == true && l.focus == 'deep'))
             && d.planSec == l.planSec && d.startedAt == l.startedAt && d.endedAt == request.time
             && l.pausedAt == null
             && d.sec is int && d.sec >= 60 && d.sec <= l.planSec
             && d.sec * 1000 <= ms - l.pausedMs + 3000
             && ms <= (l.planSec * 2 + 10800) * 1000
-            && (l.focus == 'normal' || d.sec == l.planSec)
-            && d.stars == starsFor(d.sec, l.focus) && d.dayNum == today()
+            && (l.focus == 'normal' || d.sec == l.planSec || cut == true)
+            && (d.stars == starsFor(d.sec, cut ? 'normal' : l.focus)
+                || (l.focus == 'deep' && cut == false && d.stars == int(int(d.sec / 300) * 14 / 10)))
+            && d.dayNum == today()
             && !existsAfter(liveDoc(uid));
         }
         allow read: if isMe(uid) || guardianOf(uid) || isMod();
         allow create: if isMe(uid)
-          && only(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note'])
+          && inc().keys().hasOnly(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note', 'cut'])
+          && inc().keys().hasAll(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note'])
           && str(inc().note, 0, 200) && ok();
       }
       match /ledger/{id} {
@@ -443,11 +467,10 @@ service cloud.firestore {
       }
       match /comps/{day} {
         allow read: if isMe(uid) || guardianOf(uid);
-        allow create: if isMe(uid) && day == string(today()) && only(['type', 'n', 'at'])
-          && inc().type in compSec() && inc().n == 1 && inc().at == request.time && opIs(uid, 'comp', inc().type);
-        allow update: if isMe(uid) && day == string(today()) && changed(['n', 'at'])
-          && resource.data.type == 'hour' && resource.data.n == 1 && inc().n == 2
-          && inc().at == request.time && opIs(uid, 'comp', 'hour');
+        // مستند واحد في اليوم ولا تعديل عليه، فلا يتكرر التعويض
+        allow create: if isMe(uid) && day == string(today()) && only(['type', 'n', 'oath', 'at'])
+          && inc().type in compSec() && inc().n == 1 && inc().oath == oathOf(inc().type)
+          && inc().at == request.time && opIs(uid, 'comp', inc().type);
       }
       match /ach/{id} {
         allow read: if authed();
@@ -456,6 +479,12 @@ service cloud.firestore {
       match /gifts/{code} {
         allow read: if isMe(uid);
         allow create: if isMe(uid) && only(['at']) && inc().at == request.time && opIs(uid, 'gift', code);
+      }
+      // اعتماد «دفتر اليوم»: مرة واحدة في اليوم بعد كتابة ثلاث مهام على الأقل
+      match /pages/{day} {
+        allow read: if isMe(uid) || guardianOf(uid);
+        allow create: if isMe(uid) && day == string(today()) && only(['n', 'at'])
+          && inc().n is int && inc().n >= 3 && inc().n <= 15 && inc().at == request.time;
       }
       match /daily/{day} {
         allow read: if isMe(uid) || guardianOf(uid);
@@ -565,7 +594,7 @@ service cloud.firestore {
       function addHours() {
         let w = week(today()); let o = resource.data; let same = o.weekNum == w; let p = getAfter(prof(me())).data;
         return changed(['weekSec', 'weekNum', 'prevSec', 'prevWeek', 'totalSec', 'at'])
-          && p.schoolId == id && p.lastOp.at == request.time && p.lastOp.t in ['session', 'comp']
+          && p.schoolId == id && p.lastOp.at == request.time && p.lastOp.t in ['session', 'cut', 'comp']
           && inc().weekNum == w && inc().weekSec == (same ? o.weekSec : 0) + p.lastOp.sec
           && inc().prevSec == (same ? o.prevSec : o.weekSec) && inc().prevWeek == (same ? o.prevWeek : o.weekNum)
           && inc().totalSec == o.totalSec + p.lastOp.sec;

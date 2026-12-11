@@ -27,4 +27,116 @@ await as(owner); await ok('owner buys while soon', () => O.buy(owner.uid, 's_boo
 await ok('shop back on', () => setDoc(doc(db, 'config', 'ctl'), CTL));
 await as(s); await ok('buy when on', () => O.buy(s.uid, 's_book'));
 
+// ---- المرحلة 2: التركيز العميق والإلغاء والتعويض بالقسم ----
+const ago = async (uid, sec) => admin(`live/${uid}`, { startedAt: new Date(Date.now() - sec * 1000) });
+const seasonNow = async () => (await getDoc(doc(db, 'config', 'app'))).data()?.seasonId || E.SEASON_DEFAULT;
+const timeOf = (p, sec, season, day) => { const w = E.weekNumOf(day); return { totalSec: p.totalSec + sec, dayNum: day, daySec: (p.dayNum === day ? p.daySec : 0) + sec, weekNum: w, weekSec: (p.weekNum === w ? p.weekSec : 0) + sec, seasonId: season, seasonSec: (p.seasonId === season ? p.seasonSec : 0) + sec }; };
+const dayDoc = async (b, uid, sec, n) => { const r = doc(db, 'days', `${uid}_${O.today()}`), v = (await getDoc(r)).data(); b.set(r, { uid, dayNum: O.today(), sec: (v?.sec || 0) + sec, sessions: (v?.sessions || 0) + n, at: serverTimestamp() }); };
+// يكتب ما يكتبه تطبيق معدَّل لإنهاء الجلسة الجارية: نوع العملية وعلامة الإلغاء والنجوم بيده
+const forge = async (u, { t = 'session', cut, sdStars, pen = 0, cancels = 0 } = {}) => {
+  const l = (await getDoc(O.R.live(u.uid))).data(), p = await P(u.uid), day = O.today(), season = await seasonNow();
+  const sec = Math.min(Math.floor(O.sessionState(l).focus), l.planSec), streak = E.nextStreak(p, day), bonus = E.dayBonus(p, day, streak);
+  const sd = { subject: l.subject, focus: l.focus, mode: l.mode, planSec: l.planSec, startedAt: l.startedAt, endedAt: serverTimestamp(), sec, stars: sdStars ?? E.starsFor(sec, 'normal'), dayNum: day, note: '' };
+  if (cut !== undefined) sd.cut = cut;
+  const dd = sd.stars + bonus - pen, b = writeBatch(db);
+  b.set(O.R.sub(u.uid, 'sessions', l.sid), sd);
+  b.update(O.R.profile(u.uid), { stars: p.stars + dd, ...timeOf(p, sec, season, day), streak, lastDay: day, bestStreak: Math.max(streak, p.bestStreak), sessions: p.sessions + 1, ...(cancels ? { cancels: p.cancels + cancels } : {}), lastOp: { id: l.sid, t, ref: l.sid, d: dd, sec, at: serverTimestamp() } });
+  if (dd) b.set(O.R.sub(u.uid, 'ledger', l.sid), { t, ref: l.sid, d: dd, after: p.stars + dd, at: serverTimestamp() });
+  await dayDoc(b, u.uid, sec, 1); b.delete(O.R.live(u.uid)); await b.commit();
+};
+const forgeCancel = async (u, { d, patch = {} }) => {
+  const l = (await getDoc(O.R.live(u.uid))).data(), p = await P(u.uid), id = O.randCode(20), b = writeBatch(db);
+  b.update(O.R.profile(u.uid), { stars: p.stars + d, cancels: p.cancels + 1, ...patch, lastOp: { id, t: 'cancel', ref: l.sid, d, sec: 0, at: serverTimestamp() } });
+  if (d) b.set(O.R.sub(u.uid, 'ledger', id), { t: 'cancel', ref: l.sid, d, after: p.stars + d, at: serverTimestamp() });
+  b.delete(O.R.live(u.uid)); await b.commit();
+};
+const forgeComp = async (u, { type, oath, d, sec }) => {
+  const p = await P(u.uid), day = O.today(), id = O.randCode(20), b = writeBatch(db);
+  b.set(O.R.sub(u.uid, 'comps', String(day)), { type, n: 1, oath, at: serverTimestamp() });
+  b.update(O.R.profile(u.uid), { stars: p.stars + d, ...timeOf(p, sec, await seasonNow(), day), lastOp: { id, t: 'comp', ref: type, d, sec, at: serverTimestamp() } });
+  if (d) b.set(O.R.sub(u.uid, 'ledger', id), { t: 'comp', ref: type, d, after: p.stars + d, at: serverTimestamp() });
+  await dayDoc(b, u.uid, sec, 0); await b.commit();
+};
+const deep = (u, planSec = 1800) => O.startSession(u.uid, { subject: 'الرياضيات', mode: 'timer', focus: 'deep', planSec });
+
+const dp = await user('عميق'); await admin(`profiles/${dp.uid}`, { stars: 1000 }); await as(dp);
+await ok('deep start', () => deep(dp)); await ago(dp.uid, 600);
+await no('cut claimed as a plain session', () => forge(dp, { t: 'session', cut: true }));
+await no('cut keeps the deep bonus', () => forge(dp, { t: 'cut', cut: true, sdStars: E.starsFor(600, 'deep'), pen: 150, cancels: 1 }));
+await no('cut without the 150', () => forge(dp, { t: 'cut', cut: true, cancels: 1 }));
+await no('cut not counted as a cancel', () => forge(dp, { t: 'cut', cut: true, pen: 150 }));
+await no('old client deep cancel cuts hours', async () => { const p = await P(dp.uid); await forgeCancel(dp, { d: -100, patch: { seasonSec: Math.max(0, p.seasonSec - 7200) } }); });
+const d0 = await P(dp.uid);
+const rc = await ok('deep cancel keeps the minutes', () => O.cancelSession(dp.uid));
+const d1 = await P(dp.uid);
+eq('cut result', [rc?.cut, rc?.pen, rc?.stars], [true, 150, 2]);
+eq('cut balance', d1.stars, d0.stars + rc.stars + rc.bonus - 150);
+eq('cut hours kept', [d1.totalSec - d0.totalSec, d1.seasonSec - d0.seasonSec, d1.daySec - d0.daySec], [rc.sec, rc.sec, rc.sec]);
+eq('cut counts', [d1.sessions - d0.sessions, d1.cancels - d0.cancels], [1, 1]);
+eq('cut session doc', (await getDoc(O.R.sub(dp.uid, 'sessions', d1.lastOp.ref))).data()?.cut, true);
+eq('cut ledger', (await getDoc(O.R.sub(dp.uid, 'ledger', d1.lastOp.id))).data()?.t, 'cut');
+eq('cut day doc', (await getDoc(doc(db, 'days', `${dp.uid}_${O.today()}`))).data()?.sessions, 1);
+
+// لا دين: الرصيد أقل من 150
+await admin(`profiles/${dp.uid}`, { stars: 140 }); await ok('deep start low', () => deep(dp, 3600)); await ago(dp.uid, 3000);
+await no('deep cancel in debt (app)', () => O.cancelSession(dp.uid));
+await no('deep cancel in debt (forged cut)', () => forge(dp, { t: 'cut', cut: true, pen: 150, cancels: 1 }));
+await no('deep cancel in debt (forged cancel)', () => forgeCancel(dp, { d: -140 }));
+await no('deep cancel early rate after a minute', () => forgeCancel(dp, { d: 0 }));
+eq('balance untouched', (await P(dp.uid)).stars, 140);
+await admin(`profiles/${dp.uid}`, { stars: 300 }); await ok('honest cut written by hand', () => forge(dp, { t: 'cut', cut: true, pen: 150, cancels: 1 }));
+eq('honest cut balance', (await P(dp.uid)).stars, 300 + 10 - 150);
+
+// نسخ قديمة: +40% في التركيز العميق مقبولة لأنها أقل، و«تركيز خفيف» الجاري يُلغى بغرامته
+await ok('deep start full', () => deep(dp, 3600)); await ago(dp.uid, 3650);
+await no('deep finish with +60%', () => forge(dp, { sdStars: 19 }));
+await ok('older app deep finish at +40%', () => forge(dp, { sdStars: 16 }));
+await ok('deep start full 2', () => deep(dp, 3600)); await ago(dp.uid, 3650);
+await ok('deep finish at +50%', async () => eq('deep stars', (await O.finishSession(dp.uid)).stars, 18));
+await ok('normal start', () => O.startSession(dp.uid, { subject: 'الفيزياء', mode: 'timer', focus: 'normal', planSec: 3600 })); await ago(dp.uid, 600);
+const n0 = await P(dp.uid); await ok('normal cancel', async () => eq('normal pen', (await O.cancelSession(dp.uid)).pen, 2)); const n1 = await P(dp.uid);
+eq('normal cancel keeps hours', [n1.seasonSec, n1.totalSec], [n0.seasonSec, n0.totalSec]);
+await ok('older app light start', () => O.startSession(dp.uid, { subject: 'الفيزياء', mode: 'timer', focus: 'light', planSec: 3600 })); await ago(dp.uid, 600);
+await ok('light cancel', async () => eq('light pen', (await O.cancelSession(dp.uid)).pen, 50));
+await ok('normal start 2', () => O.startSession(dp.uid, { subject: 'الفيزياء', mode: 'timer', focus: 'normal', planSec: 3600 })); await ago(dp.uid, 600);
+await no('cut on a normal session', () => forge(dp, { t: 'cut', cut: true, pen: 150, cancels: 1 }));
+await ok('honest normal cancel written by hand', () => forgeCancel(dp, { d: -2 }));
+
+// التعويض: ثلاث فئات، قسم مطابق، مرة في اليوم، مع نجومه
+eq('oath three', E.oathOf('three'), 'اقسم بالله انني درست ثلاث ساعات لكنني لم احتسبها في التطبيق');
+eq('oath two', E.oathOf('two'), 'اقسم بالله انني درست ساعتين لكنني لم احتسبها في التطبيق');
+eq('oath diff', (({ k, got, need }) => [k, got, need])(E.oathDiff('أقسم بالله', E.oathOf('hour'))), [0, 'أ', 'ا']);
+eq('oath spaces', E.oathDiff('  اقسم   بالله انني درست ساعة لكنني لم احتسبها في التطبيق ', E.oathOf('hour')).ok, true);
+const cp = await user('معوض'); await as(cp);
+await no('comp wrong oath (app)', () => O.compensate(cp.uid, 'hour', 'اقسم بالله'));
+await no('comp wrong oath (forged)', () => forgeComp(cp, { type: 'hour', oath: 'أقسم بالله انني درست ساعة لكنني لم احتسبها في التطبيق', d: 12, sec: 3600 }));
+await no('comp old type', () => forgeComp(cp, { type: 'school', oath: 'اقسم بالله انني درست ساعتين لكنني لم احتسبها في التطبيق', d: 24, sec: 7200 }));
+await no('comp extra stars', () => forgeComp(cp, { type: 'hour', oath: E.oathOf('hour'), d: 30, sec: 3600 }));
+await no('comp more hours', () => forgeComp(cp, { type: 'hour', oath: E.oathOf('hour'), d: 12, sec: 7200 }));
+await no('comp without oath (older app)', async () => { const p = await P(cp.uid), b = writeBatch(db), id = O.randCode(20); b.set(O.R.sub(cp.uid, 'comps', String(O.today())), { type: 'hour', n: 1, at: serverTimestamp() }); b.update(O.R.profile(cp.uid), { ...timeOf(p, 3600, await seasonNow(), O.today()), lastOp: { id, t: 'comp', ref: 'hour', d: 0, sec: 3600, at: serverTimestamp() } }); await dayDoc(b, cp.uid, 3600, 0); await b.commit(); });
+const c0 = await P(cp.uid);
+await ok('comp three hours', async () => eq('comp result', await O.compensate(cp.uid, 'three', E.oathOf('three')), { sec: 10800, stars: 36 }));
+const c1 = await P(cp.uid); eq('comp adds', [c1.stars - c0.stars, c1.totalSec - c0.totalSec, c1.seasonSec - c0.seasonSec], [36, 10800, 10800]);
+eq('comp doc', (await getDoc(O.R.sub(cp.uid, 'comps', String(O.today())))).data()?.oath, E.oathOf('three'));
+await no('comp twice (app)', () => O.compensate(cp.uid, 'hour', E.oathOf('hour')));
+await no('comp twice (forged)', () => forgeComp(cp, { type: 'hour', oath: E.oathOf('hour'), d: 12, sec: 3600 }));
+const cq = await user('معوض٢'); await as(cq); await ok('honest comp written by hand', () => forgeComp(cq, { type: 'two', oath: E.oathOf('two'), d: 24, sec: 7200 }));
+
+// المؤقت المفتوح بـ100 نجمة
+const op = await user('مفتوح'); await admin(`profiles/${op.uid}`, { stars: 400 }); await as(op);
+const buyAt = async price => { const p = await P(op.uid), b = writeBatch(db), id = O.randCode(20); b.set(O.R.sub(op.uid, 'inventory', 'open_timer'), { price, at: serverTimestamp() }); b.update(O.R.profile(op.uid), { stars: p.stars - price, lastOp: { id, t: 'buy', ref: 'open_timer', d: -price, sec: 0, at: serverTimestamp() } }); b.set(O.R.sub(op.uid, 'ledger', id), { t: 'buy', ref: 'open_timer', d: -price, after: p.stars - price, at: serverTimestamp() }); await b.commit(); };
+await no('open timer at the old price', () => buyAt(300));
+await no('open timer cheaper', () => buyAt(50));
+await admin(`profiles/${op.uid}`, { stars: 150 });
+await ok('open timer for 100', async () => eq('open price', await O.buy(op.uid, 'open_timer'), -100));
+eq('open balance', (await P(op.uid)).stars, 50);
+
+// اعتماد دفتر اليوم: مرة في اليوم، وثلاث مهام على الأقل
+const pg = n => setDoc(O.R.sub(op.uid, 'pages', String(O.today())), { n, at: serverTimestamp() });
+await no('approve with two tasks', () => pg(2));
+await no('approve another day', () => setDoc(O.R.sub(op.uid, 'pages', String(O.today() + 1)), { n: 3, at: serverTimestamp() }));
+await no('approve extra field', () => setDoc(O.R.sub(op.uid, 'pages', String(O.today())), { n: 3, at: serverTimestamp(), stars: 10 }));
+await ok('approve the notebook', () => pg(3));
+await no('approve twice', () => pg(5));
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

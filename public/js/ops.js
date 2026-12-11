@@ -187,40 +187,69 @@ export async function finishSession(uid, note = '') {
   });
 }
 
+/** هل يُرفض إلغاء هذه الجلسة لقلة الرصيد؟ التركيز العميق بعد دقيقته الأولى يحتاج 150 نجمة في الرصيد. */
+export function cancelCost(l, p, now = clock.now()) {
+  const st = sessionState(l, now);
+  if (st.expired || st.elapsed < 60) return { pen: 0, short: false, st };
+  const pen = l.focus === 'deep' ? E.DEEP_CANCEL : (E.FOCUS[l.focus] || E.FOCUS_OLD[l.focus] || E.FOCUS.normal).pen;
+  return { pen, short: l.focus === 'deep' && (p?.stars ?? 0) < pen, st };
+}
+
+// لا يُخصم وقت دراسة في أي إلغاء. إلغاء التركيز العميق يحفظ الدقائق المدروسة بنجومها العادية ويخصم 150 نجمة من رصيد موجود.
 export async function cancelSession(uid) {
   return run(async tx => {
     const p = await profileIn(tx, uid);
     const ls = await tx.get(R.live(uid));
     if (!ls.exists()) fail('لا توجد جلسة جارية.');
-    const l = ls.data(), st = sessionState(l);
+    const l = ls.data(), { pen, short, st } = cancelCost(l, p);
+    if (st.expired) {
+      tx.delete(R.live(uid));
+      commit(tx, uid, p, { t: 'expire', ref: l.sid });
+      return { pen: 0, expired: true };
+    }
+    const deep = l.focus === 'deep' && pen > 0;
+    if (short) fail(`إلغاء التركيز العميق يخصم ${pen} نجمة من رصيدك، ورصيدك الآن ${p.stars}. أكمل الجلسة لتحفظها مع مكافأتها.`);
+    if (deep && st.done) fail('اكتملت المدة، فاحفظ الجلسة بدل إلغائها.');
+    if (deep && st.focus >= 60) {
+      const sec = st.focus, day = today(), season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
+      const streak = E.nextStreak(p, day), stars = E.starsFor(sec, 'normal'), bonus = E.dayBonus(p, day, streak);
+      tx.set(R.sub(uid, 'sessions', l.sid), {
+        subject: l.subject, focus: l.focus, mode: l.mode, planSec: l.planSec, startedAt: l.startedAt,
+        endedAt: serverTimestamp(), sec, stars, dayNum: day, note: '', cut: true,
+      });
+      commit(tx, uid, p, {
+        id: l.sid, t: 'cut', ref: l.sid, stars: p.stars + stars + bonus - pen, sec,
+        patch: {
+          ...timePatch(p, sec, season, day), streak, lastDay: day,
+          bestStreak: Math.max(streak, p.bestStreak), sessions: p.sessions + 1, cancels: p.cancels + 1,
+        },
+      });
+      writeTime(sec, true);
+      tx.delete(R.live(uid));
+      return { pen, cut: true, sec, stars, bonus, subject: l.subject };
+    }
     tx.delete(R.live(uid));
-    if (st.expired) { commit(tx, uid, p, { t: 'expire', ref: l.sid }); return { pen: 0, expired: true }; }
-    const early = st.elapsed < 60, f = E.FOCUS[l.focus];
-    const pen = early ? 0 : f.pen, cut = early ? 0 : f.penSec || 0;
-    const stars = Math.max(0, p.stars - pen);
-    commit(tx, uid, p, {
-      t: 'cancel', ref: l.sid, stars,
-      patch: { cancels: p.cancels + 1, seasonSec: Math.max(0, p.seasonSec - cut) },
-    });
-    return { pen: p.stars - stars, cut };
+    const stars = deep ? p.stars - pen : Math.max(0, p.stars - pen);
+    commit(tx, uid, p, { t: 'cancel', ref: l.sid, stars, patch: { cancels: p.cancels + 1 } });
+    return { pen: p.stars - stars };
   });
 }
 
 // ---- التعويض والمهام والشهادات والإنجازات ----
-export async function compensate(uid, type) {
+// تعويض واحد في اليوم بعد كتابة القسم حرفاً بحرف. تُضاف الساعات ونجومها (نجمة لكل 5 دقائق).
+export async function compensate(uid, type, oath) {
   const c = E.COMP[type];
+  if (!c) fail('اختر نوع التعويض.');
+  if (oath !== E.oathOf(type)) fail('اكتب القسم كما هو حرفاً بحرف.');
   return run(async tx => {
     const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'comps', day);
-    const cur = (await tx.get(ref)).data();
-    if (cur && cur.type !== type) fail('استخدمت نوعاً آخر من التعويض اليوم.');
-    if (cur && cur.n >= c.max) fail('استنفدت تعويض اليوم.');
-    if (p.stars < c.min) fail(`يشترط رصيد ${c.min} نجوم أو أكثر.`);
+    if ((await tx.get(ref)).exists()) fail('استخدمت تعويض اليوم، ويتجدد غداً.');
     const season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
-    if (cur) tx.update(ref, { n: cur.n + 1, at: serverTimestamp() });
-    else tx.set(ref, { type, n: 1, at: serverTimestamp() });
-    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, patch: timePatch(p, c.sec, season, day) });
+    const stars = E.starsFor(c.sec, 'normal');
+    tx.set(ref, { type, n: 1, oath, at: serverTimestamp() });
+    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, stars: p.stars + stars, patch: timePatch(p, c.sec, season, day) });
     writeTime(c.sec, false);
-    return c.sec;
+    return { sec: c.sec, stars };
   });
 }
 

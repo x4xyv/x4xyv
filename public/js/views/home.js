@@ -1,12 +1,15 @@
 import { S, on, setting, botOnline } from '../store.js';
 import { today, clock, joinChallenge, sessionState } from '../ops.js';
-import { levelOf, shownStreak } from '../econ.js';
-import { db, collection, query, where, limit, orderBy, getDocs } from '../fb.js';
+import { levelOf, shownStreak, TASK_MIN, TASK_REWARD } from '../econ.js';
+import { db, collection, query, where, limit, orderBy, getDocs, getDoc, doc, onSnapshot } from '../fb.js';
 import { $, html, put, icon, hm, num, orbit, bar, mmss, busy, count, dots } from '../ui.js';
 import { avatar, name } from '../parts.js';
 import { featureOn } from '../features.js';
 import { myBotChallenge } from '../guard.js';
 import { helpBtn } from '../help.js';
+
+// 00:00:00 لوقت الجلسة الجارية
+const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String(x).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
 
 const TILES = [
   ['الدراسة', 'study', [['live', 'users', 'يدرسون الآن'], ['tasks', 'list', 'مهام اليوم'], ['schedule', 'cal', 'الجدول'], ['stats', 'chart', 'الإحصائيات'], ['comp', 'clock', 'التعويض'], ['commit', 'shield', 'الالتزام']]],
@@ -16,7 +19,7 @@ const TILES = [
 ];
 
 export default async function (root, _a, { off, alive }) {
-  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section><section class="g2"><div class="card" id="tasks"></div><div class="card" id="news"></div></section>
+  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card" id="tasks"></div><div class="card" id="news"></div></section>
     ${TILES.map(([t, k, items]) => [t, k, items.filter(i => featureOn(i[0]))]).filter(x => x[2].length).map(([t, k, items]) => html`<section class="stack"><div class="row sb"><h2>${t}</h2>${helpBtn(k)}</div><div class="tiles ${items[0][3] ? '' : 'x3'} c${TILES.findIndex(x => x[0] === t) + 1}">${items.map(([h, i, l, m]) => html`<a class="tile" href="#/${h}">${icon(i)}<span><b>${l}</b>${m ? html`<small>${m}</small>` : ''}</span></a>`)}</div></section>`)}</div>`);
 
   const hero = () => {
@@ -55,6 +58,37 @@ export default async function (root, _a, { off, alive }) {
   hero(); note(); bot();
   off(on('me live priv config', hero)); off(on('config role', note)); off(on('challenge bot tick', bot));
 
+  // «يدرسون الآن»: أول ثلاثة بوقت جلستهم الجارية، يعدّ كل ثانية. تظهر فقط الجلسات التي جعلها أصحابها ظاهرة
+  const nowBox = $('#now', root);
+  if (nowBox) {
+    let lives = [], order = '';
+    const prof = new Map();
+    const need = uid => {
+      if (prof.has(uid)) return;
+      prof.set(uid, null);
+      getDoc(doc(db, 'profiles', uid)).then(s => { prof.set(uid, s.data() || {}); order = ''; tickNow(); }).catch(() => {});
+    };
+    const tickNow = () => {
+      const ok = lives.map(l => ({ l, st: sessionState(l) })).filter(x => !x.st.done && !x.st.expired).sort((a, b) => b.st.focus - a.st.focus);
+      const top = ok.slice(0, 3), key = top.map(x => x.l.uid + (x.st.paused ? 'p' : x.st.phase)).join() + ok.length;
+      top.forEach(x => need(x.l.uid));
+      if (key !== order) {
+        order = key;
+        put(nowBox, html`<div class="card stack"><div class="row sb nw"><h2 class="row nw"><span class="pulse" aria-hidden="true"></span>يدرسون الآن</h2><a class="btn s" href="#/live">${ok.length ? `الكل (${num(ok.length)})` : 'فتح'}</a></div>
+          ${top.length ? html`<ol class="now-l">${top.map(({ l, st }, i) => {
+            const p = { ...l, ...(prof.get(l.uid) || {}) }, lv = p.totalSec != null ? levelOf(p.totalSec).n : 0;
+            return html`<li><a class="now-r r${i + 1}" href="#/u/${l.uid}"><span class="now-k n">${i + 1}</span>${avatar(p)}
+              <span class="grow"><b>${name(p)}</b><small>${p.tag ? html`<bdi class="ltr n">@${p.tag}</bdi> · ` : ''}${l.subject}${lv ? ` · المستوى ${lv}` : ''}</small></span>
+              <span class="now-t"><b class="n ltr" data-t="${l.uid}">${clockOf(st.focus)}</b><small>${st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'في استراحة' : 'يدرس'}</small></span></a></li>`;
+          })}</ol>` : html`<p class="mut">لا أحد يدرس الآن. ابدأ جلسة ليظهر اسمك هنا أولاً.</p><a class="btn pri" href="#/timer">${icon('play', 'sm')}ابدأ جلسة</a>`}</div>`);
+        return;
+      }
+      top.forEach(({ l, st }) => { const e = nowBox.querySelector(`[data-t="${l.uid}"]`); if (e) e.textContent = clockOf(st.focus); });
+    };
+    off(onSnapshot(query(collection(db, 'live'), where('pub', '==', true), orderBy('startedAt', 'desc'), limit(100)), s => { lives = s.docs.map(d => d.data({ serverTimestamps: 'estimate' })); tickNow(); }, () => put(nowBox, '')));
+    off(on('tick', tickNow));
+  }
+
   const day = today();
   const [t, n] = await Promise.all([
     getDocs(query(collection(db, 'users', S.uid, 'tasks'), where('dayNum', '==', day))).catch(() => null),
@@ -62,7 +96,7 @@ export default async function (root, _a, { off, alive }) {
   ]);
   if (!alive()) return;
   const all = t?.docs.map(d => d.data()) || [], done = all.filter(x => x.state === 'done').length;
-  put($('#tasks', root), html`<div class="row sb"><h2>مهام اليوم</h2><a class="btn s" href="#/tasks">${all.length ? 'فتح' : 'إضافة'}</a></div>
-    ${all.length ? html`<p class="mut">${done} من ${all.length} مكتملة</p>${bar(done / all.length)}${all.filter(x => x.state !== 'done').slice(0, 3).map(x => html`<div class="li"><span class="grow">${x.text}</span>${x.subject ? html`<span class="tag">${x.subject}</span>` : ''}</div>`)}` : html`<p class="mut">اكتب ما ستنجزه اليوم. إكمال 3 مهام ونصف ساعة دراسة يمنحك 10 نجوم.</p>`}`);
+  put($('#tasks', root), html`<div class="row sb"><h2>دفتر اليوم</h2><a class="btn s" href="#/tasks">${all.length ? 'فتح' : 'اكتب مهامك'}</a></div>
+    ${all.length ? html`<p class="mut">شطبت ${num(done)} من ${num(all.length)}</p>${bar(done / all.length)}${all.filter(x => x.state !== 'done').slice(0, 3).map(x => html`<div class="li"><span class="grow">${x.text}</span></div>`)}` : html`<p class="mut">اكتب ${num(TASK_MIN)} مهام لليوم واشطبها واحدة واحدة. ${num(TASK_MIN)} مهام ونصف ساعة دراسة تمنحك ${num(TASK_REWARD)} نجوم.</p>`}`);
   put($('#news', root), html`<div class="row sb"><h2>آخر التبليغات</h2><a class="btn s" href="#/news">الكل</a></div>${n?.size ? n.docs.map(d => html`<a class="li" href="#/news"><span class="grow"><b>${d.data().title}</b><small>${d.data().body.slice(0, 80)}</small></span></a>`) : html`<p class="mut">لا توجد تبليغات بعد.</p>`}`);
 }

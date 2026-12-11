@@ -3,9 +3,9 @@ import { R, today } from '../ops.js';
 import { dayToDate, shownStreak } from '../econ.js';
 import { db, collection, query, where, orderBy, limit, getDocs, startAfter } from '../fb.js';
 import { $, html, put, head, empty, hm, num, bar, WD, dateUTC, dateStr, timeStr, busy, download } from '../ui.js';
-import { FOCUS } from '../econ.js';
+import { FOCUS, FOCUS_OLD } from '../econ.js';
 
-export const OPS = { session: 'جلسة دراسة', cancel: 'إلغاء جلسة', buy: 'شراء من المتجر', tasks: 'مكافأة المهام', plant: 'زراعة', harvest: 'بيع محصول', cert: 'شهادة', ach: 'إنجاز', gift: 'هدية', sch_new: 'إنشاء مؤسسة', sch_join: 'انضمام لمؤسسة', sch_leave: 'مغادرة مؤسسة', sch_up: 'رفع السعة', bot: 'مكافأة البوت', duel: 'تحدي صديق', team: 'تحدٍّ جماعي', school: 'جائزة المدارس', admin: 'تعديل إداري', merge: 'دمج حساب تيليغرام' };
+export const OPS = { session: 'جلسة دراسة', cut: 'إلغاء تركيز عميق (حُفظت الدقائق)', cancel: 'إلغاء جلسة', comp: 'تعويض بقسم', buy: 'شراء من المتجر', tasks: 'مكافأة المهام', plant: 'زراعة', harvest: 'بيع محصول', cert: 'شهادة', ach: 'إنجاز', gift: 'هدية', sch_new: 'إنشاء مؤسسة', sch_join: 'انضمام لمؤسسة', sch_leave: 'مغادرة مؤسسة', sch_up: 'رفع السعة', bot: 'مكافأة البوت', duel: 'تحدي صديق', team: 'تحدٍّ جماعي', school: 'جائزة المدارس', admin: 'تعديل إداري', merge: 'دمج حساب تيليغرام' };
 
 export default async function (root, [tab = 'sum'], { alive }) {
   const p = S.me, d = today();
@@ -16,7 +16,7 @@ export default async function (root, [tab = 'sum'], { alive }) {
     let rows = [], last;
     const load = async () => { const s = await getDocs(query(col, orderBy(key, 'desc'), limit(30), ...(last ? [startAfter(last)] : []))); rows.push(...s.docs.map(x => x.data())); last = s.size === 30 ? s.docs.at(-1) : null; };
     const draw = () => {
-      put(c, rows.length ? html`<div class="card">${rows.map(r => isLog ? html`<div class="li"><span class="grow"><b>${r.subject}</b><small>${dateStr(r.startedAt)}، ${timeStr(r.startedAt)} – ${timeStr(r.endedAt)}، ${FOCUS[r.focus].name}</small></span><span class="end"><b class="n">${hm(r.sec)}</b><small class="gold n ltr">+${r.stars}</small></span></div>` : html`<div class="li"><span class="grow"><b>${OPS[r.t] || r.t}</b><small>${dateStr(r.at)}، ${timeStr(r.at)}. الرصيد بعدها ${num(r.after)}</small></span><b class="n ltr ${r.d > 0 ? 'ok' : 'badc'}">${r.d > 0 ? '+' : ''}${num(r.d)}</b></div>`)}</div>${last ? html`<button class="btn block" id="more" style="margin-top:12px">عرض المزيد</button>` : ''}`
+      put(c, rows.length ? html`<div class="card">${rows.map(r => isLog ? html`<div class="li"><span class="grow"><b>${r.subject}</b><small>${dateStr(r.startedAt)}، ${timeStr(r.startedAt)} – ${timeStr(r.endedAt)}، ${(FOCUS[r.focus] || FOCUS_OLD[r.focus] || FOCUS.normal).name}${r.cut ? '، أُلغيت قبل اكتمالها' : ''}</small></span><span class="end"><b class="n">${hm(r.sec)}</b><small class="gold n ltr">+${r.stars}</small></span></div>` : html`<div class="li"><span class="grow"><b>${OPS[r.t] || r.t}</b><small>${dateStr(r.at)}، ${timeStr(r.at)}. الرصيد بعدها ${num(r.after)}</small></span><b class="n ltr ${r.d > 0 ? 'ok' : 'badc'}">${r.d > 0 ? '+' : ''}${num(r.d)}</b></div>`)}</div>${last ? html`<button class="btn block" id="more" style="margin-top:12px">عرض المزيد</button>` : ''}`
         : empty('clock', isLog ? 'لا جلسات محفوظة بعد' : 'لا عمليات بعد', isLog ? 'كل جلسة تنهيها تُسجل هنا بوقتها ونجومها.' : 'كل زيادة أو خصم في رصيدك يظهر هنا.'));
       $('#more', c)?.addEventListener('click', e => busy(e.target, load).then(draw));
     };
