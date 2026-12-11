@@ -21,6 +21,7 @@ button { cursor: pointer; background: none; border: 0; }
 :focus-visible { outline: 2px solid var(--acct); outline-offset: 2px; border-radius: 6px; }
 .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ic.sm { width: 17px; height: 17px; } .ic.fill { fill: currentColor; }
+[hidden] { display: none !important; } /* السمة hidden تخفي دائماً، ولو كان للعنصر عرض في صنفه */
 .n { font-variant-numeric: tabular-nums; unicode-bidi: isolate; } .mut { color: var(--mut); } .sm { font-size: .875rem; }
 .gold { color: var(--acct); } .ok { color: var(--ok); } .badc { color: var(--bad); } .ltr { direction: ltr; unicode-bidi: isolate; }
 .hide { display: none !important; }
