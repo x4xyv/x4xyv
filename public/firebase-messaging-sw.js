@@ -1,5 +1,5 @@
 /* عامل الخدمة الوحيد: تخزين الواجهة للعمل دون اتصال + إشعارات الخلفية. */
-const CACHE = 'madar-2.4.0';
+const CACHE = 'madar-2.4.1';
 const SHELL = ['/', '/css/app.css', '/css/themes.css', '/js/theme.js', '/js/looks.js', '/js/app.js', '/js/fb.js', '/js/config.js', '/js/native.js', '/js/econ.js', '/js/ops.js', '/js/store.js', '/js/features.js', '/js/guard.js', '/js/ui.js', '/js/parts.js', '/js/notify.js', '/js/views/home.js', '/js/views/timer.js', '/js/views/tasks.js', '/js/views/auth.js', '/icons/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

@@ -687,3 +687,6 @@ img.gi { object-fit: cover; background: var(--s3); box-shadow: none; }
 .apps { max-block-size: 52dvh; overflow-y: auto; margin-block: 10px; }
 .apps .li input { inline-size: 20px; block-size: 20px; accent-color: var(--acc); flex: none; }
 .apps .li small { overflow-wrap: anywhere; }
+
+/* 2.4.1: نسخة أندرويد أحدث يعلنها البوت */
+.upd a { border: 1px solid var(--acc); } .upd .bi { background: var(--g2); color: var(--g2f); }

@@ -1,9 +1,23 @@
 // جسر تطبيق أندرويد. على الموقع native = false ولا يُستدعى شيء مما هنا.
+import { APP } from './config.js';
+
 const C = globalThis.Capacitor;
 export const native = !!C?.isNativePlatform?.();
 /** إضافات الهاتف. Madar إضافتنا في android/app، والبقية من Capacitor. */
 export const P = native ? C.Plugins : {};
 const quiet = p => p?.catch?.(e => console.warn('native', e?.message));
+
+// ---- التحديث ----
+/** ملف APK يرسله البوت لمن يفتح هذا الرابط. */
+export const APK = `https://t.me/${APP.bot}?start=apk`;
+const ver = v => String(v || '').split('.').map(n => parseInt(n, 10) || 0);
+/** يعيد رقم النسخة إن كانت أحدث من هذا التطبيق. البوت يعلن آخر نسخة في config/bot.apk. */
+export function newerApk(v) {
+  if (!native || !v) return '';
+  const a = ver(v), b = ver(APP.version);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0) ? String(v) : '';
+  return '';
+}
 
 // ---- الشاشة ----
 /** يبقي الشاشة مضاءة حتى release()، بصيغة navigator.wakeLock نفسها. */

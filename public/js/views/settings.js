@@ -6,7 +6,7 @@ import { auth, authApi as A, db, doc, updateDoc, writeBatch, serverTimestamp } f
 import { $, $$, html, put, head, icon, busy, ask, form, toast, stars, share, copy, count, HOUR } from '../ui.js';
 import { avatar, name } from '../parts.js';
 import { SOUNDS, play, pushState, pushRemote, enablePush, dropToken } from '../notify.js';
-import { native, P as phone } from '../native.js';
+import { native, P as phone, APK, newerApk } from '../native.js';
 import { AVATARS } from './auth.js';
 import { pwa } from '../app.js';
 import { LOOK, lookOf } from '../looks.js';
@@ -15,6 +15,8 @@ const hours = m => { const h = Math.floor(m / 60); return h ? `${h === 1 ? 'سا
 export default async function (root, _a, { off }) {
   const draw = () => {
     const p = S.me; if (!p) return;
+    // تطبيق أندرويد يرسله البوت ملفاً. في التطبيق نفسه يظهر السطر عند وجود نسخة أحدث فقط
+    const apk = () => { const up = newerApk(S.bot?.apk?.version); return native && !up ? '' : html`<a class="li" href="${APK}" target="_blank" rel="noopener">${icon('download')}<span class="grow">${up ? `تحديث إلى ${up}` : 'تطبيق أندرويد'}<small>${up ? 'نسخة جديدة في البوت' : 'يرسله لك البوت ملفاً جاهزاً للتثبيت'}</small></span>${icon('go', 'sm mut')}</a>`; };
     const lk = (h, i, t, x = '') => html`<a class="li" href="${h}">${icon(i)}<span class="grow">${t}${x ? html`<small>${x}</small>` : ''}</span>${icon('go', 'sm mut')}</a>`;
     const tog = (k, t, x) => html`<label class="li"><span class="grow">${t}<small>${x}</small></span><input type="checkbox" role="switch" data-k="${k}" ${setting(k) ? 'checked' : ''}></label>`;
     const snd = (k, t) => html`<label class="fld"><span>${t}</span><select data-snd="${k}">${Object.entries(SOUNDS).map(([i, s]) => html`<option value="${i}" ${setting(k) === i ? 'selected' : ''}>${s[0]}</option>`)}</select></label>`;
@@ -25,7 +27,7 @@ export default async function (root, _a, { off }) {
       <section class="card">${lk('#/themes', 'palette', 'الثيمات', `${LOOK[lookOf(S.priv?.settings)].name}. أربعة عشر ثيماً مجانياً`)}${lk('#/shop/theme', 'clock', 'ألوان المؤقت', 'من المتجر')}</section>
       <section class="card stack"><h2>الأصوات والتنبيهات</h2><div class="g2">${snd('sound', 'صوت نهاية الجلسة')}${snd('breakSound', 'صوت الاستراحة')}</div><label class="fld"><span>مستوى الصوت</span><input type="range" id="vol" min="0" max="100" value="${setting('volume')}"></label>${tog('vibrate', 'الاهتزاز', 'مع منبّه نهاية الجلسة')}${tog('remind', 'تذكير الدراسة', 'يرسله البوت مساءً إذا لم تدرس ذلك اليوم')}
         ${ps === 'granted' ? html`<p class="ok">${icon('check', 'sm')} ${pushRemote() ? 'إشعارات الهاتف مفعّلة.' : 'منبّه الجلسات يعمل وإن أغلقت التطبيق. رسائل البوت تجدها في التبليغات.'}</p>` : ps === 'none' ? html`<p class="mut">هذا المتصفح لا يدعم الإشعارات. على iPhone أضف التطبيق إلى الشاشة الرئيسية أولاً.</p>` : ps === 'denied' ? html`<p class="mut">${native ? 'الإشعارات متوقفة من إعدادات الهاتف، فلن يرن منبّه الجلسة والتطبيق مغلق.' : 'الإشعارات محظورة من إعدادات المتصفح. اسمح بها للموقع ثم أعد فتحه.'}</p>` : html`<button class="btn" id="push">${icon('bell', 'sm')}تفعيل إشعارات الهاتف</button>`}${native && ps !== 'default' ? html`<button class="btn s" id="sys">نغمة الإشعارات وإعداداتها في الهاتف</button>` : ''}</section>
-      <section class="card">${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب</span></button></section>
+      <section class="card">${apk()}${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب</span></button></section>
       <p class="mut sm" style="text-align:center">${APP.name}، الإصدار ${APP.version}</p></div>`);
     const $r = q => $(q, root);
     $r('#tag').onclick = () => copy(p.tag);

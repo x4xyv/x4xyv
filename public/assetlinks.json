@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.x4xyv.madar",
+      "sha256_cert_fingerprints": [
+        "4C:BB:AF:70:4F:E3:BE:5E:93:31:22:F4:8F:C6:6B:EF:3E:DA:C1:77:6D:8D:1E:F5:19:4D:C4:E9:4E:C9:8B:ED"
+      ]
+    }
+  }
+]

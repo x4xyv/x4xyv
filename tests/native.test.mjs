@@ -178,5 +178,13 @@ await visit('#/themes'); await click('[data-id=darkcard]', 300); await click('[d
 grant = 'denied'; await setHidden(true); await setHidden(false); await sleep(200); t('منع الإشعارات من إعدادات الهاتف يظهر في حسابي', $('#view').textContent.includes('متوقفة من إعدادات الهاتف'));
 grant = 'granted'; pushReady = false; await setHidden(true); await setHidden(false); await sleep(400); document.dispatchEvent(new w.Event('x')); st.emit('priv'); await sleep(100); t('دون google-services: لا انهيار، والنص صادق', $('#view').textContent.includes('رسائل البوت تجدها في التبليغات'));
 await visit('#/tube/abcdefghijk'); await until(() => $('#hp')); await click('#hp', 200); t('لا دخول إلى يوتيوب لا يفيد التطبيق', $('#er .yerr') && !$('#er').innerHTML.includes('accounts.google'));
+// 2.4.1: البوت يعلن آخر نسخة APK في config/bot.apk، والتطبيق يدل الطالب على التحديث
+{ const V = (await import(PUB + '/js/config.js')).APP.version;
+  await admin('config/bot', { apk: { version: V } }, true); await visit('#/'); await sleep(400); t('لا بطاقة تحديث للنسخة نفسها', !$('.upd'));
+  await admin('config/bot', { apk: { version: '9.0.0' } }, true); await until(() => $('.upd'));
+  t('نسخة أحدث: بطاقة في الرئيسية تفتح البوت', $('.upd a')?.href === 'https://t.me/Heksjsjs_bot?start=apk' && $('.upd').textContent.includes('9.0.0'), $('#nt')?.innerHTML);
+  await visit('#/me'); t('وسطر «تحديث إلى» في حسابي', $$('#view a.li').some(a => a.href.endsWith('?start=apk') && a.textContent.includes('9.0.0')));
+  await admin('config/bot', { apk: { version: '2.3.9' } }, true); await visit('#/'); await sleep(400); t('نسخة أقدم لا تظهر', !$('.upd'));
+  await visit('#/me'); t('ولا سطر تنزيل في التطبيق نفسه', !$$('#view a.li').some(a => a.href.endsWith('?start=apk'))); }
 await visit('#/me'); await click('#out', 300); await click('dialog [data-yes]', 1500); t('الخروج يحذف رمز الجهاز ويلغي المنبّهات', await until(() => $('.auth form')) && pending.size === 1 && pending.has(7), [...pending.keys()]);
 out(`\n${ok} passed, ${bad} failed, errors ${errs.length}`); process.exit(bad || errs.length ? 1 : 0);

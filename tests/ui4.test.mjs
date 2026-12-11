@@ -29,12 +29,14 @@ const visit = async h => { where = h; location.hash = h + (location.hash === h ?
 await import(PUB + '/js/app.js');
 const st = await import(PUB + '/js/store.js');
 if (!(await until(() => $('.auth form')))) { console.log('no sign-in screen'); console.log(errs); process.exit(1); }
+if (![...document.querySelectorAll('.auth a')].some(a => a.href.endsWith('?start=apk'))) rec('no Android app link on the sign-in screen'); // 2.4.1
 const EMAIL = `ui${Date.now()}@t.co`, AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake';
 const su = await (await nodeFetch(AUTH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: 'secret12', returnSecureToken: true }) })).json();
 await admin('users/' + su.localId, { settings: {}, fcmTokens: [], seen: new Date(), telegram: { id: 7001, username: 'zainab_t', name: 'زينب', at: new Date() } }); // يكتبه البوت عند الدخول برمزه
 { const fb = await import(PUB + '/js/fb.js'); await fb.authApi.signInWithEmailAndPassword(fb.auth, EMAIL, 'secret12'); await sleep(1500); }
 await until(() => $('.auth [name=name]')); await submit($('.auth form'), { name: 'زينب', grade: 'السادس الإعدادي', province: 'بغداد' }, 1500);
 await until(() => st.S.me && $('#view')); const uid = st.S.uid; console.log('signed in', !!uid, st.S.me?.name);
+{ await visit('#/me'); if (![...document.querySelectorAll('#view a.li')].some(a => a.href.endsWith('?start=apk') && a.target === '_blank')) rec('no Android app link in settings'); } // 2.4.1
 // بيانات مساعدة: طالب آخر، صداقة، محتوى
 const day = Math.floor((Date.now() + 12600000) / 864e5), prof = (n, x = {}) => ({ name: n, avatar: '🦊', tag: 'ABC234', grade: 'السادس الإعدادي', branch: '', province: 'بغداد', bio: 'نبذة', color: 'c_gold', sticker: 's_crown', stars: 900, totalSec: 90000, daySec: 7200, dayNum: day, weekSec: 9000, weekNum: Math.floor((day + 6) / 7), seasonSec: 80000, seasonId: 's1', streak: 4, bestStreak: 9, lastDay: day, freezeDay: 0, sessions: 20, cancels: 1, exams: 2, farmDay: 0, farmSold: 0, schoolId: '', schoolName: '', banned: false, createdAt: new Date(), lastOp: { id: 'init', t: 'init', ref: '', d: 20, sec: 0, at: new Date() }, ...x });
 const O2 = 'zzz_other', pair = [uid, O2].sort(); await admin('profiles/' + O2, prof('أحمد <b>اختبار</b>')); await admin(`users/${O2}/ach/h10`, { at: new Date() });

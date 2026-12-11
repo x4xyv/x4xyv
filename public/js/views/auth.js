@@ -34,6 +34,7 @@ export function signIn(root) {
       <a class="btn block" href="https://t.me/${APP.bot}?start=app" target="_blank" rel="noopener">${icon('tg', 'sm')}فتح البوت</a>
       <form class="form"><label class="fld"><span>رمز الدخول</span><input name="c" dir="ltr" required maxlength="8" minlength="8" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" value="${code}"></label><button class="btn pri big block">دخول</button></form></section>
     ${gg ? html`<button class="btn" id="gg">الدخول بحساب Google المرتبط</button>` : ''}
+    ${native ? '' : html`<a class="btn" href="https://t.me/${APP.bot}?start=apk" target="_blank" rel="noopener">${icon('download', 'sm')}تطبيق أندرويد من البوت</a>`}
     <p class="mut sm">كان لك حساب بالبريد أو كضيف؟ الدخول أصبح برمز البوت فقط، والحسابات غير المرتبطة بتيليغرام لم تعد تعمل.</p>
     <p class="mut sm">بالدخول أنت توافق على <a href="/policy.html">القواعد وسياسة الخصوصية</a>.</p></div>`);
   $('form', root).onsubmit = e => {

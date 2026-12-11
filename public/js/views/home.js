@@ -7,6 +7,7 @@ import { avatar, name } from '../parts.js';
 import { featureOn } from '../features.js';
 import { myBotChallenge } from '../guard.js';
 import { helpBtn } from '../help.js';
+import { APK, newerApk } from '../native.js';
 
 // 00:00:00 لوقت الجلسة الجارية
 const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String(x).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
@@ -34,7 +35,13 @@ export default async function (root, _a, { off, alive }) {
       <a class="btn pri big" href="#/timer">${icon('play')}${l ? (l.done ? 'احفظ جلستك المكتملة' : 'العودة إلى الجلسة') : 'ابدأ جلسة دراسة'}</a></div>`);
   };
 
-  const note = () => put($('#nt', root), html`${S.config?.notice ? html`<p class="note">${S.config.notice}</p>` : ''}${S.role ? html`<div class="hub"><a class="c1" href="#/admin"><span class="bi">${icon('shield')}</span><span class="grow"><b>لوحة الإدارة</b><small>التطبيق والبوت والطلاب</small></span>${icon('go', 'sm')}</a></div>` : ''}`);
+  let noted;
+  const note = () => {
+    const up = newerApk(S.bot?.apk?.version), k = JSON.stringify([S.config?.notice, S.role, up]);
+    if (k === noted) return; // config/bot يتجدد كل 4 دقائق، فلا نعيد الرسم دون تغيير
+    noted = k;
+    put($('#nt', root), html`${up ? html`<div class="hub upd"><a href="${APK}" target="_blank" rel="noopener"><span class="bi">${icon('download')}</span><span class="grow"><b>نسخة جديدة من مدار: ${up}</b><small>اضغط لتنزيلها من البوت. تُثبَّت فوق نسختك دون أن تفقد شيئاً.</small></span>${icon('go', 'sm')}</a></div>` : ''}${S.config?.notice ? html`<p class="note">${S.config.notice}</p>` : ''}${S.role ? html`<div class="hub"><a class="c1" href="#/admin"><span class="bi">${icon('shield')}</span><span class="grow"><b>لوحة الإدارة</b><small>التطبيق والبوت والطلاب</small></span>${icon('go', 'sm')}</a></div>` : ''}`);
+  };
   const bot = () => {
     const c = S.challenge, box = $('#bot', root), now = clock.now() / 1000;
     const set = (k, h) => { if (box.dataset.k !== k) { box.dataset.k = k; put(box, h()); } };
@@ -56,7 +63,7 @@ export default async function (root, _a, { off, alive }) {
     put($('#cb', box), bar(1 - (c.endAtUnix - now) / c.durationSeconds, 't'));
   };
   hero(); note(); bot();
-  off(on('me live priv config', hero)); off(on('config role', note)); off(on('challenge bot tick', bot));
+  off(on('me live priv config', hero)); off(on('config role bot', note)); off(on('challenge bot tick', bot));
 
   // «يدرسون الآن»: أول ثلاثة بوقت جلستهم الجارية، يعدّ كل ثانية. تظهر فقط الجلسات التي جعلها أصحابها ظاهرة
   const nowBox = $('#now', root);
