@@ -3,7 +3,7 @@ import { today, clock, joinChallenge, sessionState } from '../ops.js';
 import { levelOf, shownStreak, TASK_MIN, TASK_REWARD } from '../econ.js';
 import { db, collection, query, where, limit, orderBy, getDocs, getDoc, doc, onSnapshot } from '../fb.js';
 import { $, html, put, icon, hm, num, orbit, bar, mmss, busy, count, dots } from '../ui.js';
-import { avatar, name } from '../parts.js';
+import { avatar, name, handleTag } from '../parts.js';
 import { featureOn } from '../features.js';
 import { myBotChallenge } from '../guard.js';
 import { helpBtn } from '../help.js';
@@ -84,8 +84,8 @@ export default async function (root, _a, { off, alive }) {
         put(nowBox, html`<div class="card stack"><div class="row sb nw"><h2 class="row nw"><span class="pulse" aria-hidden="true"></span>يدرسون الآن</h2><a class="btn s" href="#/live">${ok.length ? `الكل (${num(ok.length)})` : 'فتح'}</a></div>
           ${top.length ? html`<ol class="now-l">${top.map(({ l, st }, i) => {
             const p = { ...l, ...(prof.get(l.uid) || {}) }, lv = p.totalSec != null ? levelOf(p.totalSec).n : 0;
-            return html`<li><a class="now-r r${i + 1}" href="#/u/${l.uid}"><span class="now-k n">${i + 1}</span>${avatar(p)}
-              <span class="grow"><b>${name(p)}</b><small>${p.tag ? html`<bdi class="ltr n">@${p.tag}</bdi> · ` : ''}${l.subject}${lv ? ` · المستوى ${lv}` : ''}</small></span>
+            return html`<li><a class="now-r r${i + 1}" href="#/u/${l.uid}"><span class="now-k n">${i + 1}</span>${avatar(p, '', l.uid)}
+              <span class="grow"><b>${name(p)}</b><small>${p.tg || p.tag ? html`${handleTag(p)} · ` : ''}${l.subject}${lv ? ` · المستوى ${lv}` : ''}</small></span>
               <span class="now-t"><b class="n ltr" data-t="${l.uid}">${clockOf(st.focus)}</b><small>${st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'في استراحة' : 'يدرس'}</small></span></a></li>`;
           })}</ol>` : html`<p class="mut">لا أحد يدرس الآن. ابدأ جلسة ليظهر اسمك هنا أولاً.</p><a class="btn pri" href="#/timer">${icon('play', 'sm')}ابدأ جلسة</a>`}</div>`);
         return;

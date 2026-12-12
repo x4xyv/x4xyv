@@ -2,6 +2,7 @@
 // وهذا الملف يخبره بما يُحجب ومتى، حسب الجلسة الجارية وحدها.
 import { S, setting } from './store.js';
 import { native, P } from './native.js';
+import { focusWindows, clock } from './ops.js';
 
 /** المحجوبة افتراضياً، وحزمها المعروفة (النسخة العادية والخفيفة). */
 export const BLOCK = [
@@ -26,18 +27,30 @@ export function blockedPackages() {
   return [...new Set([...BLOCK.filter(a => !free.includes(a.k)).flatMap(a => a.pk), ...extraApps()])];
 }
 
+/** متى يُفتح المحجوب الآن: نهاية وقت الدراسة الجاري (بساعة الخادم)، وهل هي نهاية الجلسة. null خارج أوقات الدراسة. */
+export function openAt(l = S.live, now = clock.now()) {
+  if (!l || l.focus !== 'deep') return null;
+  const w = focusWindows(l), i = w.findIndex(([a, b]) => now >= a && now < b);
+  return i < 0 ? null : { at: w[i][1], last: i === w.length - 1 };
+}
+
 let last = '';
-/** يشغّل الحجب في جلسة التركيز العميق الجارية، ويوقفه في غيرها. يُستدعى عند كل تغير في الجلسة أو القوائم. */
+/**
+ * يشغّل الحجب في جلسة التركيز العميق الجارية، ويوقفه في غيرها. يُستدعى عند كل تغير في الجلسة أو القوائم.
+ * يأخذ الهاتف أوقات الدراسة كلها بساعته هو، فيحجب فيها وحدها ويفتح في الاستراحات وإن أُغلق مدار.
+ * والوضع الصارم يمنع الإعدادات وإزالة التطبيقات في أوقات الدراسة، فلا يُوقف الحجب قبل النهاية.
+ */
 export function syncGuard() {
   if (!native || !P.Madar?.guard) return;
-  const l = S.live, on = !!(l && l.focus === 'deep');
-  // حد أمان: يتوقف الحجب وحده بعد وقت الجلسة بساعتين إن لم تصل نهايتها إلى الهاتف
-  const until = on ? ms(l.startedAt) + (l.planSec || 21600) * 1000 + 2 * 3600_000 : 0;
+  const l = S.live, on = !!(l && l.focus === 'deep' && l.startedAt);
+  const sec = t => Math.round((t - clock.offset) / 1000) * 1000;
+  const windows = on ? focusWindows(l).map(([a, b]) => [sec(a), sec(b)]) : [];
+  const until = on ? (windows.at(-1)?.[1] || ms(l.startedAt)) + 60_000 : 0;
   const apps = on ? blockedPackages() : [];
-  const key = JSON.stringify([on, until, apps]);
+  const key = JSON.stringify([on, windows, apps]);
   if (key === last) return;
   last = key;
-  P.Madar.guard({ on, apps, until }).catch(e => { last = ''; console.warn('guard', e?.message); });
+  P.Madar.guard({ on, apps, until, windows, strict: on }).catch(e => { last = ''; console.warn('guard', e?.message); });
 }
 
 /** هل فعّل الطالب خدمة الحجب في إعدادات الهاتف؟ على الموقع: لا يوجد حجب. */

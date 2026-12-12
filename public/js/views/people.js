@@ -4,7 +4,7 @@ import { requestFriend, pairId, OpError } from '../ops.js';
 import * as X from '../social.js';
 import { db, doc, collection, query, where, limit, getDocs, updateDoc, deleteDoc } from '../fb.js';
 import { $, $$, html, put, empty, icon, busy, ask, ago, copy, num, sheet, form } from '../ui.js';
-import { avatar, back } from '../parts.js';
+import { avatar, back, handle, handleTag } from '../parts.js';
 import { postList, composer, storyBar, postPage, storyArchive, card, bindPosts } from './feed.js';
 import { groupsTab, groupPage, profiles } from './groups.js';
 import { liveList } from './live.js';
@@ -125,16 +125,19 @@ function relButtons(uid, p) {
           : html`<button class="btn pri s" data-add="${uid}" data-name="${p.name}">${icon('plus', 'sm')}إضافة</button>`;
 }
 function friends(c, sub, { off, alive }) {
-  put(c, html`<div class="stack lg"><form class="row nw" id="sf"><input name="q" required minlength="2" maxlength="40" placeholder="ابحث باسم الطالب أو رمزه" aria-label="بحث عن طالب"><button class="btn pri">${icon('search', 'sm')}بحث</button></form>
-    <p class="mut sm">رمزك <button class="tag g n" id="tg">${S.me.tag}</button> شاركه ليضيفك أصدقاؤك.</p><div id="r"></div><div id="f"></div></div>`);
-  $('#tg', c).onclick = () => copy(S.me.tag);
+  put(c, html`<div class="stack lg"><form class="row nw" id="sf"><input name="q" required minlength="2" maxlength="40" placeholder="ابحث بالاسم أو @المعرّف" aria-label="بحث عن طالب"><button class="btn pri">${icon('search', 'sm')}بحث</button></form>
+    <p class="mut sm">معرّفك <button class="tag g n" id="tg">${handleTag(S.me)}</button> شاركه ليضيفك أصدقاؤك.</p><div id="r"></div><div id="f"></div></div>`);
+  $('#tg', c).onclick = () => copy(handle(S.me));
   let found = [];
-  const showFound = () => put($('#r', c), found.length || $('#r', c).dataset.q ? html`<section class="card"><h2>نتائج البحث</h2>${found.length ? found.map(([id, p]) => html`<div class="li"><a href="#/u/${id}">${avatar(p)}</a><a class="grow" href="#/u/${id}"><b>${p.name}</b><small>${[p.grade, p.province].filter(Boolean).join('، ')}</small></a><span class="tag ${REL[relation(id)][1]}">${REL[relation(id)][0]}</span>${relButtons(id, p)}</div>`) : html`<p class="mut">لا يوجد طالب بهذا الاسم أو الرمز.</p>`}</section>` : '');
+  const showFound = () => put($('#r', c), found.length || $('#r', c).dataset.q ? html`<section class="card"><h2>نتائج البحث</h2>${found.length ? found.map(([id, p]) => html`<div class="li"><a href="#/u/${id}">${avatar(p, '', id)}</a><a class="grow" href="#/u/${id}"><b>${p.name}</b><small>${handleTag(p)} ${[p.grade, p.province].filter(Boolean).join('، ')}</small></a><span class="tag ${REL[relation(id)][1]}">${REL[relation(id)][0]}</span>${relButtons(id, p)}</div>`) : html`<p class="mut">لا يوجد طالب بهذا الاسم أو الرمز.</p>`}</section>` : '');
   $('#sf', c).onsubmit = e => {
     e.preventDefault();
     const q = e.target.elements.q.value.trim(), P = collection(db, 'profiles');
     busy(e.submitter, async () => {
-      const s = await getDocs(/^[A-Z0-9]{6}$/i.test(q) ? query(P, where('tag', '==', q.toUpperCase()), limit(5)) : query(P, where('name', '>=', q), where('name', '<=', q + ''), limit(20)));
+      // @معرّف تيليغرام، أو الرمز القديم لمن لا معرّف له، أو بداية الاسم
+      const h = q.replace(/^@/, '').toLowerCase();
+      const s = await getDocs(q.startsWith('@') || /^[a-z][a-z0-9_]{4,31}$/i.test(q) && !/^[A-Z0-9]{6}$/.test(q) ? query(P, where('tgl', '==', h), limit(5))
+        : /^[A-Z0-9]{6}$/i.test(q) ? query(P, where('tag', '==', q.toUpperCase()), limit(5)) : query(P, where('name', '>=', q), where('name', '<=', q + '\uf8ff'), limit(20)));
       found = s.docs.filter(d => d.id !== S.uid).map(d => [d.id, d.data()]);
       $('#r', c).dataset.q = q; showFound();
     });

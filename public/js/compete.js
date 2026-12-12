@@ -68,7 +68,7 @@ export async function createContest(me, { type, target, mine, days, crit }) {
   return ref.id;
 }
 
-/** قبول الطلب: تُجمَّد قائمة الطرف الثاني الآن، وتبدأ المواجهة 11:30 الليلة */
+/** قبول الطلب: تُجمَّد قائمة الطرف الثاني الآن، وتبدأ المواجهة 12 منتصف الليل */
 export async function acceptContest(me, c) {
   let members;
   if (c.type === 'solo') members = [me];
@@ -91,12 +91,12 @@ export const declineContest = id => updateDoc(CREF(id), { status: 'declined' });
 export const withdrawContest = id => deleteDoc(CREF(id));
 
 // ---- الحساب ----
-/** ساعات كل عضو في أيام المواجهة، من مستندات days فقط */
+/** ساعات كل عضو في أيام المواجهة، من مستندات days فقط، و15 ساعة في اليوم حداً أعلى */
 async function hoursOf(uids, a, b) {
   const out = Object.fromEntries(uids.map(u => [u, 0]));
   await Promise.all(chunks(uids).map(async ch => {
     const s = await getDocs(query(collection(db, 'days'), where('uid', 'in', ch), where('dayNum', '>=', a), where('dayNum', '<=', b)));
-    s.docs.forEach(d => { const x = d.data(); out[x.uid] = (out[x.uid] || 0) + x.sec - (x.comp || 0); });
+    s.docs.forEach(d => { const x = d.data(); out[x.uid] = (out[x.uid] || 0) + Math.min(x.sec - (x.comp || 0), E.RANK_DAY_CAP); });
   }));
   return out;
 }
@@ -147,7 +147,7 @@ export async function settleSolo(c) {
     const days = {};
     await Promise.all(Array.from({ length: c.days }, async (_, i) => {
       const s = await getDoc(doc(db, 'days', `${u}_${c.startDay + i}`));
-      if (s.exists()) days[String(c.startDay + i)] = s.data().sec - (s.data().comp || 0);
+      if (s.exists()) days[String(c.startDay + i)] = Math.min(s.data().sec - (s.data().comp || 0), E.RANK_DAY_CAP);
     }));
     const sec = Object.values(days).reduce((x, y) => x + y, 0);
     await setDoc(ref, { sec, days, at: serverTimestamp() });
@@ -185,7 +185,8 @@ export async function seasonsList(all = false) {
 }
 
 /** مجموع الدراسة الموثقة: كل الساعات ما عدا التعويض بالقسم */
-export const studied = p => p.totalSec - (p.compSec || 0);
+// الساعات التنافسية فقط (15 ساعة في اليوم حداً أعلى)، بلا وقت التعويض
+export const studied = p => E.rankOf(p) - (p.compSec || 0);
 const playerRow = (uid, p, base) => ({
   uid, name: p.name, avatar: p.avatar, grade: p.grade, branch: p.branch, province: p.province,
   school: p.schoolId, schoolName: p.schoolName, base, sec: 0, at: serverTimestamp(),

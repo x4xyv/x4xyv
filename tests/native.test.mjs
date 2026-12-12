@@ -83,7 +83,7 @@ await until(() => st.S.priv?.fcmTokens?.includes('android-token'), 40);
 t('رمز الجهاز وصل إلى الخادم فيراسله البوت', st.S.priv?.fcmTokens?.includes('android-token'), st.S.priv?.fcmTokens);
 await sleep(500);
 const start = st.S.live.startedAt.toMillis() - ops.clock.offset, mins = () => [...pending.values()].filter(n => n.schedule).map(n => [n.id, Math.round((Date.parse(n.schedule.at) - start) / 6000) / 10, n.channelId]).sort((a, b) => a[1] - b[1]);
-t('60 دقيقة بنمط 25/5: استراحة 25، عودة 30، استراحة 55، عودة 60، نهاية 70', JSON.stringify(mins().map(x => [Math.round(x[1]), x[2]])) === JSON.stringify([[25, 'phase'], [30, 'phase'], [55, 'phase'], [60, 'phase'], [70, 'alarm']]), mins());
+t('ساعة بنمط 25/5 فيها 50 دقيقة صافية: استراحة 25، عودة 30، نهاية 55', st.S.live.planSec === 3000 && st.S.live.wallSec === 3600 && JSON.stringify(mins().map(x => [Math.round(x[1]), x[2]])) === JSON.stringify([[25, 'phase'], [30, 'phase'], [55, 'alarm']]), mins());
 t('كل منبّه يوقظ الهاتف ويفتح صفحة الجلسة', [...pending.values()].filter(n => n.schedule).every(n => n.schedule.allowWhileIdle && n.extra.url === '/#/timer'));
 // الأوقات نفسها كما تحسبها الواجهة ثانية بثانية
 {
@@ -98,23 +98,23 @@ t('كل منبّه يوقظ الهاتف ويفتح صفحة الجلسة', [...
   }
 }
 await click('[data-p]', 1500); t('الإيقاف المؤقت يلغي المنبّهات', !mins().length, mins()); const before = did('LocalNotifications.schedule').length;
-await click('[data-p]', 1800); t('الاستئناف يعيدها متأخرة بقدر التوقف', mins().length === 5 && did('LocalNotifications.schedule').length > before, mins());
+await click('[data-p]', 1800); t('الاستئناف يعيدها متأخرة بقدر التوقف', mins().length === 3 && did('LocalNotifications.schedule').length > before, mins());
 const n0 = did('LocalNotifications.schedule').length; await ops.setLivePublic(uid, !st.S.live.pub); await sleep(700); t('تغيير لا يمس الوقت لا يعيد الجدولة', did('LocalNotifications.schedule').length === n0);
 
 // تنتهي والتطبيق مفتوح
-await admin(`live/${uid}`, { startedAt: new Date(Date.now() + ops.clock.offset - 4202e3), pausedMs: 4000 }, true); sounds = 0;
+await admin(`live/${uid}`, { startedAt: new Date(Date.now() + ops.clock.offset - 3302e3), pausedMs: 4000 }, true); sounds = 0;
 t('المنبّه يظهر في الواجهة المفتوحة ويرن', await until(() => $('#alarm'), 60) && sounds > 0); await sleep(300);
 t('ويُلغى إشعار الهاتف فلا يرن الاثنان', !pending.has(1), mins());
 await fire('App', 'backButton', { canGoBack: true }); await sleep(100); t('زر الرجوع يغلق المنبّه', !$('#alarm') && location.hash === '#/timer');
 
 // تنتهي والتطبيق في الخلفية
-sessionStorage.setItem('mark', st.S.live.sid + ':work3'); await setHidden(true); sounds = 0;
-await admin(`live/${uid}`, { pausedMs: 0, startedAt: new Date(Date.now() + ops.clock.offset - 4198e3) }, true); await sleep(800);
+sessionStorage.setItem('mark', st.S.live.sid + ':work2'); await setHidden(true); sounds = 0;
+await admin(`live/${uid}`, { pausedMs: 0, startedAt: new Date(Date.now() + ops.clock.offset - 3298e3) }, true); await sleep(800);
 t('والتطبيق مخفي يبقى إشعار الهاتف مجدولاً', pending.has(1), mins()); await sleep(2500);
 t('ولا ترن الواجهة من الخلفية', !$('#alarm') && sounds === 0, sounds); shown.set(1, { id: 1 }); shown.set(55, { id: 55 });
 await setHidden(false); t('عند العودة تظهر نافذة الحفظ دون رنين ثانٍ', !!$('#alarm') && sounds === 0, sounds);
 t('ويزول إشعار الجلسة من الشريط وحده', !shown.has(1) && shown.has(55)); await fire('App', 'backButton', { canGoBack: true });
-await visit('#/timer'); await click('#view [data-f]', 2000); t('حُفظت الجلسة', !st.S.live && st.S.me.totalSec >= 3600, st.S.me.totalSec);
+await visit('#/timer'); await click('#view [data-f]', 2000); t('حُفظت الجلسة بالوقت الصافي', !st.S.live && st.S.me.totalSec >= 3000, st.S.me.totalSec);
 const dlg = $('dialog.sheet'); await click('#sh', 200); t('المشاركة بنافذة أندرويد', did('Share.share').length === 1 && did('Share.share')[0][1].text.includes('الفيزياء'));
 await fire('App', 'backButton', { canGoBack: true }); t('زر الرجوع يغلق النافذة ولا يغادر الصفحة', dlg && !$('dialog.sheet') && location.hash === '#/timer');
 t('لا منبّهات بعد الحفظ', !mins().length); t('الشاشة تعود إلى إعدادها عند مغادرة المؤقت', (await visit('#/'), did('Madar.awake').at(-1)[1].on === false));
@@ -136,13 +136,29 @@ await until(() => lastGuard()?.on, 40);
 const g1 = lastGuard(); t('التركيز العميق يشغّل الحجب بالخمسة وما أضافه الطالب', g1?.on && FIVE.every(x => g1.apps.includes(x)) && g1.apps.includes('com.google.android.youtube') && g1.until > Date.now() + 3600e3, g1);
 await visit('#/');
 { const ev = new w.Event('madarblocked'); Object.assign(ev, { pkg: 'com.facebook.katana', label: 'Facebook' }); w.dispatchEvent(ev); await sleep(400); }
-t('فتح تطبيق محجوب يعيد إلى المؤقت برسالة', location.hash === '#/timer' && $('#toast').textContent.includes('Facebook محجوب'), [location.hash, $('#toast').textContent]);
+t('فتح تطبيق محجوب يعيد إلى المؤقت برسالة', location.hash === '#/timer' && $('#toast').textContent.includes('Facebook مقفل حتى نهاية الجلسة'), [location.hash, $('#toast').textContent]);
+t('الحجب بجدول وقت الدراسة، والوضع الصارم يمنع الإعدادات', g1.strict === true && g1.windows?.length === 1 && Math.abs(g1.windows[0][1] - g1.windows[0][0] - 3600e3) < 2000 && g1.until === g1.windows[0][1] + 60e3, g1);
+await sleep(300); t('في المؤقت: المحجوبة رمادية ومقفلة مع وقت فتحها', !!$('#lk .lk-grid.off') && $('#lk').textContent.includes('فيسبوك') && $('#lk').textContent.includes('تُفتح بعد نهاية الجلسة'), $('#lk')?.textContent);
 await visit('#/block'); await click('[data-free=tiktok]', 300); await click('dialog [data-yes]', 1500);
 t('إخراج تيك توك بخمسين نجمة', JSON.stringify(st.S.me.freeApps) === '["tiktok"]' && st.S.me.stars === 550, [st.S.me.freeApps, st.S.me.stars]);
 await until(() => !lastGuard()?.apps.includes('com.zhiliaoapp.musically'), 30);
 t('ويزول من الحجب في الجلسة الجارية', lastGuard().on && !lastGuard().apps.includes('com.zhiliaoapp.musically') && lastGuard().apps.includes('com.instagram.android'), lastGuard());
 await ops.cancelSession(uid); await until(() => lastGuard()?.on === false, 40);
 t('إلغاء الجلسة يوقف الحجب', lastGuard()?.on === false && lastGuard().apps.length === 0, lastGuard());
+// الاستراحات مفتوحة: ساعة بنظام 25/5 وقتا دراسة، ثم «لا تحسب» تجعلها متواصلة حتى نهاية الساعة
+await ops.startSession(uid, { subject: 'الكيمياء', mode: 'timer', focus: 'deep', planSec: 3000, wallSec: 3600, workMin: 25, breakMin: 5 });
+await until(() => lastGuard()?.windows?.length === 2, 40);
+{ const g = lastGuard(), [a, b] = g.windows; t('الاستراحة بين وقتي الدراسة مفتوحة', g.on && Math.round((b[0] - a[1]) / 6e4) === 5 && Math.round((a[1] - a[0]) / 6e4) === 25 && Math.round((b[1] - b[0]) / 6e4) === 25, g.windows); }
+await admin(`profiles/${uid}`, { stars: 20 }, true); await admin(`live/${uid}`, { startedAt: new Date(Date.now() + ops.clock.offset - 180e3) }, true); await until(() => st.S.me.stars === 20, 40); await visit('#/timer'); await sleep(400); await click('#acts [data-c]', 500);
+t('لا يكفي الرصيد: يظهر خيار «لا تحسب»', !!$('dialog #void') && $('dialog').textContent.includes('لا تحسب الوقت مع ساعات دراستي'));
+await click('dialog #void', 400); await click('dialog [data-yes]', 1500);
+t('«لا تحسب»: الجلسة متواصلة حتى نهاية الساعة', st.S.live?.void === true && await until(() => lastGuard()?.windows?.length === 1, 40) && Math.abs(lastGuard().windows[0][1] - lastGuard().windows[0][0] - 3600e3) < 3000, lastGuard());
+t('المؤقت يقول إنها لا تُحسب', $('#view').textContent.includes('لا تُحسب') && !$('#acts [data-c]'), $('#view')?.textContent.slice(0, 200));
+{ const s0 = st.S.live.startedAt.toMillis() - ops.clock.offset, al = [...pending.values()].filter(n => n.schedule).map(n => Math.round((Date.parse(n.schedule.at) - s0) / 6e4)); t('ومنبّه الهاتف عند نهاية الساعة فقط', al.length === 1 && al[0] === 60, al); }
+await admin(`live/${uid}`, { startedAt: new Date(Date.now() + ops.clock.offset - 3602e3) }, true); await sleep(1500);
+t('منبّه النهاية يقول إنها لم تُحسب', $('#alarm')?.textContent.includes('لم تُحسب'), $('#alarm')?.textContent); $('#alarm [data-x]')?.click();
+await visit('#/timer'); await sleep(300); await click('#acts [data-c]', 1500);
+t('بعد النهاية تُغلق دون احتساب', !st.S.live && await until(() => lastGuard()?.on === false, 40), st.S.live);
 
 // ---- تحدي البوت ----
 const now = () => Math.floor((Date.now() + ops.clock.offset) / 1000); await admin('config/bot', { beat: new Date() });

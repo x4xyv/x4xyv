@@ -679,14 +679,89 @@ img.gi { object-fit: cover; background: var(--s3); box-shadow: none; }
 .gate { position: fixed; inset: 0; z-index: 95; background: var(--bg); overflow-y: auto; }
 .center { text-align: center; }
 .chan .row.nw > .ic { inline-size: 30px; block-size: 30px; color: var(--acct); flex: none; }
-.tgpost { padding: 0; overflow: hidden; display: grid; }
-.tgpost iframe { inline-size: 100%; block-size: 320px; border: 0; display: block; background: transparent; transition: block-size .2s ease; }
-.tgpost:not(.ok) iframe { background: var(--s2); animation: fade .9s infinite alternate; }
 @keyframes fade { to { opacity: .55; } }
-.tgpost > .row { padding: 8px 12px; border-top: 1px solid var(--line); }
 .apps { max-block-size: 52dvh; overflow-y: auto; margin-block: 10px; }
 .apps .li input { inline-size: 20px; block-size: 20px; accent-color: var(--acc); flex: none; }
 .apps .li small { overflow-wrap: anywhere; }
 
 /* 2.4.1: نسخة أندرويد أحدث يعلنها البوت */
 .upd a { border: 1px solid var(--acc); } .upd .bi { background: var(--g2); color: var(--g2f); }
+
+/* 2.5: التطبيقات المحجوبة في جلسة التركيز العميق: رمادية مقفلة في وقت الدراسة، وعادية في الاستراحة */
+.lk { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r); background: var(--s1); width: 100%; max-width: 460px; margin-inline: auto; text-align: start; }
+.lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 12px 8px; }
+.lk-app { display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+.lk-app small { font-size: .74rem; color: var(--mut); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-app i { position: relative; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font: 700 1.15rem var(--disp); font-style: normal;
+  background: color-mix(in srgb, var(--acc) 30%, var(--s2)); color: var(--ink); transition: filter .3s, opacity .3s; }
+.lk-grid.off .lk-app i { filter: grayscale(1); opacity: .45; }
+.lk-grid.off .lk-app small { opacity: .6; }
+.lk-grid.off .lk-app i::after { content: ''; position: absolute; inset-inline-end: -5px; bottom: -5px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--s1);
+  background: var(--s3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.orbit.void { --tint: var(--mut); }
+.lnk.void { color: var(--mut); font-weight: 500; justify-self: center; display: inline-flex; gap: 6px; align-items: center; text-decoration: none; margin-top: 4px; }
+.lnk.void:hover { color: var(--ink); }
+
+/* 2.5: قناة تيليغرام بشكلها في تيليغرام: الرأس، والرسالة المثبتة، وخلفية المحادثة، والأحدث في الأسفل */
+.tgc { display: grid; grid-template-rows: auto auto 1fr auto; border-radius: var(--r); overflow: hidden; background: var(--s1); box-shadow: var(--lift); }
+.tgc-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--navbg); }
+.tgc-head b { display: block; font: 700 1.02rem/1.3 var(--disp); }
+.tgc-head small { color: var(--mut); font-size: .8rem; }
+.tgc-av { inline-size: 44px; block-size: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: var(--on-acc);
+  background: linear-gradient(140deg, var(--acc), color-mix(in srgb, var(--acc) 55%, var(--s3))); }
+.tgc-av .ic { inline-size: 26px; block-size: 26px; }
+.tgc-pin { display: flex; align-items: center; gap: 10px; inline-size: 100%; padding: 7px 14px; text-align: start; background: var(--s1); border-block-end: 1px solid var(--line); }
+.tgc-pin b { display: block; color: var(--acct); font-size: .84rem; } .tgc-pin small { display: block; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 70vw; }
+.tgc-bar { inline-size: 3px; align-self: stretch; border-radius: 3px; background: var(--acct); }
+.tgc-wall { display: flex; flex-direction: column-reverse; overflow-y: auto; overscroll-behavior: contain; min-block-size: 420px; block-size: calc(100dvh - 300px - env(safe-area-inset-bottom));
+  padding: 12px 10px 16px; gap: 10px; scrollbar-width: thin;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='20' cy='22' r='7'/%3E%3Cpath d='M78 14l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'/%3E%3Cpath d='M30 78h18v14H30zM39 78v14'/%3E%3Cpath d='M86 74c6 0 10 4 10 10s-4 10-10 10'/%3E%3Ccircle cx='62' cy='52' r='2'/%3E%3Ccircle cx='104' cy='44' r='2'/%3E%3Ccircle cx='10' cy='104' r='2'/%3E%3C/svg%3E") 0 0 / 120px 120px,
+    radial-gradient(120% 70% at 15% 0%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 60%),
+    radial-gradient(100% 60% at 90% 100%, color-mix(in srgb, var(--acct) 12%, transparent), transparent 60%),
+    var(--bg); }
+.tgc-list { display: flex; flex-direction: column-reverse; gap: 10px; }
+.tgc-list > .sk { block-size: 180px; max-inline-size: 520px; inline-size: 100%; margin-inline: auto; border-radius: 16px; }
+.tgc-top { display: grid; place-items: center; min-block-size: 8px; }
+.tgc-day, .tgc-top { text-align: center; }
+.tgc-day span, .tgc-pill { display: inline-block; padding: 3px 12px; border-radius: 99px; font-size: .8rem; color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tgc-pill { font-weight: 600; padding: 5px 14px; }
+.tgpost { display: grid; inline-size: 100%; max-inline-size: 540px; margin-inline: auto; }
+.tgpost iframe { inline-size: 100%; block-size: 320px; border: 0; display: block; background: transparent; color-scheme: normal; transition: block-size .2s ease; }
+.tgpost:not(.ok) iframe { background: color-mix(in srgb, var(--s1) 85%, transparent); border-radius: 16px; animation: fade .9s infinite alternate; }
+.tgpost-act { display: flex; justify-content: flex-end; gap: 4px; padding: 2px 6px 0; }
+.tgpost-act a, .tgpost-act button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: .8rem; color: var(--ink); text-decoration: none;
+  background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tgc-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 13px 14px; font-weight: 600; color: var(--acct); text-decoration: none; background: var(--navbg); }
+.tgc-empty { padding: 30px 6px; }
+
+/* 2.5: الصورة الشخصية مكان الرمز حين تصل، ومعرّف تيليغرام، والملف العام والمستويات */
+.av > .e { font-weight: 400; line-height: 1; }
+.av.img { background: var(--s3) center / cover no-repeat; } .av.img > .e { visibility: hidden; }
+.av.xl { width: 104px; height: 104px; font-size: 3.3rem; box-shadow: 0 0 0 4px var(--s1), 0 0 0 6px color-mix(in srgb, var(--acc) 45%, transparent); }
+.hdl { font: 500 .88rem/1.4 var(--body); color: var(--mut); unicode-bidi: isolate; }
+.pf-hdl { padding: 2px 10px; border-radius: 99px; background: var(--s2); } .pf-hdl .hdl { color: var(--acct); }
+.pf-head { display: grid; justify-items: center; text-align: center; gap: 8px; padding-block: 22px; }
+.pf-head h1 { font-size: 1.4rem; } .pf-top { position: relative; }
+.pf-live { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: .9rem; }
+.pf-bio { max-width: 46ch; } .pf-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pf-meta span { font-size: .82rem; padding: 2px 10px; border-radius: 99px; background: var(--s2); color: var(--mut); }
+.center-row { justify-content: center; }
+.pf-total { display: grid; justify-items: center; padding: 14px; border-radius: var(--r2); background: linear-gradient(135deg, color-mix(in srgb, var(--acc) 22%, var(--s2)), var(--s2)); }
+.pf-total b { font: 700 2.1rem/1.15 var(--disp); color: var(--acct); } .pf-total span { color: var(--mut); font-size: .86rem; }
+.pf-total.sm b { font-size: 1.6rem; }
+.lvcard { display: flex; gap: 12px; align-items: center; inline-size: 100%; padding: 12px 14px; border-radius: var(--r2); background: var(--s2); text-align: start; }
+.lvcard .grow { display: grid; gap: 6px; min-width: 0; } .lvcard small { color: var(--mut); font-size: .8rem; } .lvcard .bar { display: block; }
+.lvn { inline-size: 42px; block-size: 42px; border-radius: 12px; display: grid; place-items: center; font: 700 1.2rem var(--disp); background: var(--acc); color: var(--on-acc); flex: none; }
+.lvls { list-style: none; padding: 0; display: grid; gap: 6px; }
+.lvls li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--r2); background: var(--s2); }
+.lvls li b { inline-size: 30px; block-size: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--s3); flex: none; }
+.lvls li small { display: block; color: var(--mut); font-size: .8rem; }
+.lvls li.done { opacity: .7; } .lvls li.on { outline: 2px solid var(--acct); } .lvls li.on b { background: var(--acc); color: var(--on-acc); }
+.me-ph { position: relative; flex: none; border-radius: 50%; }
+.me-cam { position: absolute; inset-inline-end: -2px; inset-block-end: -2px; inline-size: 28px; block-size: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--acc); color: var(--on-acc); border: 2px solid var(--s1); }
+.me-card h2 { margin-bottom: 2px; }
+/* نقطة خضراء على صورة من يدرس الآن */
+.on-dot { position: absolute; inset-inline-end: 2px; inset-block-end: 2px; inline-size: 13px; block-size: 13px; border-radius: 50%; background: #31d158; border: 2px solid var(--s1); z-index: 1; }
+.on-dot.big { inline-size: 22px; block-size: 22px; border-width: 3px; inset-inline-end: 4px; inset-block-end: 4px; }

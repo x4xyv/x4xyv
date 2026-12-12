@@ -1,7 +1,7 @@
 // أصوات المنبّه، إشعارات الجهاز، منبّهات أندرويد المجدولة، وتسجيل FCM.
 import { app, updateDoc, arrayUnion, arrayRemove } from './fb.js';
 import { APP } from './config.js';
-import { R, clock } from './ops.js';
+import { R, clock, voidEnd } from './ops.js';
 import { S, on, emit, setting } from './store.js';
 import { native, P } from './native.js';
 
@@ -56,6 +56,9 @@ export function sessionAlerts(l = S.live) {
   const t0 = l.startedAt.toMillis() + l.pausedMs - clock.offset, w = l.workMin * 60, b = l.breakMin * 60;
   const rounds = w && b ? Math.ceil(l.planSec / w) : 1, out = [];
   const add = (id, sec, title, body, ch) => out.push({ id, at: t0 + sec * 1000, slack: SLACK, title, body, ch, url: '/#/timer' });
+  if (l.void) { // لا تُحسب: منبّه واحد عند نهاية المدة الكلية
+    return [{ id: END, at: voidEnd(l) - clock.offset, slack: SLACK, title: 'انتهت الجلسة', body: 'لم تُحسب كما اخترت، والتطبيقات مفتوحة الآن.', ch: channel('sound', 'alarm'), url: '/#/timer' }];
+  }
   for (let i = 1; i < rounds; i++) {
     add(PHASE + i * 2, i * w + (i - 1) * b, 'وقت الاستراحة', `استرح ${l.breakMin} دقائق.`, channel('breakSound', 'phase'));
     add(PHASE + i * 2 + 1, i * (w + b), 'عودة إلى التركيز', `بدأت الجولة ${i + 1}.`, channel('sound', 'phase'));

@@ -1,6 +1,6 @@
 import { S } from '../store.js';
 import { today } from '../ops.js';
-import { weekNumOf, PROVINCES, GRADES, SEASON_DEFAULT } from '../econ.js';
+import { weekNumOf, PROVINCES, GRADES, SEASON_DEFAULT, RANK_DAY_CAP, rankOf } from '../econ.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from '../fb.js';
 import { $, html, put, head, empty, hm, num, dots, icon } from '../ui.js';
 import { avatar, name } from '../parts.js';
@@ -25,10 +25,13 @@ export default async function (root, [a = '', b = ''], { alive }) {
     stars: query(P, orderBy('stars', 'desc'), limit(100)),
     schools: query(collection(db, 'schools'), where('weekNum', '==', weekNumOf(d)), orderBy('weekSec', 'desc'), limit(100)),
   }[tab];
-  const rows = (await getDocs(Q)).docs.map(x => ({ id: x.id, ...x.data() })).filter(x => !x.banned).map((x, i) => ({ ...x, r: i + 1 }));
+  // «كل الوقت» يُعاد ترتيبه بالساعات التنافسية (المجموع ناقص ما فوق حد اليوم)
+  const rows = (await getDocs(Q)).docs.map(x => ({ id: x.id, ...x.data() })).filter(x => !x.banned)
+    .sort((x, y) => (tab === 'all' ? rankOf(y) - rankOf(x) : 0)).map((x, i) => ({ ...x, r: i + 1 }));
   if (!alive()) return;
-  const key = { day: 'daySec', week: 'weekSec', season: 'seasonSec', all: 'totalSec', stars: 'stars', schools: 'weekSec' }[tab];
-  const val = x => (tab === 'stars' ? num(x.stars) : hm(x[key]));
+  // الترتيب بالساعات التنافسية: 15 ساعة في اليوم حداً أعلى، وما بعدها يبقى في إحصائيات الطالب فقط
+  const key = { day: 'daySec', week: 'weekSec', season: 'seasonSec', stars: 'stars', schools: 'weekSec' }[tab];
+  const val = x => (tab === 'stars' ? num(x.stars) : hm(tab === 'all' ? rankOf(x) : tab === 'day' ? Math.min(x.daySec, RANK_DAY_CAP) : x[key]));
   const unit = tab === 'stars' ? html`${icon('star', 'sm')}` : '';
   const href = x => `#/${sch ? 'schools' : 'u'}/${x.id}`;
   const sub = x => (sch ? dots(x.province, `${num(x.members)} طالب`) : dots(x.schoolName || x.grade, x.province));

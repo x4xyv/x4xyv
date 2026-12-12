@@ -67,9 +67,13 @@ service cloud.firestore {
     function changed(keys) { return inc().diff(resource.data).affectedKeys().hasOnly(keys); }
     function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
 
-    // اليوم الدراسي يبدأ 11:30 ليلاً بتوقيت بغداد
-    function today() { return int((request.time.toMillis() + 12600000) / 86400000); }
+    // اليوم الدراسي ينتهي 11:59:59 ليلاً بتوقيت بغداد، والجديد يبدأ 12:00 (نظير DAY_SHIFT_MS في econ.js)
+    function today() { return int((request.time.toMillis() + 10800000) / 86400000); }
     function week(d) { return int((d + 6) / 7); }
+    // حد المنافسة 15 ساعة في اليوم (RANK_DAY_CAP في econ.js): ما فوقه للطالب وحده ولا يدخل الترتيب
+    function capped(v) { return v < 54000 ? v : 54000; }
+    // overSec: مجموع ما فوق حد اليوم، فالساعات التنافسية = totalSec - overSec. النسخ الأقدم لا تكتبه، ودون الحد لا يتغير
+    function rankOf(p) { return p.totalSec - p.get('overSec', 0); }
     function season() {
       return exists(/databases/$(database)/documents/config/app)
         ? get(/databases/$(database)/documents/config/app).data.get('seasonId', 's1') : 's1';
@@ -166,14 +170,18 @@ service cloud.firestore {
 
       // محرك القواعد يعيد حساب المتغيرات عند كل استعمال، وللطلب حد 1000 تعبير.
       // لذلك نتحقق من اليوم والأسبوع والموسم والستريك مرة واحدة ثم نستعمل القيم المتحقق منها.
+      // اليوم والمجموع كاملين، والأسبوع والموسم والساعات التنافسية حتى 15 ساعة في اليوم، وما فوقها في overSec
       function addTime(sec) {
         let n = inc(); let o = resource.data;
+        let pd = o.dayNum == n.dayNum ? o.daySec : 0;
+        let ca = capped(pd + sec) - capped(pd);
         return op().sec == sec
           && n.dayNum == today() && n.weekNum == week(n.dayNum) && n.seasonId == season()
           && n.totalSec == o.totalSec + sec
-          && n.daySec == (o.dayNum == n.dayNum ? o.daySec : 0) + sec && n.daySec <= 72000
-          && n.weekSec == (o.weekNum == n.weekNum ? o.weekSec : 0) + sec
-          && n.seasonSec == (o.seasonId == n.seasonId ? o.seasonSec : 0) + sec;
+          && n.daySec == pd + sec && n.daySec <= 72000
+          && n.weekSec == (o.weekNum == n.weekNum ? o.weekSec : 0) + ca
+          && n.seasonSec == (o.seasonId == n.seasonId ? o.seasonSec : 0) + ca
+          && n.get('overSec', 0) == o.get('overSec', 0) + sec - ca;
       }
       function streakOk() {
         let n = inc(); let o = resource.data;
@@ -193,7 +201,7 @@ service cloud.firestore {
           && addTime(s.sec) && streakOk()
           && op().d == s.stars + firstBonus()
           && inc().sessions == resource.data.sessions + 1
-          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
+          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'overSec',
                       'streak', 'bestStreak', 'lastDay', 'sessions', 'lastOp']);
       }
       // إلغاء التركيز العميق بعد دقيقة: تُحفظ الدقائق المدروسة بنجومها العادية ويُخصم 150 من رصيد موجود
@@ -204,7 +212,7 @@ service cloud.firestore {
           && o.stars >= 150 && addTime(s.sec) && streakOk()
           && op().d == s.stars + firstBonus() - 150
           && inc().sessions == o.sessions + 1 && inc().cancels == o.cancels + 1
-          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId',
+          && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'overSec',
                       'streak', 'bestStreak', 'lastDay', 'sessions', 'cancels', 'lastOp']);
       }
       // لا يُخصم وقت دراسة في أي إلغاء. التركيز العميق لا يُلغى بدين: يشترط وجود الغرامة في الرصيد
@@ -213,12 +221,20 @@ service cloud.firestore {
         let early = request.time < l.startedAt + duration.value(60, 's');
         let pen = early ? 0 : penaltyOf(l.focus);
         let o = resource.data;
-        return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().ref == l.sid
+        return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().ref == l.sid && l.get('void', false) == false
           && ((l.focus == 'deep' && !early)
               ? (o.stars >= pen && inc().stars == o.stars - pen)
               : inc().stars == (o.stars > pen ? o.stars - pen : 0))
           && inc().cancels == o.cancels + 1
           && changed(['stars', 'cancels', 'lastOp']);
+      }
+      // «لا تحسب هذه الجلسة»: تُغلق بعد نهاية مدتها الكلية بلا ساعات ولا نجوم ولا ستريك ولا أي شيء
+      function opVoid() {
+        let l = get(liveDoc(uid)).data;
+        return !existsAfter(liveDoc(uid)) && op().sec == 0 && op().d == 0 && op().ref == l.sid
+          && l.get('void', false) == true
+          && request.time >= l.startedAt + duration.value(l.get('wallSec', l.planSec), 's')
+          && changed(['lastOp']);
       }
       // جلسة تُركت مفتوحة بعد انتهائها بوقت طويل: تُغلق بلا احتساب ولا غرامة
       function opExpire() {
@@ -237,15 +253,16 @@ service cloud.firestore {
         let sec = compSec()[c.type];
         return c.at == request.time && op().ref == c.type && op().d == int(sec / 300)
           && addTime(sec)
-          // compSec: مجموع التعويض بالقسم، يُطرح من ساعات المواسم الرسمية. النسخ الأقدم لا تكتبه
-          && (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp'])
-              || (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'lastOp', 'compSec'])
-                  && inc().compSec == resource.data.get('compSec', 0) + sec));
+          // compSec: ما دخل المنافسة من التعويض بالقسم (دون حد اليوم)، يُطرح من ساعات المواسم الرسمية. النسخ الأقدم لا تكتبه
+          && (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'overSec', 'lastOp'])
+              || (changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'overSec', 'lastOp', 'compSec'])
+                  && inc().compSec == resource.data.get('compSec', 0) + rankOf(inc()) - rankOf(resource.data)));
       }
       function opTasks() {
         return op().sec == 0 && op().d == 10 && op().ref == string(today())
-          && resource.data.dayNum == today() && resource.data.daySec >= 1800
-          && !exists(priv(uid, 'daily', op().ref)) && existsAfter(priv(uid, 'daily', op().ref))
+          // ساعة دراسة اليوم لكل مهمة مشطوبة: ثلاث مهام على الأقل، فثلاث ساعات على الأقل
+          && resource.data.dayNum == today() && !exists(priv(uid, 'daily', op().ref)) && existsAfter(priv(uid, 'daily', op().ref))
+          && resource.data.daySec >= getAfter(priv(uid, 'daily', op().ref)).data.n * 3600
           && changed(['stars', 'lastOp']);
       }
       function opPlant() {
@@ -330,6 +347,7 @@ service cloud.firestore {
           || (op().t == 'cut' && opCut())
           || (op().t == 'cancel' && opCancel())
           || (op().t == 'expire' && opExpire())
+          || (op().t == 'void' && opVoid())
           || (op().t == 'buy' && open(op().ref.matches('^farm_.*') ? 'farm' : 'shop') && opBuy())
           || (op().t == 'comp' && open('comp') && opComp())
           || (op().t == 'tasks' && open('tasks') && opTasks())
@@ -354,9 +372,22 @@ service cloud.firestore {
           && (inc().sticker == resource.data.sticker || inc().sticker == ''
               || (inc().sticker.matches('^s_.*') && exists(priv(uid, 'inventory', inc().sticker))));
       }
+      // معرّف تيليغرام الرئيسي (tg) كما يكتبه البوت وحده في users عند الربط وكلما تغير، وtgl نسخته الصغيرة للبحث
+      function isHandle() {
+        let t = get(/databases/$(database)/documents/users/$(uid)).data.get('telegram', {}).get('username', '');
+        return changed(['tg', 'tgl']) && inc().get('tg', '') == t && inc().get('tgl', '') == t.lower();
+      }
+      // الصورة الشخصية: photo رقم نسختها في photos/{uid}، يزيد مع كل صورة، و0 دونها
+      function isPhoto() {
+        return resource.data.banned == false && changed(['photo']) && inc().photo is int
+          && (inc().photo == 0 ? !existsAfter(/databases/$(database)/documents/photos/$(uid))
+              : inc().photo == resource.data.get('photo', 0) + 1
+                && getAfter(/databases/$(database)/documents/photos/$(uid)).data.v == inc().photo);
+      }
       function isAdminEdit() {
         return isAdmin()
-          && changed(['stars', 'banned', 'freezeDay', 'name', 'bio', 'schoolId', 'schoolName'])
+          && changed(['stars', 'banned', 'freezeDay', 'name', 'bio', 'schoolId', 'schoolName', 'photo'])
+          && (inc().get('photo', 0) == resource.data.get('photo', 0) || inc().photo == 0)
           && nat(inc().stars, 100000000) && inc().banned is bool && nat(inc().freezeDay, 200000)
           && str(inc().name, 2, 40) && str(inc().bio, 0, 160)
           && str(inc().schoolId, 0, 40) && str(inc().schoolName, 0, 80)
@@ -380,11 +411,21 @@ service cloud.firestore {
         && inc().banned == false && inc().createdAt == request.time
         && inc().lastOp == { 'id': 'init', 't': 'init', 'ref': '', 'd': 20, 'sec': 0, 'at': request.time };
       allow update: if isMe(uid)
-        && (inc().lastOp == resource.data.lastOp ? isEdit() : (validOp() && runOp()));
+        && (inc().lastOp == resource.data.lastOp ? (isEdit() || isHandle() || isPhoto()) : (validOp() && runOp()));
       allow update: if isAdminEdit();
       // لا يستطيع المحظور أو الممثّل حذف ملفه وإعادة إنشائه للتهرّب
       allow delete: if isMe(uid) && resource.data.banned == false && resource.data.schoolId == ''
         && !exists(liveDoc(uid));
+    }
+
+    // ---------- الصورة الشخصية: من جهاز الطالب، مصغّرة إلى 256 بكسل، ونسختها في profiles.photo ----------
+    match /photos/{uid} {
+      allow read: if authed();
+      allow create, update: if isMe(uid) && active() && only(['d', 'v', 'at']) && inc().at == request.time
+        && inc().d is string && inc().d.size() <= 60000 && inc().d.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+        && inc().v is int && inc().v >= 1 && inc().v == getAfter(prof(uid)).data.get('photo', 0);
+      // يحذفها صاحبها مع إعادة photo إلى 0، أو المشرف
+      allow delete: if (isMe(uid) && getAfter(prof(uid)).data.get('photo', 0) == 0) || isAdmin();
     }
 
     // ---------- الجلسة الجارية ----------
@@ -392,7 +433,10 @@ service cloud.firestore {
       allow read: if isMe(uid) || (authed() && resource.data.pub == true);
       allow create: if isMe(uid) && active() && open('timer')
         && only(['uid', 'name', 'avatar', 'subject', 'mode', 'focus', 'planSec', 'workMin', 'breakMin',
-                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'])
+                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'].concat('wallSec' in inc() ? ['wallSec'] : []))
+        // wallSec اختياري: المدة الكلية التي اختارها الطالب مع الاستراحات، وplanSec الدراسة الصافية منها
+        && (!('wallSec' in inc()) || (inc().mode == 'timer' && inc().wallSec is int
+            && inc().wallSec >= inc().planSec && inc().wallSec <= 14400))
         && inc().uid == uid && inc().name == get(prof(uid)).data.name && inc().avatar == get(prof(uid)).data.avatar
         && str(inc().subject, 1, 40) && inc().startedAt == request.time && str(inc().sid, 12, 40)
         && inc().pub is bool && inc().pausedAt == null && inc().pausedMs == 0
@@ -404,6 +448,10 @@ service cloud.firestore {
                 && exists(priv(uid, 'inventory', 'open_timer'))));
       allow update: if isMe(uid) && inc().pub is bool && (
         changed(['pub'])
+        // «لا تحسب الوقت»: في التركيز العميق فقط وقبل نهاية المدة. تستمر الجلسة بلا استراحات حتى نهايتها والتطبيقات محجوبة
+        || (resource.data.focus == 'deep' && resource.data.mode == 'timer' && resource.data.get('void', false) == false
+            && changed(['void', 'voidAt']) && inc().void == true && inc().voidAt == request.time
+            && request.time < resource.data.startedAt + duration.value(resource.data.get('wallSec', resource.data.planSec), 's'))
         || (resource.data.focus == 'normal' && resource.data.pausedAt == null
             && changed(['pausedAt']) && inc().pausedAt == request.time)
         || (resource.data.pausedAt != null && inc().pausedAt == null && changed(['pausedAt', 'pausedMs'])
@@ -412,7 +460,7 @@ service cloud.firestore {
                + request.time.toMillis() - resource.data.pausedAt.toMillis() - 5000));
       // لا تُحذف إلا ضمن إنهاء أو إلغاء محسوب
       allow delete: if isMe(uid) && opAfter(uid).at == request.time
-        && opAfter(uid).t in ['session', 'cut', 'cancel', 'expire'] && opAfter(uid).ref == resource.data.sid;
+        && opAfter(uid).t in ['session', 'cut', 'cancel', 'expire', 'void'] && opAfter(uid).ref == resource.data.sid;
     }
 
     match /days/{id} {
@@ -451,7 +499,7 @@ service cloud.firestore {
           let l = get(liveDoc(uid)).data; let d = inc();
           let ms = request.time.toMillis() - l.startedAt.toMillis();
           let cut = d.get('cut', false);
-          return sid == l.sid && d.subject == l.subject && d.focus == l.focus && d.mode == l.mode
+          return sid == l.sid && l.get('void', false) == false && d.subject == l.subject && d.focus == l.focus && d.mode == l.mode
             && (cut == false || (cut == true && l.focus == 'deep'))
             && d.planSec == l.planSec && d.startedAt == l.startedAt && d.endedAt == request.time
             && l.pausedAt == null
@@ -655,13 +703,15 @@ service cloud.firestore {
       }
       // resource.at يمنع كتابة المؤسسة مرتين داخل معاملة واحدة
       function fresh() { return inc().at == request.time && resource.data.at < request.time; }
+      // ساعات الطالب التنافسية فقط (حتى 15 ساعة في اليوم): ما زادته هذه العملية من totalSec - overSec
       function addHours() {
         let w = week(today()); let o = resource.data; let same = o.weekNum == w; let p = getAfter(prof(me())).data;
+        let ca = rankOf(p) - rankOf(get(prof(me())).data);
         return changed(['weekSec', 'weekNum', 'prevSec', 'prevWeek', 'totalSec', 'at'])
           && p.schoolId == id && p.lastOp.at == request.time && p.lastOp.t in ['session', 'cut', 'comp']
-          && inc().weekNum == w && inc().weekSec == (same ? o.weekSec : 0) + p.lastOp.sec
+          && inc().weekNum == w && inc().weekSec == (same ? o.weekSec : 0) + ca
           && inc().prevSec == (same ? o.prevSec : o.weekSec) && inc().prevWeek == (same ? o.prevWeek : o.weekNum)
-          && inc().totalSec == o.totalSec + p.lastOp.sec;
+          && inc().totalSec == o.totalSec + ca;
       }
       allow read: if authed();
       allow create: if active() && validMeta()
@@ -961,26 +1011,31 @@ service cloud.firestore {
 
       // حصيلة طالب في فرد ضد فرد: كل يوم من أيام المواجهة يطابق مستند days أو يثبت أنه غير موجود
       match /tally/{u} {
-        function c() { return get(/databases/$(database)/documents/contests/$(id)).data; }
-        function k(n) { return string(c().startDay + n); }
-        function dayOk(n) {
-          return n >= c().days ? !(k(n) in inc().days)
-            : (k(n) in inc().days ? inc().days[k(n)] == get(dayDoc(u, c().startDay + n)).data.sec - get(dayDoc(u, c().startDay + n)).data.get('comp', 0)
-               : !exists(dayDoc(u, c().startDay + n)));
+        // حد 1000 تعبير: المواجهة والأيام تُقرأ مرة وتُمرر، وقيمة اليوم حتى 15 ساعة بلا التعويض
+        function dayVal(x) { let v = x.sec - x.get('comp', 0); return v < 54000 ? v : 54000; }
+        function dayOk(cc, ds, n) {
+          let key = string(cc.startDay + n);
+          return n >= cc.days ? !(key in ds)
+            : (key in ds ? ds[key] == dayVal(get(dayDoc(u, cc.startDay + n)).data) : !exists(dayDoc(u, cc.startDay + n)));
         }
-        function dv(n) { return n < c().days && k(n) in inc().days ? inc().days[k(n)] : 0; }
+        function dv(cc, ds, n) { let key = string(cc.startDay + n); return n < cc.days && key in ds ? ds[key] : 0; }
+        function tallyOk(cc, ds) {
+          let d0 = cc.startDay;
+          return me() in cc.users && cc.type == 'solo' && cc.status == 'active'
+            && cc.endDay < today() && (u == cc.a.id || u == cc.b.id)
+            && ds is map && ds.size() <= 7
+            && ds.keys().hasOnly([string(d0), string(d0 + 1), string(d0 + 2), string(d0 + 3), string(d0 + 4), string(d0 + 5), string(d0 + 6)])
+            && dayOk(cc, ds, 0) && dayOk(cc, ds, 1) && dayOk(cc, ds, 2) && dayOk(cc, ds, 3) && dayOk(cc, ds, 4) && dayOk(cc, ds, 5) && dayOk(cc, ds, 6)
+            && inc().sec == dv(cc, ds, 0) + dv(cc, ds, 1) + dv(cc, ds, 2) + dv(cc, ds, 3) + dv(cc, ds, 4) + dv(cc, ds, 5) + dv(cc, ds, 6);
+        }
         allow read: if authed();
-        allow create: if authed() && me() in c().users && c().type == 'solo' && c().status == 'active'
-          && c().endDay < today() && (u == c().a.id || u == c().b.id)
-          && only(['sec', 'days', 'at']) && inc().at == request.time && inc().days is map && inc().days.size() <= 7
-          && inc().days.keys().hasOnly([k(0), k(1), k(2), k(3), k(4), k(5), k(6)])
-          && dayOk(0) && dayOk(1) && dayOk(2) && dayOk(3) && dayOk(4) && dayOk(5) && dayOk(6)
-          && inc().sec == dv(0) + dv(1) + dv(2) + dv(3) + dv(4) + dv(5) + dv(6);
+        allow create: if authed() && only(['sec', 'days', 'at']) && inc().at == request.time
+          && tallyOk(get(/databases/$(database)/documents/contests/$(id)).data, inc().days);
       }
     }
 
     // ---------- المواسم الرسمية: ينشئها فريق الإدارة الذي يعيّنه المالك ----------
-    // الترتيب بساعات الدراسة الموثقة خلال الموسم فقط: base مجموع ساعات الطالب عند البداية، وsec ما درسه بعدها.
+    // الترتيب بساعات الدراسة الموثقة خلال الموسم فقط: base ساعات الطالب التنافسية (totalSec - overSec) عند البداية، وsec ما درسه بعدها.
     // التعويض بالقسم (compSec) لا يدخل: ليس جلسة تركيز موثقة.
     match /seasons/{sid} {
       function seasonOk() {
@@ -1020,14 +1075,14 @@ service cloud.firestore {
           && inc().school == pf().schoolId && inc().schoolName == pf().schoolName
           && elig(ss(), pf()) && ss().status == 'live' && request.time >= ss().regAt && request.time < ss().endAt
           && inc().sec == 0 && inc().at == request.time
-          && inc().base == (request.time < ss().startAt ? -1 : pf().totalSec - pf().get('compSec', 0));
+          && inc().base == (request.time < ss().startAt ? -1 : rankOf(pf()) - pf().get('compSec', 0));
         // المزامنة بعد كل جلسة: الفرق بين مجموع الطالب الآن وbase. بعد النهاية تُقبل فقط إن لم يتغير ملفه منذها
         allow update: if isMe(uid) && changed(['name', 'avatar', 'base', 'sec', 'at']) && inc().at == request.time
           && inc().name == pf().name && inc().avatar == pf().avatar
           && ss().status in ['live', 'review'] && request.time >= ss().startAt
           && (resource.data.base < 0
-              ? (inc().base == pf().totalSec - pf().get('compSec', 0) && inc().sec == 0 && request.time < ss().endAt)
-              : (inc().base == resource.data.base && inc().sec == pf().totalSec - pf().get('compSec', 0) - resource.data.base
+              ? (inc().base == rankOf(pf()) - pf().get('compSec', 0) && inc().sec == 0 && request.time < ss().endAt)
+              : (inc().base == resource.data.base && inc().sec == rankOf(pf()) - pf().get('compSec', 0) - resource.data.base
                  && (request.time < ss().endAt || pf().lastOp.at <= ss().endAt)));
         allow delete: if canSeason();
       }

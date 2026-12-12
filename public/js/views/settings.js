@@ -3,8 +3,9 @@ import { R, redeemGift, OpError } from '../ops.js';
 import { GRADES, PROVINCES, levelOf } from '../econ.js';
 import { APP } from '../config.js';
 import { auth, authApi as A, db, doc, updateDoc, writeBatch, serverTimestamp } from '../fb.js';
-import { $, $$, html, put, head, icon, busy, ask, form, toast, stars, share, copy, count, HOUR } from '../ui.js';
-import { avatar, name } from '../parts.js';
+import { $, $$, html, put, head, icon, busy, ask, form, toast, stars, share, copy, count, HOUR, hm, choose } from '../ui.js';
+import { avatar, name, handle, handleTag, levelCard } from '../parts.js';
+import { uploadPhoto, removePhoto, pickImage } from '../photo.js';
 import { SOUNDS, play, pushState, pushRemote, enablePush, dropToken } from '../notify.js';
 import { native, P as phone, APK, newerApk } from '../native.js';
 import { AVATARS } from './auth.js';
@@ -21,7 +22,8 @@ export default async function (root, _a, { off }) {
     const tog = (k, t, x) => html`<label class="li"><span class="grow">${t}<small>${x}</small></span><input type="checkbox" role="switch" data-k="${k}" ${setting(k) ? 'checked' : ''}></label>`;
     const snd = (k, t) => html`<label class="fld"><span>${t}</span><select data-snd="${k}">${Object.entries(SOUNDS).map(([i, s]) => html`<option value="${i}" ${setting(k) === i ? 'selected' : ''}>${s[0]}</option>`)}</select></label>`;
     const ps = pushState();
-    put(root, html`${head('حسابي')}<div class="stack lg"><section class="card row sb"><div class="row nw">${avatar(p, 'lg')}<div><h2>${name(p)}</h2><p class="mut">المستوى ${levelOf(p.totalSec).n}، رمزك <button class="n gold" id="tag">${p.tag}</button></p><p class="mut sm">${S.priv?.telegram?.username ? `تيليغرام @${S.priv.telegram.username}` : 'دخول برمز البوت'}</p></div></div><button class="btn" id="edit">${icon('edit', 'sm')}تعديل الملف</button></section>
+    put(root, html`${head('حسابي')}<div class="stack lg"><section class="card stack me-card"><div class="row nw"><button class="me-ph" id="ph" aria-label="تغيير الصورة الشخصية">${avatar(p, 'lg', S.uid)}<span class="me-cam">${icon('camera', 'sm')}</span></button><div class="grow"><h2>${name(p)}</h2>${handle(p) ? html`<button class="pf-hdl" id="tag" aria-label="نسخ المعرّف">${handleTag(p)}</button>` : ''}<p class="mut sm">${p.tg ? 'معرّفك في تيليغرام، ويتجدد إن غيّرته هناك' : S.priv?.telegram ? 'ليس لحسابك في تيليغرام معرّف، فيبقى رمزك في مدار' : 'دخول برمز البوت'}</p></div><button class="btn s" id="edit">${icon('edit', 'sm')}تعديل</button></div>
+      <div class="pf-total sm"><b class="n">${hm(p.totalSec || 0)}</b><span>مجموع ساعات دراستك</span></div>${levelCard(p)}<a class="btn s ghost" href="#/u/${S.uid}/view">${icon('eye', 'sm')}كيف يراك الآخرون</a></section>
       <section class="card">${S.role ? lk('#/admin', 'shield', 'لوحة الإدارة') : ''}${lk('#/link', 'tg', 'تيليغرام والدخول', S.priv?.telegram ? 'مرتبط' : 'بانتظار الربط')}${lk('#/stats', 'star', 'سجل النجوم والإحصائيات')}${lk('#/commit', 'shield', 'الإجازات والإنذارات')}${lk('#/parent', 'users', 'متابعة ولي الأمر')}<button class="li" id="gift">${icon('gift')}<span class="grow">استلام هدية برمز</span></button>${lk('#/support', 'help', 'الدعم والأسئلة الشائعة')}</section>
       <section class="card stack"><h2>الدراسة</h2><label class="fld"><span>هدفك اليومي: <b id="gl">${hours(setting('goalMin'))}</b></span><input type="range" id="goal" min="30" max="900" step="30" value="${setting('goalMin')}"></label>${tog('pub', 'أظهرني في «يدرسون الآن»', 'يرى الطلاب اسمك ومادتك أثناء الجلسة')}${lk('#/block', 'ban', 'حجب التطبيقات', 'في جلسة التركيز العميق')}</section>
       <section class="card">${lk('#/themes', 'palette', 'الثيمات', `${LOOK[lookOf(S.priv?.settings)].name}. أربعة عشر ثيماً مجانياً`)}${lk('#/shop/theme', 'clock', 'ألوان المؤقت', 'من المتجر')}</section>
@@ -30,7 +32,8 @@ export default async function (root, _a, { off }) {
       <section class="card">${apk()}${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب</span></button></section>
       <p class="mut sm" style="text-align:center">${APP.name}، الإصدار ${APP.version}</p></div>`);
     const $r = q => $(q, root);
-    $r('#tag').onclick = () => copy(p.tag);
+    $r('#tag')?.addEventListener('click', () => copy(handle(p)));
+    $r('#ph').onclick = () => photo();
     $$('[data-k]', root).forEach(c => { c.onchange = () => busy(null, () => saveSetting({ [c.dataset.k]: c.checked })); });
     $$('[data-snd]', root).forEach(s => { s.onchange = () => { play(s.value); busy(null, () => saveSetting({ [s.dataset.snd]: s.value })); }; });
     $r('#goal').oninput = e => { $r('#gl').textContent = hours(Number(e.target.value)); };
@@ -39,11 +42,19 @@ export default async function (root, _a, { off }) {
     $r('#push')?.addEventListener('click', e => busy(e.currentTarget, async () => { const r = await enablePush(); if (r !== 'granted') throw new OpError(r === 'denied' ? `رُفض الإذن. غيّره من إعدادات ${native ? 'الهاتف' : 'المتصفح'}.` : 'تعذر تفعيل الإشعارات على هذا الجهاز.'); draw(); }, 'فُعّلت الإشعارات.'));
     $r('#sys')?.addEventListener('click', () => phone.Madar.settings());
     $r('#ins')?.addEventListener('click', async () => { await pwa.install.prompt(); pwa.install = null; draw(); });
-    $r('#inv').onclick = () => share(`انضم إليّ في ${APP.name}. رمزي: ${p.tag}`);
+    $r('#inv').onclick = () => share(`انضم إليّ في ${APP.name}. ابحث عني بـ ${handle(p)}`);
     $r('#gift').onclick = () => form('استلام هدية', [{ k: 'c', label: 'رمز الهدية', min: 10, max: 10, ltr: true }], 'استلام', async v => toast(`أُضيفت ${stars(await redeemGift(S.uid, v.c.toUpperCase()))} إلى رصيدك.`));
     $r('#edit').onclick = edit;
     $r('#out').onclick = async () => { if (!(await ask('تسجيل الخروج؟', 'تعود إلى حسابك متى شئت برمز جديد من بوت مدار.', 'خروج'))) return; await dropToken(); A.signOut(auth); };
     $r('#del').onclick = remove;
+  };
+  // الصورة الشخصية من الجهاز، أو إزالتها والعودة إلى الرمز
+  const photo = async () => {
+    const v = S.me.photo ? await choose('الصورة الشخصية', 'تظهر لكل الطلاب مكان رمزك. اختر صورة لائقة، والمشرفون يحذفون المخالف.', [['n', 'صورة جديدة من جهازك', 'pri'], ['x', 'إزالة الصورة', 'danger']]) : 'n';
+    if (v === 'x') return busy($('#ph', root), () => removePhoto(S.uid), 'أُزيلت الصورة.');
+    if (v !== 'n') return;
+    const f = await pickImage();
+    if (f) busy($('#ph', root), () => uploadPhoto(S.uid, f), 'حُفظت صورتك.');
   };
   const edit = () => {
     const p = S.me; let av = p.avatar;

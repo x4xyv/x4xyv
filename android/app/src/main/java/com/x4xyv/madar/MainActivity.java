@@ -3,6 +3,7 @@ package com.x4xyv.madar;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.JSObject;
@@ -20,6 +21,10 @@ public class MainActivity extends BridgeActivity {
         Notices.channels(this);
         if (getBridge() != null) {
             getBridge().getWebView().setWebChromeClient(new FullscreenClient(getBridge()));
+            // عارض منشورات القناة من t.me داخل مدار: يحتاج ملفات تعريف الارتباط الخاصة به ليحسب المشاهدة كما في المتصفح
+            CookieManager cookies = CookieManager.getInstance();
+            cookies.setAcceptCookie(true);
+            cookies.setAcceptThirdPartyCookies(getBridge().getWebView(), true);
         }
     }
 

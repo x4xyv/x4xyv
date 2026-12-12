@@ -1,6 +1,6 @@
 // ثوابت الاقتصاد والوقت. كل رقم هنا له نظير في firestore.rules — غيّرهما معاً.
 
-export const DAY_SHIFT_MS = 12_600_000; // 3.5 ساعة: اليوم الدراسي يبدأ 11:30 ليلاً بتوقيت بغداد
+export const DAY_SHIFT_MS = 10_800_000; // 3 ساعات: اليوم الدراسي ينتهي 11:59:59 ليلاً بتوقيت بغداد ويبدأ الجديد 12:00
 export const dayNumOf = ms => Math.floor((ms + DAY_SHIFT_MS) / 86_400_000);
 export const weekNumOf = day => Math.floor((day + 6) / 7); // الأسبوع يبدأ الجمعة
 export const dayToDate = day => new Date(day * 86_400_000); // تُقرأ بحقول UTC
@@ -11,6 +11,20 @@ export const SEASON_DEFAULT = 's1';
 export const OPEN_CAP = 21_600;
 export const FINISH_GRACE = 10_800;
 export const MAX_DAY_SEC = 72_000;
+// حد المنافسة: ما فوق 15 ساعة في اليوم يبقى للطالب (إحصائياته ونجومه ومستواه) ولا يدخل الترتيب والمواجهات والمواسم.
+export const RANK_DAY_CAP = 54_000;
+const capped = v => Math.min(v, RANK_DAY_CAP);
+/** ما يدخل المنافسة من ثوانٍ جديدة، إذا كان الطالب قد درس قبلها prevDay ثانية في اليوم نفسه */
+export const rankAdd = (prevDay, sec) => capped(prevDay + sec) - capped(prevDay);
+/** ساعات الطالب التنافسية في كل الوقت. الملفات الأقدم من 2.5 تبدأ من مجموعها */
+// overSec: ما درسه الطالب فوق حد اليوم، مجموعاً. الساعات التنافسية = المجموع ناقصه. النسخ الأقدم لا تكتبه، ودون الحد لا يتغير
+export const rankOf = p => (p?.totalSec || 0) - (p?.overSec || 0);
+/** الدراسة الصافية في مدة كلية تشمل الاستراحات: ساعتان بنظام 50/10 = 100 دقيقة، وساعة بنظام 25/5 = 50 دقيقة */
+export function netOf(total, work, rest) {
+  if (!work || !rest) return total;
+  const w = work * 60, cyc = w + rest * 60, k = Math.floor(total / cyc);
+  return k * w + Math.min(total - k * cyc, w);
+}
 
 // لا يُخصم وقت دراسة أبداً. إلغاء التركيز العميق يخصم 150 نجمة (يشترط وجودها) ويحفظ الدقائق المدروسة بنجومها العادية.
 export const DEEP_CANCEL = 150;
@@ -75,7 +89,8 @@ export function oathDiff(typed, want) {
   return { ok: false, t, i, k, got: t[i], need: want[i] ?? '', word: want.split(' ')[k] ?? '', mine: t.split(' ')[k] ?? '', extra: i >= want.length };
 }
 
-export const TASK_REWARD = 10, TASK_MIN = 3, TASK_MIN_SEC = 1800, TASK_MAX = 15;
+// كل مهمة تُشطب تحتاج ساعة دراسة في اليوم: الأولى بعد ساعة، والثانية بعد ساعتين، وهكذا
+export const TASK_REWARD = 10, TASK_MIN = 3, TASK_HOUR = 3600, TASK_MIN_SEC = 3 * 3600, TASK_MAX = 15;
 
 export const CROPS = {
   wheat: { name: 'قمح', cost: 5, min: 60, value: 9, hue: 42 },

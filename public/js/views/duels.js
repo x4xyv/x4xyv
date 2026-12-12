@@ -34,7 +34,7 @@ const sideOfId = (c, id) => (c.a.id === id ? 'a' : c.b.id === id ? 'b' : '');
 /** طرف صاحب الحساب: هو نفسه، أو قائد المجموعة، أو ممثل المؤسسة، أو عضو في القائمة */
 const mineSide = c => (c.from === S.uid || c.a.members.includes(S.uid) ? 'a' : c.to === S.uid || c.b.members.includes(S.uid) ? 'b' : '');
 const when = (c, d) => c.status === 'pending' ? `أُرسل ${ago(c.at)}`
-  : c.status === 'active' && c.startDay > d ? `تبدأ ${c.startDay === d + 1 ? 'الليلة 11:30' : dayDate(c.startDay)}`
+  : c.status === 'active' && c.startDay > d ? `تبدأ ${c.startDay === d + 1 ? 'الليلة 12:00' : dayDate(c.startDay)}`
     : c.status === 'active' && c.endDay >= d ? `بقي ${leftText((endMs(c) - clock.now()) / 1000)}`
       : c.startDay ? `انتهت ${dayDate(c.endDay)}` : '';
 const val = (c, s) => (c.crit === 'avg' ? s.avg : s.total);
@@ -121,7 +121,7 @@ function listPage(root, tab, { off, alive }) {
     const b = e.target.closest('button'), F = i => cs.find(c2 => c2.id === i);
     if (!b) { const a = e.target.closest('[data-open]'); if (a) location.hash = `#/duels/c/${a.dataset.open}`; return; }
     const { y, n, x, claim, on: oN, ox } = b.dataset;
-    if (y) { if (await askBotChallenge('هذه المواجهة') === 'ok') busy(b, () => K.acceptContest(S.uid, F(y)), 'قبلت المواجهة. تبدأ الساعة 11:30 الليلة.'); }
+    if (y) { if (await askBotChallenge('هذه المواجهة') === 'ok') busy(b, () => K.acceptContest(S.uid, F(y)), 'قبلت المواجهة. تبدأ الساعة 12 منتصف الليل.'); }
     else if (n && await ask('رفض المواجهة؟', 'يصل الرفض إلى الطرف الآخر، ويمكنه إرسال طلب جديد.', 'رفض')) busy(b, () => K.declineContest(n));
     else if (x && await ask('سحب الطلب؟', 'يُحذف الطلب قبل أن يرد عليه الطرف الآخر.', 'سحب')) busy(b, () => K.withdrawContest(x));
     else if (claim) busy(b, () => claimContest(S.uid, claim), `استلمت ${CONTEST.prize} نجمة. مبروك الفوز.`);
@@ -191,7 +191,7 @@ function detail(root, id, { off, alive }) {
   c.onclick = async e => {
     const b = e.target.closest('button'); if (!b || !x) return;
     const k = b.dataset.k;
-    if (k === 'y') { if (await askBotChallenge('هذه المواجهة') === 'ok') busy(b, () => K.acceptContest(S.uid, x), 'قبلت المواجهة. تبدأ الساعة 11:30 الليلة.'); }
+    if (k === 'y') { if (await askBotChallenge('هذه المواجهة') === 'ok') busy(b, () => K.acceptContest(S.uid, x), 'قبلت المواجهة. تبدأ الساعة 12 منتصف الليل.'); }
     else if (k === 'n' && await ask('رفض المواجهة؟', 'يصل الرفض إلى الطرف الآخر.', 'رفض')) busy(b, () => K.declineContest(id));
     else if (k === 'x' && await ask('سحب الطلب؟', 'يُحذف الطلب قبل أن يرد عليه الطرف الآخر.', 'سحب') && await busy(b, () => K.withdrawContest(id))) location.hash = '#/duels/out';
     else if (k === 'claim') busy(b, () => claimContest(S.uid, id), `استلمت ${CONTEST.prize} نجمة. مبروك الفوز.`);
@@ -214,8 +214,8 @@ function detailView(x, v, d) {
         : over ? html`<p class="note">انتهت المواجهة وتُحسم نتيجتها الآن من ساعات الطرفين.</p>` : '';
   const act = x.status === 'pending' ? (x.to === S.uid ? html`<div class="row"><button class="btn pri" data-k="y">قبول المواجهة</button><button class="btn" data-k="n">رفض</button></div>` : x.from === S.uid ? html`<button class="btn" data-k="x">سحب الطلب</button>` : '')
     : x.status === 'done' && x.winner === S.uid ? (x.paid ? html`<span class="tag k">${icon('check', 'sm')}استلمت ${CONTEST.prize} نجمة</span>` : html`<button class="btn pri" data-k="claim">${icon('star', 'sm')}استلم ${CONTEST.prize} نجمة</button>`) : '';
-  const time = x.status === 'pending' ? `تبدأ الساعة 11:30 ليلاً بعد القبول، وتستمر ${DAYS_LABEL[x.days]}.`
-    : x.startDay > d ? `تبدأ ${x.startDay === d + 1 ? 'الليلة الساعة 11:30' : dayDate(x.startDay)}.` : x.status === 'active' && !over ? `بقي ${leftText((endMs(x) - clock.now()) / 1000)}.` : '';
+  const time = x.status === 'pending' ? `تبدأ الساعة 12 منتصف الليل بعد القبول، وتستمر ${DAYS_LABEL[x.days]}.`
+    : x.startDay > d ? `تبدأ ${x.startDay === d + 1 ? 'الليلة الساعة 12:00' : dayDate(x.startDay)}.` : x.status === 'active' && !over ? `بقي ${leftText((endMs(x) - clock.now()) / 1000)}.` : '';
   const crit = x.crit === 'avg' ? 'متوسط ساعات العضو المؤهل، حتى لا تفوز المجموعة الأكبر بعددها.' : 'إجمالي ساعات الدراسة الموثقة.';
   const row = (t, f, show = y => y, hi = false) => {
     const A = f(v.a), B = f(v.b), w = hi && A !== B ? (A > B ? 'a' : 'b') : '';
@@ -286,7 +286,7 @@ async function step2(type, target, cfg, groups, school) {
     </fieldset>
     <fieldset class="fld"><legend>المدة</legend><div class="chips">${cfg.days.map(n => html`<label class="chipr"><input type="radio" name="days" value="${n}" ${n === days ? 'checked' : ''} required><span>${DAYS_LABEL[n]}</span></label>`)}</div></fieldset>
     ${type === 'solo' ? '' : html`<fieldset class="fld"><legend>معيار الفوز (يُعلن للطرفين ولا يتغير)</legend>${Object.entries(CONTEST.crit).map(([k, t], i) => html`<label class="po"><input type="radio" name="crit" value="${k}" ${i ? 'checked' : ''}><span class="grow"><b>${t}</b><small>${k === 'avg' ? 'الأعدل حين يختلف عدد الأعضاء: مجموع الساعات مقسوماً على عدد المؤهلين.' : 'مجموع ساعات كل الأعضاء المؤهلين.'}</small></span></label>`)}</fieldset>`}
-    <p class="note">${icon('clock', 'sm')}<span>تبدأ المواجهة الساعة 11:30 ليلاً بعد قبولها، وتُحتسب جلسات التركيز المكتملة فقط.${type === 'solo' ? ` الفائز يحصل على ${CONTEST.prize} نجمة، والتعادل بلا جائزة.` : type === 'inst' ? ' قائمة طلاب كل مؤسسة تُجمَّد عند الإرسال والقبول.' : ' قائمة أعضاء كل مجموعة تُجمَّد عند الإرسال والقبول.'}</span></p>
+    <p class="note">${icon('clock', 'sm')}<span>تبدأ المواجهة الساعة 12 منتصف الليل بعد قبولها، وتُحتسب جلسات التركيز المكتملة فقط.${type === 'solo' ? ` الفائز يحصل على ${CONTEST.prize} نجمة، والتعادل بلا جائزة.` : type === 'inst' ? ' قائمة طلاب كل مؤسسة تُجمَّد عند الإرسال والقبول.' : ' قائمة أعضاء كل مجموعة تُجمَّد عند الإرسال والقبول.'}</span></p>
     <button class="btn pri block">${icon('send', 'sm')}إرسال الطلب</button></form>`);
   const f = $('#cf', d), q = $('#q', d);
   q?.addEventListener('input', async () => {

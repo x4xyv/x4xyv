@@ -76,14 +76,14 @@ function commit(tx, uid, p, { id = newId(), t, ref = '', stars = p.stars, sec = 
   return d;
 }
 
+// الأسبوع والموسم و«كل الوقت» التنافسي تأخذ حتى 15 ساعة في اليوم، والمجموع واليوم كاملين
 function timePatch(p, sec, season, day) {
-  const week = E.weekNumOf(day);
-  const daySec = (p.dayNum === day ? p.daySec : 0) + sec;
+  const week = E.weekNumOf(day), before = p.dayNum === day ? p.daySec : 0, daySec = before + sec, add = E.rankAdd(before, sec);
   if (daySec > E.MAX_DAY_SEC) fail('بلغت الحد الأعلى لساعات اليوم (20 ساعة).');
   return {
-    totalSec: p.totalSec + sec, dayNum: day, daySec,
-    weekNum: week, weekSec: (p.weekNum === week ? p.weekSec : 0) + sec,
-    seasonId: season, seasonSec: (p.seasonId === season ? p.seasonSec : 0) + sec,
+    totalSec: p.totalSec + sec, dayNum: day, daySec, ...(sec > add ? { overSec: (p.overSec || 0) + sec - add } : {}),
+    weekNum: week, weekSec: (p.weekNum === week ? p.weekSec : 0) + add,
+    seasonId: season, seasonSec: (p.seasonId === season ? p.seasonSec : 0) + add,
   };
 }
 
@@ -94,7 +94,7 @@ async function timeDocs(tx, uid, p, day) {
   const sRef = p.schoolId ? doc(db, 'schools', p.schoolId) : null;
   const s = sRef ? await tx.get(sRef) : null;
   return (sec, isSession) => {
-    const at = serverTimestamp();
+    const at = serverTimestamp(), add = E.rankAdd(p.dayNum === day ? p.daySec : 0, sec);
     tx.set(dRef, {
       uid, dayNum: day, sec: (d.data()?.sec || 0) + sec,
       sessions: (d.data()?.sessions || 0) + (isSession ? 1 : 0), at,
@@ -103,9 +103,9 @@ async function timeDocs(tx, uid, p, day) {
     if (s?.exists()) {
       const o = s.data(), week = E.weekNumOf(day), same = o.weekNum === week;
       tx.update(sRef, {
-        weekNum: week, weekSec: (same ? o.weekSec : 0) + sec,
+        weekNum: week, weekSec: (same ? o.weekSec : 0) + add,
         prevSec: same ? o.prevSec : o.weekSec, prevWeek: same ? o.prevWeek : o.weekNum,
-        totalSec: o.totalSec + sec, at,
+        totalSec: o.totalSec + add, at,
       });
     }
   };
@@ -144,6 +144,7 @@ export async function startSession(uid, o) {
     tx.set(R.live(uid), {
       uid, name: p.name, avatar: p.avatar, subject: o.subject, mode: o.mode, focus: open ? 'normal' : o.focus,
       planSec: open ? E.OPEN_CAP : o.planSec, workMin: o.workMin || 0, breakMin: o.breakMin || 0,
+      ...(o.wallSec && !open ? { wallSec: o.wallSec } : {}), // المدة الكلية مع الاستراحات
       startedAt: serverTimestamp(), sid: newId(), pub: o.pub !== false, pausedAt: null, pausedMs: 0,
     });
   });
@@ -155,9 +156,30 @@ export const setPaused = (uid, live, on) => updateDoc(R.live(uid), on
 
 export const setLivePublic = (uid, pub) => updateDoc(R.live(uid), { pub });
 
+// «لا تحسب هذه الجلسة»: تستمر بلا استراحات حتى نهاية مدتها الكلية، ثم تُغلق دون أي احتساب
+export const voidEnd = l => (l.startedAt?.toMillis?.() ?? clock.now()) + (l.wallSec || l.planSec) * 1000;
+export const voidSession = uid => updateDoc(R.live(uid), { void: true, voidAt: serverTimestamp() });
+
+/** أوقات الدراسة بساعة الخادم [[بداية، نهاية]...]: فيها تُحجب التطبيقات، وبينها الاستراحات. */
+export function focusWindows(l) {
+  const start = l.startedAt?.toMillis?.();
+  if (!start) return [];
+  if (l.void) return [[start, voidEnd(l)]];
+  const t0 = start + (l.pausedMs || 0), w = l.workMin * 60, b = l.breakMin * 60;
+  if (!w || !b) return [[t0, t0 + l.planSec * 1000]];
+  const out = [];
+  for (let left = l.planSec, t = t0; left > 0; left -= w, t += (w + b) * 1000) out.push([t, t + Math.min(w, left) * 1000]);
+  return out;
+}
+
 /** ثواني التركيز الفعلية ومرحلة المؤقت الحالية، من المستند نفسه دون أي عدّاد محلي. */
 export function sessionState(l, now = clock.now()) {
   const start = l.startedAt?.toMillis?.() ?? now;
+  if (l.void) { // لا تُحسب: الوقت الباقي حتى نهاية المدة الكلية، بلا استراحات ولا تركيز محسوب
+    const left = Math.max(0, (voidEnd(l) - now) / 1000), done = left <= 0;
+    return { focus: 0, total: l.planSec, phase: done ? 'done' : 'work', left, round: 1, done, void: true, paused: false, elapsed: (now - start) / 1000,
+      expired: now - start > (l.planSec * 2 + E.FINISH_GRACE) * 1000 && now > voidEnd(l) + E.FINISH_GRACE * 1000 };
+  }
   const pausedNow = l.pausedAt ? now - l.pausedAt.toMillis() : 0;
   const run = Math.max(0, (now - start - l.pausedMs - pausedNow) / 1000);
   const w = l.workMin * 60, b = l.breakMin * 60;
@@ -180,6 +202,7 @@ export async function finishSession(uid, note = '') {
     const ls = await tx.get(R.live(uid));
     if (!ls.exists()) fail('لا توجد جلسة جارية.');
     const l = ls.data(), st = sessionState(l);
+    if (l.void) fail('اخترت ألا تُحسب هذه الجلسة، فلا تُحفظ. تُغلق عند نهاية مدتها.');
     if (st.expired) fail('انتهت صلاحية هذه الجلسة.');
     if (st.paused) fail('استأنف الجلسة قبل إنهائها.');
     const sec = st.focus;
@@ -207,6 +230,7 @@ export async function finishSession(uid, note = '') {
 /** هل يُرفض إلغاء هذه الجلسة لقلة الرصيد؟ التركيز العميق بعد دقيقته الأولى يحتاج 150 نجمة في الرصيد. */
 export function cancelCost(l, p, now = clock.now()) {
   const st = sessionState(l, now);
+  if (l.void) return { pen: 0, short: false, st };
   if (st.expired || st.elapsed < 60) return { pen: 0, short: false, st };
   const pen = l.focus === 'deep' ? E.DEEP_CANCEL : (E.FOCUS[l.focus] || E.FOCUS_OLD[l.focus] || E.FOCUS.normal).pen;
   return { pen, short: l.focus === 'deep' && (p?.stars ?? 0) < pen, st };
@@ -219,6 +243,12 @@ export async function cancelSession(uid) {
     const ls = await tx.get(R.live(uid));
     if (!ls.exists()) fail('لا توجد جلسة جارية.');
     const l = ls.data(), { pen, short, st } = cancelCost(l, p);
+    if (l.void && !st.expired) { // لا تُحسب: لا تُغلق قبل نهاية مدتها، ثم تُغلق دون أي احتساب
+      if (!st.done) fail('اخترت ألا تُحسب هذه الجلسة، فتستمر حتى نهايتها والتطبيقات محجوبة.');
+      tx.delete(R.live(uid));
+      commit(tx, uid, p, { t: 'void', ref: l.sid });
+      return { pen: 0, void: true };
+    }
     if (st.expired) {
       tx.delete(R.live(uid));
       commit(tx, uid, p, { t: 'expire', ref: l.sid });
@@ -264,7 +294,9 @@ export async function compensate(uid, type, oath) {
     const season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
     const stars = E.starsFor(c.sec, 'normal');
     tx.set(ref, { type, n: 1, oath, at: serverTimestamp() });
-    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, stars: p.stars + stars, patch: { ...timePatch(p, c.sec, season, day), compSec: (p.compSec || 0) + c.sec } });
+    // التعويض يُطرح من المنافسة بقدر ما أضافه إلى الساعات التنافسية (دون حد اليوم)
+    const add = E.rankAdd(p.dayNum === day ? p.daySec : 0, c.sec);
+    commit(tx, uid, p, { t: 'comp', ref: type, sec: c.sec, stars: p.stars + stars, patch: { ...timePatch(p, c.sec, season, day), compSec: (p.compSec || 0) + add } });
     writeTime(c.sec, false);
     return { sec: c.sec, stars };
   });
@@ -274,8 +306,9 @@ export const claimTasks = (uid, n) => run(async tx => {
   const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'daily', day);
   if ((await tx.get(ref)).exists()) fail('استلمت مكافأة مهام اليوم.');
   if (n < E.TASK_MIN) fail(`أكمل ${E.TASK_MIN} مهام على الأقل.`);
-  if (p.dayNum !== day || p.daySec < E.TASK_MIN_SEC) fail('ادرس 30 دقيقة اليوم لاستلام المكافأة.');
-  tx.set(ref, { n: Math.min(n, E.TASK_MAX), at: serverTimestamp() });
+  n = Math.min(n, E.TASK_MAX);
+  if (p.dayNum !== day || p.daySec < n * E.TASK_HOUR) fail(`كل مهمة تحتاج ساعة دراسة اليوم: ادرس ${n} ساعات لاستلام المكافأة.`);
+  tx.set(ref, { n, at: serverTimestamp() });
   return commit(tx, uid, p, { t: 'tasks', ref: day, stars: p.stars + E.TASK_REWARD });
 });
 

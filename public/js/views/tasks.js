@@ -1,6 +1,6 @@
 import { S, setting, on } from '../store.js';
 import { today, claimTasks, R } from '../ops.js';
-import { SUBJECTS, TASK_MAX, TASK_MIN, TASK_REWARD, TASK_MIN_SEC, dayToDate } from '../econ.js';
+import { SUBJECTS, TASK_MAX, TASK_MIN, TASK_REWARD, TASK_HOUR, dayToDate } from '../econ.js';
 import { query, where, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, icon, busy, toast, form, choose, count, hm, num, empty } from '../ui.js';
 
@@ -12,6 +12,9 @@ const TPL = [s => `حل أسئلة الفصل في ${s}`, s => `مراجعة م�
 const longDay = d => dayToDate(d).toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const atMs = t => t.at?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
 const isDone = t => t.state === 'done';
+// كل مهمة تُشطب تحتاج ساعة دراسة في اليوم نفسه: الأولى بعد ساعة، والثانية بعد ساعتين، وهكذا
+const studiedToday = day => (S.me?.dayNum === day ? S.me.daySec : 0);
+const canMark = (day, done) => studiedToday(day) >= (done + 1) * TASK_HOUR;
 
 /** ثلاث مهام جاهزة من مواد الطالب، تتغير كل يوم ومع «غيّرها». */
 export function ideas(day, shift, have, subjects) {
@@ -55,10 +58,10 @@ export default async function (root, [tab = ''], { off }) {
       title = `هدفك اليوم: ${count(TASK_MIN, TASK)}`; sub = 'اكتبها الآن، واشطبها واحدة واحدة.'; pill = `${num(TASK_REWARD)} نجوم عند إكمالها`;
     } else {
       title = n === 0 ? 'دفترك فارغ' : done === 0 ? `لم تشطب شيئاً بعد من ${num(n)}` : done === n ? 'شطبت كل مهامك' : `شطبت ${done === 1 ? 'مهمة' : done === 2 ? 'مهمتين' : num(done) + (done <= 10 ? ' مهام' : ' مهمة')} من ${num(n)}`;
-      sub = n === 0 ? 'أضف مهامك من جديد واشطبها عند إنجازها.' : done === 0 ? 'ابدأ بأسهلها. تُطوى الصفحة 11:30 ليلاً.' : done === n ? 'أنهيت دفتر اليوم. أحسنت!' : done * 2 >= n ? 'اقتربت! أكمل الباقي قبل 11:30 ليلاً.' : 'بداية ممتازة! أكمل الباقي قبل 11:30 ليلاً.';
-      const left = TASK_MIN - done, studied = S.me?.dayNum === day ? S.me.daySec : 0;
-      pill = claimed ? `استلمت ${num(TASK_REWARD)} نجوم اليوم` : left > 0 ? `بقيت ${count(left, TASK)} على ${num(TASK_REWARD)} نجوم`
-        : studied < TASK_MIN_SEC ? `ادرس ${hm(TASK_MIN_SEC - studied)} اليوم لتستلم ${num(TASK_REWARD)} نجوم` : `تُضاف ${num(TASK_REWARD)} نجوم إلى رصيدك`;
+      sub = n === 0 ? 'أضف مهامك من جديد واشطبها عند إنجازها.' : done === 0 ? 'ابدأ بأسهلها. تُطوى الصفحة 12 منتصف الليل.' : done === n ? 'أنهيت دفتر اليوم. أحسنت!' : done * 2 >= n ? 'اقتربت! أكمل الباقي قبل 11:59 ليلاً.' : 'بداية ممتازة! أكمل الباقي قبل 11:59 ليلاً.';
+      const left = TASK_MIN - done, studied = studiedToday(day), need = (done + 1) * TASK_HOUR - studied;
+      pill = claimed ? `استلمت ${num(TASK_REWARD)} نجوم اليوم` : left > 0 ? `بقيت ${count(left, TASK)} على ${num(TASK_REWARD)} نجوم` : `تُضاف ${num(TASK_REWARD)} نجوم إلى رصيدك`;
+      if (done < n && need > 0) sub = `كل مهمة تحتاج ساعة دراسة اليوم. ادرس ${hm(need)} لتشطب المهمة ${ORD[done] || `رقم ${done + 1}`}.`;
     }
     return html`<section class="nb-sum"><div class="row sb nw"><h2>${title}</h2><span class="nb-dots" aria-label="${done} من ${n}">${d}</span></div><p class="mut">${sub}</p><span class="nb-pill ${claimed ? 'ok' : ''}">${icon('star', 'sm')}${pill}</span></section>`;
   };
@@ -89,7 +92,7 @@ export default async function (root, [tab = ''], { off }) {
         <div class="chips">${ideas(day, shift, new Set(now.map(t => t.text)), mySubjects()).map(t => html`<button class="chip" data-i="${t}">${icon('plus', 'sm')}${t}</button>`)}</div></section>` : ''}
       ${writing && old.length ? html`<section class="card stack"><div class="row sb"><h3>لم تكتمل في أيام سابقة</h3><button class="btn s" id="mv">انقلها إلى اليوم</button></div>${old.slice(0, 6).map(t => html`<div class="li"><span class="grow">${t.text}<small>${longDay(t.dayNum)}</small></span></div>`)}</section>` : ''}
       ${approved ? '' : html`<div class="nb-foot"><p><b class="n">${num(Math.min(n, TASK_MIN))} من ${num(TASK_MIN)}</b> · ${n < TASK_MIN ? `اكتب ${count(TASK_MIN - n, MORE)} لتعتمد دفترك` : 'دفترك جاهز للاعتماد'}</p>
-        <button class="btn pri big block" id="ok" ${n < TASK_MIN ? 'disabled' : ''}>${icon('check')}اعتماد دفتر اليوم</button><small>صفحة جديدة كل يوم الساعة 11:30 ليلاً</small></div>`}
+        <button class="btn pri big block" id="ok" ${n < TASK_MIN ? 'disabled' : ''}>${icon('check')}اعتماد دفتر اليوم</button><small>صفحة جديدة كل يوم الساعة 12 منتصف الليل</small></div>`}
     </div>`);
     const T = id => list.find(t => t.id === id), inp = $('#nt', root);
     if (inp) {
@@ -117,7 +120,11 @@ export default async function (root, [tab = ''], { off }) {
 
   const edit = t => form('تعديل المهمة', [{ k: 'text', label: 'المهمة', max: LEN, val: t.text }], 'حفظ', v => updateDoc(ref(t.id), { text: v.text.replace(/\s+/g, ' ').trim() }));
   const toggle = t => {
-    const on2 = !isDone(t);
+    const on2 = !isDone(t), done = mine().filter(isDone).length;
+    if (on2 && !canMark(day, done)) {
+      toast(`كل مهمة تحتاج ساعة دراسة اليوم. ادرس ${hm((done + 1) * TASK_HOUR - studiedToday(day))} لتشطب المهمة ${ORD[done] || `رقم ${done + 1}`}.`, true);
+      return;
+    }
     updateDoc(ref(t.id), { state: on2 ? 'done' : 'todo' }).catch(() => toast('تعذر الحفظ، تحقق من الاتصال.', true));
     const u = $('#undo', root);
     clearTimeout(undoT);
@@ -128,9 +135,10 @@ export default async function (root, [tab = ''], { off }) {
     $('#ud', u).onclick = () => { clearTimeout(undoT); u.hidden = true; updateDoc(ref(t.id), { state: 'todo' }); };
     undoT = setTimeout(() => { u.hidden = true; }, 5000);
   };
-  // المكافأة تُستلم وحدها عند شطب ثلاث مهام بعد 30 دقيقة دراسة في اليوم، والقواعد تتحقق من الشرطين
+  // المكافأة تُستلم وحدها عند شطب ثلاث مهام بعد ثلاث ساعات دراسة في اليوم (ساعة لكل مهمة)، والقواعد تتحقق من الشرطين
   const claim = done => {
-    if (claimed || claiming || S.me?.dayNum !== day || S.me.daySec < TASK_MIN_SEC) return;
+    done = Math.min(done, TASK_MAX, Math.floor(studiedToday(day) / TASK_HOUR));
+    if (claimed || claiming || done < TASK_MIN) return;
     claiming = true;
     claimTasks(S.uid, done).then(() => toast(`شطبت ${count(TASK_MIN, TASK)}، فأُضيفت ${num(TASK_REWARD)} نجوم إلى رصيدك.`)).catch(() => {}).finally(() => { claiming = false; });
   };

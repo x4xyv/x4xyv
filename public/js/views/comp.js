@@ -11,7 +11,7 @@ export default async function (root, _a, { off }) {
   off(onSnapshot(R.subs(S.uid, 'comps'), s => {
     const all = s.docs.map(d => ({ day: Number(d.id), ...d.data() })).sort((a, b) => b.day - a.day);
     const cur = all.find(x => x.day === today());
-    put(root, html`${head('التعويض', 'لدراسة حقيقية جرت خارج التطبيق. تعويض واحد في اليوم بقسم تكتبه بنفسك، ويتجدد 11:30 ليلاً.')}
+    put(root, html`${head('التعويض', 'لدراسة حقيقية جرت خارج التطبيق. تعويض واحد في اليوم بقسم تكتبه بنفسك، ويتجدد الساعة 12 منتصف الليل.')}
     <div class="stack lg">
       <section class="tiers">${Object.entries(COMP).map(([k, c]) => {
         const mine = cur?.type === k;
@@ -20,7 +20,7 @@ export default async function (root, _a, { off }) {
           <span class="tier-s gold n">+${num(starsFor(c.sec, 'normal'))} ${icon('star', 'sm')}</span>
           <span class="tier-b">${mine ? 'استُخدم اليوم' : cur ? 'متاح غداً' : 'تعويض'}</span></button>`;
       })}</section>
-      ${cur ? html`<p class="note">${icon('check', 'sm')} عوّضت اليوم ${compName(cur.type).replace('تعويض ', '')}. التعويض التالي غداً بعد 11:30 ليلاً.</p>` : ''}
+      ${cur ? html`<p class="note">${icon('check', 'sm')} عوّضت اليوم ${compName(cur.type).replace('تعويض ', '')}. التعويض التالي بعد 12 منتصف الليل.</p>` : ''}
       ${all.length ? html`<section class="card"><h2>السجل</h2>${all.slice(0, 30).map(x => html`<div class="li"><span class="grow">${compName(x.type)}<small>${dateUTC(dayToDate(x.day))}${x.oath ? '، بقسم' : ''}</small></span><b class="n">${hm(compSec(x.type) * (x.n || 1))}</b></div>`)}</section>` : ''}
     </div>`);
     $$('[data-k]', root).forEach(b => { b.onclick = () => oath(b.dataset.k); });

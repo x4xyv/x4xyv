@@ -1,7 +1,7 @@
 import { auth, authApi as A } from './fb.js';
 import { APP } from './config.js';
 import { S, attach, detach, on, emit, setting } from './store.js';
-import { ensureAccount, sessionState, clock, joinChallenge, answerChallenge } from './ops.js';
+import { ensureAccount, sessionState, clock, joinChallenge, answerChallenge, R } from './ops.js';
 import { $, $$, html, put, icon, toast, mmss, busy, errText, orbit, empty, track } from './ui.js';
 import { ITEM } from './econ.js';
 import { LOOK, lookOf } from './looks.js';
@@ -9,7 +9,8 @@ import { FEATURES, blocked, featureOn, featureSoon, SOON } from './features.js';
 import { HELP, helpBtn } from './help.js';
 import { playAlarm, stopAlarm, unlockAudio, initPush, notifyLocal, planSession, clearAlerts } from './notify.js';
 import { native, paintBars, wire } from './native.js';
-import { syncGuard } from './focus.js';
+import { syncGuard, openAt } from './focus.js';
+import { watchPhotos } from './photo.js';
 
 // المسار ← [الوحدة، العنوان، التبويب]
 const ROUTES = {
@@ -117,7 +118,7 @@ function tick() {
   if (l) {
     const st = sessionState(l);
     bar.classList.toggle('hide', inTimer); bar.href = '#/timer';
-    const label = st.expired ? 'جلسة منتهية الصلاحية' : st.done ? 'اكتملت الجلسة، اضغط للحفظ' : st.paused ? 'الجلسة متوقفة مؤقتاً' : st.phase === 'break' ? 'استراحة' : l.subject;
+    const label = st.expired ? 'جلسة منتهية الصلاحية' : st.void ? (st.done ? 'انتهت الجلسة، اضغط لإغلاقها' : 'جلسة لا تُحسب') : st.done ? 'اكتملت الجلسة، اضغط للحفظ' : st.paused ? 'الجلسة متوقفة مؤقتاً' : st.phase === 'break' ? 'استراحة' : l.subject;
     const key = label + (st.done ? '' : mmss(st.left));
     if (bar.dataset.k !== key) { bar.dataset.k = key; put(bar, html`${icon('clock')}<span>${label}</span><span class="n ltr">${st.done ? '' : l.mode === 'open' ? mmss(st.focus) : mmss(st.left)}</span>`); }
     const mark = `${l.sid}:${st.done ? 'done' : st.phase + st.round}`;
@@ -126,7 +127,7 @@ function tick() {
       sessionStorage.setItem('mark', mark);
       planSession(); // يلغي إشعار هذه اللحظة في أندرويد، فالواجهة تعرضها الآن
       if (seen.startsWith(l.sid)) {
-        if (st.done) { alarm('اكتملت جلستك', `${l.subject}. احفظها لتُضاف إلى ساعاتك ونجومك.`, 'حفظ الجلسة', () => go('#/timer')); } else if (rung) { /* سمعها من الهاتف */ } else if (st.phase === 'break') notifyLocal('وقت الاستراحة', `استرح ${l.breakMin} دقائق.`, 'break');
+        if (st.done && st.void) { alarm('انتهت الجلسة', 'لم تُحسب كما اخترت، والتطبيقات مفتوحة الآن.', 'إغلاقها', () => go('#/timer')); } else if (st.done) { alarm('اكتملت جلستك', `${l.subject}. احفظها لتُضاف إلى ساعاتك ونجومك.`, 'حفظ الجلسة', () => go('#/timer')); } else if (rung) { /* سمعها من الهاتف */ } else if (st.phase === 'break') notifyLocal('وقت الاستراحة', `استرح ${l.breakMin} دقائق.`, 'break');
         else notifyLocal('عودة إلى التركيز', `بدأت الجولة ${st.round}.`, 'work');
       }
     }
@@ -140,7 +141,8 @@ function tick() {
 }
 
 export function alarm(title, text, label, act, second) {
-  if ($('#alarm')) return;
+  if ($('#alarm')?.open) return;
+  $('#alarm')?.remove(); // منبّه أُغلق دون أن يُزال لا يمنع ما بعده
   const d = document.createElement('dialog');
   d.id = 'alarm';
   put(d, html`${orbit(1, { size: 200 })}<h1>${title}</h1><p class="mut">${text}</p>
@@ -152,6 +154,7 @@ export function alarm(title, text, label, act, second) {
   if (second) $('[data-b]', d).onclick = async e => { stopAlarm(); if (await busy(e.target, async () => second[1]()) !== undefined) end(); };
   $('[data-x]', d).onclick = end;
   d.addEventListener('cancel', end);
+  d.addEventListener('close', () => { stopAlarm(); d.remove(); });
 }
 
 function onChallenge() {
@@ -215,10 +218,21 @@ export async function channelName() {
 // التركيز العميق يحجب التطبيقات المختارة في أندرويد، ويعود الطالب إلى مدار عند فتح أحدها
 on('live me priv', syncGuard);
 addEventListener('madarblocked', e => {
-  toast(`${e.label || 'هذا التطبيق'} محجوب حتى تنهي جلسة التركيز العميق أو تلغيها.`);
+  const o = openAt(), name = /settings|packageinstaller|securitycenter/.test(e.pkg || '') ? 'الإعدادات' : e.label || 'هذا التطبيق';
+  toast(o ? `${name} مقفل ${o.last ? 'حتى نهاية الجلسة' : 'حتى الاستراحة'}، بعد ${mmss((o.at - clock.now()) / 1000)}.` : `${name} مقفل في وقت الدراسة.`);
   go('#/timer');
 });
 on('me', () => { if (S.me?.banned && !$('#banned')) toast('حسابك موقوف. تستطيع مراسلة الدعم من صفحة حسابي.', true); });
+watchPhotos();
+// معرّف تيليغرام في الملف: البوت يكتبه في users عند الربط وكلما تغير، فيُنسخ إلى الملف العام إن اختلف (والقواعد تتحقق)
+let handleSent = '';
+on('me priv', () => {
+  if (!S.me || !S.priv?.telegram || S.me.banned) return;
+  const t = S.priv.telegram.username || '', key = `${S.uid}:${t}`;
+  if ((S.me.tg || '') === t || handleSent === key) return;
+  handleSent = key;
+  import('./fb.js').then(({ updateDoc }) => updateDoc(R.profile(S.uid), { tg: t, tgl: t.toLowerCase() })).catch(() => { handleSent = ''; });
+});
 // المواسم الرسمية: تُزامن ساعات الطالب عند فتح التطبيق وبعد كل تغير في مجموع دراسته (جلسة، تعويض، قطع تركيز)
 let seasonTotal = -1;
 on('me', () => {

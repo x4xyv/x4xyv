@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -107,7 +108,11 @@ public class MadarPlugin extends Plugin {
 
     // ---- حجب التطبيقات في التركيز العميق (FocusGuard) ----
 
-    /** on: الجلسة العميقة جارية. apps: حزم التطبيقات المحجوبة. until: وقت يتوقف بعده الحجب وحده. */
+    /**
+     * on: الجلسة العميقة جارية. apps: حزم التطبيقات المحجوبة. until: وقت يتوقف بعده الحجب وحده.
+     * windows: أوقات الدراسة [[بداية، نهاية]...] بساعة الهاتف، والحجب فيها فقط فتُفتح التطبيقات في الاستراحات.
+     * strict: تُمنع معها الإعدادات وإزالة التطبيقات في أوقات الدراسة، حتى لا يُوقف الحجب.
+     */
     @PluginMethod
     public void guard(PluginCall call) {
         Set<String> apps = new HashSet<>();
@@ -121,7 +126,21 @@ public class MadarPlugin extends Plugin {
         boolean on = call.getBoolean("on", false);
         long until = call.getDouble("until", 0.0).longValue();
         SharedPreferences prefs = getContext().getSharedPreferences(FocusGuard.PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putBoolean("on", on && !apps.isEmpty()).putStringSet("apps", apps).putLong("until", until).apply();
+        StringBuilder windows = new StringBuilder();
+        JSArray wl = call.getArray("windows", new JSArray());
+        for (int i = 0; i < wl.length(); i++) {
+            JSONArray w = wl.optJSONArray(i);
+            if (w == null || w.length() < 2) {
+                continue;
+            }
+            long a = w.optLong(0, 0L), b = w.optLong(1, 0L);
+            if (b > a) {
+                windows.append(windows.length() == 0 ? "" : ",").append(a).append(':').append(b);
+            }
+        }
+        boolean strict = call.getBoolean("strict", false);
+        prefs.edit().putBoolean("on", on && (!apps.isEmpty() || strict)).putStringSet("apps", apps).putLong("until", until)
+            .putString("windows", windows.toString()).putBoolean("strict", strict).apply();
         call.resolve(new JSObject().put("enabled", guardEnabled()));
     }
 
