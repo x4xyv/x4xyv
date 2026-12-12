@@ -273,6 +273,9 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       const on = () => (movable(ops[sel]) ? ops[sel] : null);
       $$('[data-c]', d).forEach(b => { b.onclick = () => { st.color = b.dataset.c; const o = on(); if (o && (o.t === 'text' || o.ch.startsWith('math:'))) edit({ color: st.color }); ctx(); }; });
       $$('[data-s]', d).forEach(b => { b.onclick = () => { st.size = +b.dataset.s; const o = on(); if (o) edit({ s: o.t === 'text' ? st.size * 3 + 26 : st.size * 9 + 40 }); ctx(); }; });
+      // صف الخطوط يُرسم من جديد بعد كل اختيار: نبقي الخط المختار ظاهراً
+      const fr = $('.bd-fonts', d), fb = $('.bd-font[aria-pressed=true]', d);
+      if (fr && fb) fr.scrollLeft += fb.getBoundingClientRect().left - fr.getBoundingClientRect().left - (fr.clientWidth - fb.offsetWidth) / 2;
       $$('[data-fn]', d).forEach(b => { b.onclick = async () => { st.font = b.dataset.fn; localStorage.setItem('bdFont', st.font); const o = on(); ctx(); const f = fontOf(st.font); await document.fonts?.load?.(`${f[3]} 40px ${f[2]}`, 'أبجد').catch(() => {}); if (o?.t === 'text') edit({ font: st.font }); else rebuild(); }; });
       $('#fl', d)?.addEventListener('click', () => { st.fill = !st.fill; ctx(); });
       $('#pk', d)?.addEventListener('click', () => (pop.classList.contains('hide') ? (t === 'shape' ? shapes() : stickers()) : closePop()));

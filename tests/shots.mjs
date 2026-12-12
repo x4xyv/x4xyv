@@ -203,7 +203,10 @@ await page.click('dialog.board [data-e="⭐"]'); await page.mouse.click(box.x + 
   }
   await page.click('dialog.board [data-t=text]'); await page.waitForTimeout(400);
   if ((await page.locator('dialog.board .bd-font').count()) < 8) errs.add('board: fonts missing');
-  await page.click('dialog.board [data-fn=ruqaa]'); await page.mouse.click(box.x + box.width * .5, box.y + box.height * .4); await page.waitForSelector('dialog.sheet textarea');
+  await page.click('dialog.board [data-fn=ruqaa]');
+  const seen = await page.evaluate(() => { const r = document.querySelector('dialog.board .bd-fonts').getBoundingClientRect(), c = document.querySelector('dialog.board .bd-font[aria-pressed=true]').getBoundingClientRect(); return c.left >= r.left - 1 && c.right <= r.right + 1; });
+  if (!seen) errs.add('board: the chosen font scrolled out of view');
+  await page.mouse.click(box.x + box.width * .5, box.y + box.height * .4); await page.waitForSelector('dialog.sheet textarea');
   await page.fill('dialog.sheet textarea', 'خلاصة الدرس'); await page.click('dialog.sheet button.pri'); await page.waitForTimeout(600); await shot('board-text');
 }
 await page.click('dialog.board [data-t=pen]'); await page.waitForTimeout(200); await shot('board');
