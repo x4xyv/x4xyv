@@ -21,6 +21,62 @@ function tidy(el) {
     s.scrollLeft += x.left + x.width / 2 - y.left - y.width / 2;
   });
   $$('input[type=range]', el).forEach(track);
+  $$('select', el).forEach(fancy);
+}
+
+// ---- القوائم المنسدلة ----
+// كل قائمة تظهر زراً بشكل الثيم يفتح لوحة اختيار مرتبة. القائمة الأصلية تبقى مخفية في النموذج فتُحفظ قيمتها كما كانت
+const optText = o => (o?.textContent || '').trim();
+// تغيير القيمة من الشيفرة (select.value = …) يحدّث الزر أيضاً: نلف ضابط القيمة في النموذج الأولي مرة واحدة
+const PAINT = new WeakMap();
+let hooked = false;
+function hookValue(sel) {
+  if (hooked) return;
+  hooked = true;
+  const proto = Object.getPrototypeOf(sel), d = Object.getOwnPropertyDescriptor(proto, 'value');
+  if (!d?.set) return;
+  Object.defineProperty(proto, 'value', { ...d, set(v) { d.set.call(this, v); PAINT.get(this)?.(); } });
+}
+function fancy(sel) {
+  if (sel.dataset.fx || sel.multiple || sel.size > 1) return;
+  sel.dataset.fx = '1';
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pick';
+  b.setAttribute('aria-haspopup', 'listbox');
+  const paint = () => {
+    const o = sel.options[sel.selectedIndex];
+    b.disabled = sel.disabled;
+    b.innerHTML = part(html`<span class="grow">${optText(o) || 'اختر'}</span>${icon('down', 'sm')}`);
+  };
+  // الزر قبل القائمة: الضغط على عنوان الحقل يفتح اللوحة
+  sel.before(b); sel.classList.add('fx'); sel.tabIndex = -1;
+  // تغيير القيمة من الشيفرة يحدّث الزر أيضاً
+  hookValue(sel); PAINT.set(sel, paint);
+  sel.addEventListener('change', paint);
+  new MutationObserver(paint).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  b.addEventListener('click', () => pickFrom(sel, b));
+  paint();
+}
+function pickFrom(sel, b) {
+  const title = optText(sel.closest('label')?.querySelector(':scope > span')) || sel.getAttribute('aria-label') || sel.title || 'اختر';
+  const opt = o => html`<button type="button" role="option" class="pk" data-i="${o.index}" aria-selected="${o.selected}" ${o.disabled ? raw('disabled') : ''}><span class="grow">${optText(o)}</span>${o.selected ? icon('check', 'sm') : ''}</button>`;
+  const list = [...sel.children].map(n => n.tagName === 'OPTGROUP' ? html`<h3 class="pk-g">${n.label}</h3>${[...n.children].map(opt)}` : opt(n));
+  const many = sel.options.length > 12;
+  const d = sheet(title, html`${many ? html`<input type="search" class="pk-q" placeholder="ابحث" aria-label="ابحث في القائمة">` : ''}<div class="picks" role="listbox">${list}</div>`);
+  d.classList.add('pk-sheet');
+  d.addEventListener('click', e => {
+    const k = e.target.closest('.pk');
+    if (!k || k.disabled) return;
+    if (sel.selectedIndex !== +k.dataset.i) {
+      sel.selectedIndex = +k.dataset.i;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    d.close(); b.focus();
+  });
+  const q = $('.pk-q', d);
+  if (q) q.addEventListener('input', () => { const t = q.value.trim(); $$('.pk', d).forEach(k => { k.hidden = !!t && !k.textContent.includes(t); }); });
+  $('.pk[aria-selected=true]', d)?.scrollIntoView({ block: 'center' });
 }
 
 const P = {
@@ -37,6 +93,9 @@ const P = {
   marker: '<path d="M9 15l-4 4h6l1-1M9 15l7-11 4 3-7 11z"/>', eraser: '<path d="M8 20h12M5 15l9-9 5 5-8 8H8z"/>', shapes: '<rect x="3" y="13" width="8" height="8" rx="1"/><circle cx="17" cy="7" r="4"/><path d="M14 21l3.5-6 3.5 6z"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500a5 5 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>', text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', grid: '<path d="M4 4h16v16H4zM4 12h16M12 4v16"/>', pdf: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
+  down: '<path d="M6 9.500l6 6 6-6"/>',
+  book: '<path d="M12 6.500C10 5 7 4.500 3.500 5v13.500C7 18 10 18.500 12 20M12 6.500C14 5 17 4.500 20.500 5v13.500C17 18 14 18.500 12 20M12 6.500V20"/>',
+  planet: '<circle cx="12" cy="12" r="5.500"/><path d="M6.800 14.700C3.600 16.800 2.300 18.600 3 19.400c1.200 1.300 6.600-1.300 11.600-5.900S21.900 5.900 20.900 4.700c-.6-.7-2.400-.1-4.700 1.400"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8 5v14M16 5v14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',

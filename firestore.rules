@@ -1158,6 +1158,10 @@ service cloud.firestore {
     match /channel/{id} {
       allow read: if authed();
     }
+    // لوحات المتصدرين المجمّعة: يكتبها البوت وحده (المجاميع والمؤسسات والمحافظات، ونجوم كل فترة)
+    match /boards/{id} {
+      allow read: if authed();
+    }
     match /linkRequests/{uid} {
       allow read: if isMe(uid);
       allow create, update: if isMe(uid) && only(['code', 'status', 'at'])

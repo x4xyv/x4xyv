@@ -8,16 +8,13 @@ import { featureOn } from '../features.js';
 import { myBotChallenge } from '../guard.js';
 import { helpBtn } from '../help.js';
 import { APK, newerApk } from '../native.js';
+import { HUBS } from '../hubs.js';
 
 // 00:00:00 لوقت الجلسة الجارية
 const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String(x).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
 
-const TILES = [
-  ['الدراسة', 'study', [['live', 'users', 'يدرسون الآن'], ['tasks', 'list', 'مهام اليوم'], ['schedule', 'cal', 'الجدول'], ['stats', 'chart', 'الإحصائيات'], ['comp', 'clock', 'التعويض'], ['commit', 'shield', 'الالتزام']]],
-  ['التعلم', 'learn', [['tube', 'video', 'يوتيوب مدار', 'فيديوهات تعليمية فقط'], ['exams', 'exam', 'الاختبارات', 'اختبر نفسك وصحّح'], ['notes', 'note', 'الملاحظات', 'مع وقت المحاضرة'], ['files', 'file', 'ملفاتي', 'صور وكتب على جهازك']]],
-  ['المنافسة', 'compete', [['duels', 'swords', 'التحديات', 'مواجهات ومواسم رسمية'], ['schools', 'school', 'المدارس', 'ترتيب كل أسبوع'], ['ach', 'medal', 'الإنجازات', 'كل إنجاز بنجوم'], ['certs', 'cert', 'الشهادات', 'شهادة بساعاتك']]],
-  ['عالمك', 'world', [['farm', 'sprout', 'المزرعة', 'تنمو بدراستك'], ['planet', 'globe', 'المدار', 'يكبر مع ساعاتك'], ['shop', 'bag', 'المتجر', 'ثيمات وألوان'], ['people', 'chat', 'المجتمع', 'منشورات وأصدقاء ومجموعات']]],
-];
+// أدوات الدراسة تحت «يدرسون الآن». بقية الأقسام في الشريط السفلي
+const TILES = [HUBS.home];
 
 export default async function (root, _a, { off, alive }) {
   put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card" id="tasks"></div><div class="card" id="news"></div></section>
@@ -84,7 +81,7 @@ export default async function (root, _a, { off, alive }) {
         put(nowBox, html`<div class="card stack"><div class="row sb nw"><h2 class="row nw"><span class="pulse" aria-hidden="true"></span>يدرسون الآن</h2><a class="btn s" href="#/live">${ok.length ? `الكل (${num(ok.length)})` : 'فتح'}</a></div>
           ${top.length ? html`<ol class="now-l">${top.map(({ l, st }, i) => {
             const p = { ...l, ...(prof.get(l.uid) || {}) }, lv = p.totalSec != null ? levelOf(p.totalSec).n : 0;
-            return html`<li><a class="now-r r${i + 1}" href="#/u/${l.uid}"><span class="now-k n">${i + 1}</span>${avatar(p, '', l.uid)}
+            return html`<li><a class="now-r r${i + 1}" href="#/u/${l.uid}"><span class="now-k n">${i + 1}</span><span class="avw">${avatar(p, '', l.uid)}<span class="on-dot" title="${st.phase === 'break' || st.paused ? 'في استراحة' : 'يدرس الآن'}"></span></span>
               <span class="grow"><b>${name(p)}</b><small>${p.tg || p.tag ? html`${handleTag(p)} · ` : ''}${l.subject}${lv ? ` · المستوى ${lv}` : ''}</small></span>
               <span class="now-t"><b class="n ltr" data-t="${l.uid}">${clockOf(st.focus)}</b><small>${st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'في استراحة' : 'يدرس'}</small></span></a></li>`;
           })}</ol>` : html`<p class="mut">لا أحد يدرس الآن. ابدأ جلسة ليظهر اسمك هنا أولاً.</p><a class="btn pri" href="#/timer">${icon('play', 'sm')}ابدأ جلسة</a>`}</div>`);

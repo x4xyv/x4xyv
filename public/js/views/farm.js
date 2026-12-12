@@ -126,9 +126,14 @@ export default async function (root, _a, { off }) {
           <button class="ib" data-r="45" aria-label="تدوير يميناً">${icon('redo')}</button><button class="ib" data-r="-45" aria-label="تدوير يساراً">${icon('undo')}</button>
           <button class="ib" id="tour" aria-label="جولة تلقائية" aria-pressed="false">${icon('orbit')}</button><button class="ib" data-go="field" aria-label="العودة إلى الحقل">${icon('back')}</button></div>
         <div class="f3-map" title="الخريطة: اضغط على مكان للانتقال إليه">${MAP}</div>
+        <div class="f3-sky" role="radiogroup" aria-label="مظهر السماء">${M3.SKIES.map(([k, t]) => html`<button class="chip" data-sky="${k}" role="radio" aria-checked="false">${t}</button>`)}</div>
         ${localStorage.getItem('farmHint') ? '' : html`<p class="f3-hint">اسحب لتدور حول المزرعة، وبإصبعين لتقرّب وتحرّك. اضغط على أي قطعة.</p>`}`);
       farm = M3.createFarm(box3, { onPlot: openPlot, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches });
       $$('[data-go]', box3).forEach(b => { b.addEventListener('click', () => farm.go(b.dataset.go)); });
+      // مظهر السماء يُحفظ على الجهاز
+      const skyTo = k => { const v = farm.sky(k); localStorage.setItem('farmSky', v); $$('[data-sky]', box3).forEach(b => b.setAttribute('aria-checked', String(b.dataset.sky === v))); };
+      $$('[data-sky]', box3).forEach(b => { b.onclick = () => skyTo(b.dataset.sky); });
+      skyTo(localStorage.getItem('farmSky') || 'day');
       $$('[data-z]', box3).forEach(b => { b.onclick = () => farm.zoom(+b.dataset.z); });
       $$('[data-r]', box3).forEach(b => { b.onclick = () => farm.turn(+b.dataset.r); });
       const tb = $('#tour', box3);

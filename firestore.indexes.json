@@ -31,6 +31,9 @@
     { "collectionGroup": "posts", "fieldPath": "img", "indexes": [] },
     { "collectionGroup": "posts", "fieldPath": "text", "indexes": [] },
     { "collectionGroup": "stories", "fieldPath": "img", "indexes": [] },
-    { "collectionGroup": "groups", "fieldPath": "img", "indexes": [] }
+    { "collectionGroup": "groups", "fieldPath": "img", "indexes": [] },
+    { "collectionGroup": "ledger", "fieldPath": "at", "indexes": [
+      { "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" },
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] }
   ]
 }

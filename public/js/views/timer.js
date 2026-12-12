@@ -206,18 +206,23 @@ function setup(root) {
   const draw = () => {
     const openT = o.mode === 'open';
     put(root, html`${head('جلسة جديدة', 'وقت الجلسة يُحسب بساعة الخادم، فتستطيع إغلاق الشاشة والعودة عند انتهائها.')}
-    <div class="stack lg"><section class="stack"><h2>المادة</h2><div class="chips">${[...own, ...SUBJECTS].map(s => html`<button class="chip" data-s="${s}" aria-pressed="${s === o.subject}">${s}</button>`)}<button class="chip" id="adds">${icon('plus', 'sm')} مادة أخرى</button></div></section>
+    <div class="stack lg"><section class="stack"><h2>المادة</h2><div class="subj"><span class="subj-now">${icon('book', 'sm')}<b>${o.subject}</b></span><button class="chip" id="subj">${icon('edit', 'sm')} مادة أخرى</button></div></section>
     <section class="stack"><h2>المدة</h2><div class="chips">${DUR.map(([v, t]) => html`<button class="chip" data-d="${v}" aria-pressed="${!openT && v === o.plan}">${t}</button>`)}
       <button class="chip" id="op" aria-pressed="${openT}">مؤقت مفتوح${owns('open_timer') ? '' : ` (${ITEM.open_timer.price} نجمة)`}</button></div></section>
     ${openT ? html`<p class="note">يعد المؤقت صعوداً حتى تنهيه، وأقصى ما يُحتسب 6 ساعات.</p>` : html`<section class="stack"><h2>الاستراحات</h2><div class="chips">${CYC.map(([v, t]) => html`<button class="chip" data-y="${v}" aria-pressed="${v === o.cyc || (v === 'custom' && !CYC.some(c => c[0] === o.cyc))}">${v === 'custom' && !CYC.some(c => c[0] === o.cyc) ? o.cyc.replace('/', ' / ') : t}</button>`)}</div><p class="note" id="net">${icon('clock', 'sm')} ${plain()}</p></section>
     <section class="stack"><h2>نمط التركيز</h2><div class="g2">${Object.entries(FOCUS).map(([k, f]) => html`<button class="opt" data-f="${k}" aria-pressed="${k === o.focus}"><b>${f.name}</b><small>${f.desc}</small></button>`)}</div>${o.focus === 'deep' ? html`<p class="note" id="gd">${native ? 'نتحقق من حجب التطبيقات…' : html`حجب فيسبوك وإنستغرام وتيك توك وغيرها يعمل في تطبيق أندرويد. <a href="#/block">القائمة</a>`}</p>` : ''}</section>`}
     <button class="btn pri big block" id="start">${icon('play')}ابدأ ${openT ? 'المؤقت المفتوح' : hm(o.plan)}</button></div>`);
     const pick = (q, k, cast = x => x) => $$(q, root).forEach(b => { b.onclick = () => { o[k] = cast(Object.values(b.dataset)[0]); if (k === 'plan') o.mode = 'timer'; draw(); }; });
-    pick('[data-s]', 'subject'); pick('[data-d]', 'plan', Number); pick('[data-f]', 'focus');
+    pick('[data-d]', 'plan', Number); pick('[data-f]', 'focus');
     // التركيز العميق يحجب التطبيقات المختارة في أندرويد إن فُعّلت خدمة الحجب
     if (native && $('#gd', root)) guardOn().then(v => { const g = $('#gd', root); if (g) put(g, v ? html`${icon('check', 'sm')} تُحجب تطبيقاتك المختارة حتى تنهي الجلسة أو تلغيها. <a href="#/block">القائمة</a>` : html`حجب التطبيقات غير مفعّل على هذا الهاتف. <a href="#/block">فعّله الآن</a>`); });
     $$('[data-y]', root).forEach(b => { b.onclick = () => { if (b.dataset.y === 'custom') { const w = setting('work'), r = setting('rest'); numbers([['w', 'دقائق التركيز', w, 10, 120], ['r', 'دقائق الاستراحة', r, 1, 60]], v => { o.cyc = `${v.w}/${v.r}`; saveSetting({ work: v.w, rest: v.r }); draw(); }); } else { o.cyc = b.dataset.y; draw(); } }; });
-    $('#adds', root).onclick = async () => { const { form } = await import('../ui.js'); form('مادة جديدة', [{ k: 's', label: 'اسم المادة', min: 2, max: 40 }], 'إضافة', async v => { await saveSetting({ subjects: [...new Set([v.s, ...own])].slice(0, 20) }); own.unshift(v.s); o.subject = v.s; draw(); }); };
+    // تظهر المادة الحالية فقط، و«مادة أخرى» يفتح القائمة كاملة مع إضافة مادة جديدة
+    $('#subj', root).onclick = () => {
+      const d = sheet('اختر المادة', html`<div class="chips">${[...new Set([...own, ...SUBJECTS])].map(s => html`<button class="chip" data-s="${s}" aria-pressed="${s === o.subject}">${s}</button>`)}<button class="chip" id="adds">${icon('plus', 'sm')} مادة جديدة</button></div>`);
+      $$('[data-s]', d).forEach(b => { b.onclick = () => { o.subject = b.dataset.s; d.close(); draw(); }; });
+      $('#adds', d).onclick = async () => { d.close(); const { form } = await import('../ui.js'); form('مادة جديدة', [{ k: 's', label: 'اسم المادة', min: 2, max: 40 }], 'إضافة', async v => { await saveSetting({ subjects: [...new Set([v.s, ...own])].slice(0, 20) }); own.unshift(v.s); o.subject = v.s; draw(); }); };
+    };
     $('#op', root).onclick = async () => {
       if (owns('open_timer')) { o.mode = 'open'; draw(); return; }
       location.hash = '#/shop/tool';

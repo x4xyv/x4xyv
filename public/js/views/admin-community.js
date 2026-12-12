@@ -6,6 +6,7 @@ import { RX, KINDS, communityCfg } from '../social.js';
 import { db, doc, collection, query, where, orderBy, limit, getDocs, getDoc, writeBatch, serverTimestamp, Timestamp, increment } from '../fb.js';
 import { $, $$, html, put, empty, icon, busy, ask, ago, dateStr, timeStr, sheet, num } from '../ui.js';
 import { avatar } from '../parts.js';
+import { profiles } from './groups.js';
 
 const C = n => collection(db, n), rows = s => s.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) }));
 const SUBS = [['r', 'البلاغات'], ['h', 'المخفية'], ['l', 'المقيّدون'], ['cfg', 'الإعدادات']];
@@ -71,14 +72,57 @@ export async function communityPanel(c, a, ctx) {
   return settings(box, ctx);
 }
 
-async function reports(c, { alive, again }) {
-  const v = rows(await getDocs(query(C('reports'), orderBy('at', 'desc'), limit(80))));
+const STATUS = { new: ['جديد', 'b'], done: ['عولج', 'k'], dismissed: ['متجاهل', ''] };
+const REF_IC = { posts: 'note', comments: 'chat', stories: 'image' };
+const refIcon = ref => (!ref ? 'user' : ref.includes('/comments/') ? REF_IC.comments : REF_IC[ref.split('/')[0]] || 'flag');
+
+/** البلاغات: الجديدة كلها أولاً، ولكل بلاغ من أبلغ وعمّن، ونص البلاغ، والمحتوى المبلّغ عنه نفسه */
+async function reports(c, { alive, again, b: rid }) {
+  // الجديدة دون ترتيب في الاستعلام فلا تحتاج فهرساً، ولا يختفي بلاغ جديد خلف ما عولج
+  const [nw, old] = await Promise.all([
+    getDocs(query(C('reports'), where('status', '==', 'new'), limit(200))).then(rows),
+    getDocs(query(C('reports'), orderBy('at', 'desc'), limit(60))).then(rows),
+  ]);
   if (!alive()) return;
-  v.sort((x, y) => (y.status === 'new') - (x.status === 'new'));
-  put(c, v.length ? html`<p class="mut">البلاغات الجديدة أولاً. لا يُحذف شيء أو يُعدَّل دون سبب يُحفظ في السجل.</p><div class="card">${v.map(x => html`<div class="li rp" style="flex-wrap:wrap;align-items:start"><span class="grow"><b>${x.kind} · ${refKind(x.ref)}</b><small>عن ${x.targetName || 'حساب'} · ${ago(x.at)}</small><p class="sm" style="white-space:pre-wrap">${x.text}</p></span>
-    <span class="row">${x.status === 'new' ? html`<button class="btn pri s" data-rv="${x.id}">مراجعة</button><button class="btn s ghost" data-rx="${x.id}">تجاهل</button>` : html`<span class="tag">${x.status === 'done' ? 'عولج' : 'متجاهل'}</span>`}</span></div>`)}</div>` : empty('flag', 'لا بلاغات', 'تصل هنا بلاغات الطلاب عن المنشورات والتعليقات والقصص والحسابات.'));
-  $$('[data-rx]', c).forEach(b => { b.onclick = () => busy(b, () => { const w = writeBatch(db); w.update(doc(db, 'reports', b.dataset.rx), { status: 'dismissed' }); logRow(w, 'تجاهل بلاغ', b.dataset.rx, ''); return w.commit(); }, 'تم.').then(r => r && again()); });
-  $$('[data-rv]', c).forEach(b => { b.onclick = () => review(v.find(x => x.id === b.dataset.rv), again); });
+  const all = [...nw, ...old.filter(x => x.status !== 'new')].sort((x, y) => ms(y.at) - ms(x.at));
+  const ps = await profiles(all.flatMap(x => [x.by, x.target]).filter(Boolean)).catch(() => new Map());
+  if (!alive()) return;
+  const per = {}; nw.forEach(x => { per[x.target] = (per[x.target] || 0) + 1; });
+  let f = nw.length || !all.length ? 'new' : 'all';
+  const who = (uid, label, fallback) => { const p = ps.get(uid); return html`<a class="rp-u" href="#/admin/users/${uid}">${avatar(p || {}, 'sm', uid)}<span><small>${label}</small><b>${p?.name || fallback || 'طالب'}</b></span></a>`; };
+  const card = x => html`<article class="rp-c ${x.status}" data-id="${x.id}">
+      <header class="row nw"><span class="rp-i">${icon(refIcon(x.ref), 'sm')}</span><span class="grow"><b>${x.kind}</b><small>${refKind(x.ref)} · ${ago(x.at)}</small></span><span class="tag ${STATUS[x.status]?.[1] || ''}">${STATUS[x.status]?.[0] || x.status}</span></header>
+      <div class="rp-who">${who(x.target, 'المُبلَّغ عنه', x.targetName)}${who(x.by, 'المُبلِّغ')}</div>
+      ${x.text ? html`<blockquote class="rp-q">${x.text}</blockquote>` : ''}
+      ${x.ref ? html`<div class="rp-prev" data-ref="${x.ref}"><span class="sk"></span></div>` : ''}
+      ${x.status === 'new' && per[x.target] > 1 ? html`<p class="rp-more">${icon('flag', 'sm')} ${num(per[x.target])} بلاغات جديدة عن هذا الحساب</p>` : ''}
+      ${x.status === 'new' ? html`<div class="row"><button class="btn pri s" data-rv="${x.id}">${icon('eye', 'sm')}مراجعة واتخاذ إجراء</button><button class="btn s ghost" data-rx="${x.id}">تجاهل</button></div>` : ''}
+    </article>`;
+  const seen = new Map();
+  const previews = () => $$('.rp-prev[data-ref]', c).forEach(async e => {
+    const ref = e.dataset.ref;
+    if (!seen.has(ref)) seen.set(ref, getDoc(doc(db, ref)).then(s => (s.exists() ? s.data() : null)).catch(() => undefined));
+    const x = await seen.get(ref);
+    if (!e.isConnected) return;
+    put(e, x === undefined ? html`<small class="mut">تعذر فتح المحتوى.</small>` : !x ? html`<small class="mut">${icon('trash', 'sm')} حُذف المحتوى.</small>`
+      : html`${x.img ? html`<img src="${x.img}" alt="">` : ''}<span class="grow"><small>${x.hid ? 'مخفي الآن · ' : ''}${ago(x.at)}</small><span class="clip3">${x.text || x.desc || ''}</span></span>`);
+  });
+  const draw = () => {
+    const v = all.filter(x => f === 'all' || x.status === f), n = k => all.filter(x => k === 'all' || x.status === k).length;
+    put(c, html`<div class="stack"><div class="chips">${[['new', 'جديدة'], ['done', 'عولجت'], ['dismissed', 'متجاهلة'], ['all', 'الكل']].map(([k, t]) => html`<button class="chip" data-f="${k}" aria-pressed="${k === f}">${t} ${num(n(k))}</button>`)}</div>
+      ${v.length ? html`<p class="mut sm">لا يُحذف شيء أو يُعدَّل دون سبب يُحفظ في السجل ويصل إلى صاحبه.</p><div class="rp-list">${v.map(card)}</div>`
+      : empty('flag', f === 'new' ? 'لا بلاغات جديدة' : 'لا شيء هنا', 'تصل هنا بلاغات الطلاب عن المنشورات والتعليقات والقصص والحسابات والرسائل.')}</div>`);
+    $$('[data-f]', c).forEach(b => { b.onclick = () => { f = b.dataset.f; draw(); }; });
+    $$('[data-rx]', c).forEach(b => { b.onclick = () => busy(b, () => { const w = writeBatch(db); w.update(doc(db, 'reports', b.dataset.rx), { status: 'dismissed' }); logRow(w, 'تجاهل بلاغ', b.dataset.rx, all.find(x => x.id === b.dataset.rx)?.kind); return w.commit(); }, 'تُجوهل البلاغ.').then(r => r && again()); });
+    $$('[data-rv]', c).forEach(b => { b.onclick = () => review(all.find(x => x.id === b.dataset.rv), again); });
+    previews();
+  };
+  draw();
+  // رابط مباشر لبلاغ واحد (من رسالة البوت): #/admin/community/r/المعرّف
+  if (rid) {
+    const r = all.find(x => x.id === rid) || await getDoc(doc(db, 'reports', rid)).then(s => (s.exists() ? { id: s.id, ref: s.ref, ...s.data() } : null)).catch(() => null);
+    if (r && alive()) { if (r.status === 'new') review(r, again); else $(`.rp-c[data-id="${rid}"]`, c)?.scrollIntoView({ block: 'center' }); }
+  }
 }
 
 /** يعرض المحتوى المبلّغ عنه كما هو، مع الإجراءات المتاحة */

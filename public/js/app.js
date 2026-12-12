@@ -11,20 +11,23 @@ import { playAlarm, stopAlarm, unlockAudio, initPush, notifyLocal, planSession, 
 import { native, paintBars, wire } from './native.js';
 import { syncGuard, openAt } from './focus.js';
 import { watchPhotos } from './photo.js';
+import { HUBS, TABS } from './hubs.js';
+import { avatar, name, handleTag } from './parts.js';
 
 // المسار ← [الوحدة، العنوان، التبويب]
 const ROUTES = {
-  '': ['home', 'الدراسة', 'home'], timer: ['timer', 'جلسة الدراسة', 'timer'], live: ['live', 'يدرسون الآن', 'home'],
-  tasks: ['tasks', 'مهام اليوم', 'home'], schedule: ['schedule', 'الجدول الدراسي', 'home'], stats: ['stats', 'الإحصائيات', 'home'],
-  ach: ['ach', 'الإنجازات', 'home'], certs: ['certs', 'شهاداتي', 'home'], comp: ['comp', 'التعويض', 'home'], commit: ['commit', 'دفتر الالتزام', 'home'],
-  duels: ['duels', 'التحديات', 'home'], seasons: ['season', 'الموسم', 'home'], schools: ['schools', 'المدارس والكليات', 'home'], farm: ['farm', 'المزرعة', 'home'], planet: ['planet', 'المدار', 'home'],
-  shop: ['shop', 'المتجر', 'home'], tube: ['tube', 'يوتيوب مدار', 'home'], exams: ['exams', 'الاختبارات', 'home'], notes: ['notes', 'الملاحظات', 'home'], files: ['files', 'ملفاتي', 'home'],
-  people: ['people', 'المجتمع', 'home'], chat: ['chat', 'المحادثة', 'home'], u: ['user', 'ملف طالب', 'home'], parent: ['parent', 'ولي الأمر', 'me'],
-  top: ['top', 'المتصدرين', 'top'], news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'تيليغرام والدخول', 'me'], block: ['block', 'حجب التطبيقات', 'me'],
+  '': ['home', 'الدراسة', 'home'], timer: ['timer', 'جلسة الدراسة', 'home'], live: ['live', 'يدرسون الآن', 'home'],
+  tasks: ['tasks', 'مهام اليوم', 'home'], schedule: ['schedule', 'الجدول الدراسي', 'home'], stats: ['stats', 'الإحصائيات', 'home'], comp: ['comp', 'التعويض', 'home'], commit: ['commit', 'دفتر الالتزام', 'home'],
+  learn: ['hub', 'التعلم', 'learn'], tube: ['tube', 'يوتيوب مدار', 'learn'], exams: ['exams', 'الاختبارات', 'learn'], notes: ['notes', 'الملاحظات', 'learn'], files: ['files', 'ملفاتي', 'learn'],
+  compete: ['hub', 'المنافسة', 'compete'], top: ['top', 'المتصدرين', 'compete'], duels: ['duels', 'التحديات', 'compete'], seasons: ['season', 'الموسم', 'compete'], schools: ['schools', 'المؤسسات', 'compete'],
+  ach: ['ach', 'الإنجازات', 'compete'], certs: ['certs', 'شهاداتي', 'compete'],
+  world: ['hub', 'كوكبك', 'world'], farm: ['farm', 'المزرعة', 'world'], planet: ['planet', 'المدار', 'world'], shop: ['shop', 'المتجر', 'world'],
+  people: ['people', 'المجتمع', 'world'], chat: ['chat', 'المحادثة', 'world'], u: ['user', 'ملف طالب', 'world'],
+  news: ['news', 'التبليغات', 'news'], me: ['settings', 'حسابي', 'me'], parent: ['parent', 'ولي الأمر', 'me'], themes: ['themes', 'الثيمات', 'me'], link: ['link', 'تيليغرام والدخول', 'me'], block: ['block', 'حجب التطبيقات', 'me'],
   support: ['support', 'الدعم', 'me'], admin: ['admin', 'لوحة الإدارة', 'me'],
 };
-const TABS = [['home', '#/', 'orbit', 'الدراسة'], ['top', '#/top', 'trophy', 'المتصدرين'], ['timer', '#/timer', 'play', 'جلسة'], ['news', '#/news', 'bell', 'التبليغات'], ['me', '#/me', 'user', 'حسابي']];
-const SUBS = [['tasks', 'list', 'مهام اليوم'], ['exams', 'exam', 'الاختبارات'], ['tube', 'video', 'يوتيوب مدار'], ['duels', 'swords', 'التحديات'], ['people', 'chat', 'المجتمع'], ['farm', 'sprout', 'المزرعة'], ['shop', 'bag', 'المتجر']];
+// في الشاشة العريضة تظهر تحت التبويبات روابط سريعة لأكثر الأقسام استعمالاً
+const SUBS = [['tasks', 'list', 'مهام اليوم'], ['top', 'trophy', 'المتصدرين'], ['duels', 'swords', 'التحديات'], ['exams', 'exam', 'الاختبارات'], ['tube', 'video', 'يوتيوب مدار'], ['people', 'chat', 'المجتمع'], ['farm', 'sprout', 'المزرعة'], ['shop', 'bag', 'المتجر']];
 
 let cleanup = [], seq = 0, gate = '', cur = null;
 const HELP_OF = { settings: 'me' }; // اسم الوحدة ← مفتاح الشرح
@@ -35,9 +38,9 @@ export const go = h => { location.hash = h; };
 
 function shell() {
   put($('#app'), html`<nav class="tabs" aria-label="التنقل الرئيسي"><span class="brand">${icon('mark')}${APP.name}</span>
-    ${TABS.map(([k, h, i, t]) => html`<a class="${k === 'timer' ? 'fab' : ''}" href="${h}" data-tab="${k}">${icon(i)}<span>${t}</span></a>`)}
+    ${TABS.map(([k, h, i, t]) => html`<a href="${h}" data-tab="${k}">${icon(i)}<span>${t}</span></a>`)}
     ${SUBS.map(([k, i, t]) => html`<a class="sub" href="#/${k}" data-sub="${k}">${icon(i)}<span>${t}</span></a>`)}</nav>
-    <div id="top"><div id="net" class="hide" role="status">لا يوجد اتصال. ما تراه محفوظ على جهازك، والحفظ يعود مع الشبكة.</div><a id="strip" class="hide" href="#/timer"></a></div>
+    <div id="top"><header id="bar"><a class="ab-bell ib" href="#/news" data-tab="news" aria-label="التبليغات">${icon('bell')}</a><a class="ab-me" href="#/me" id="abme"></a></header><div id="net" class="hide" role="status">لا يوجد اتصال. ما تراه محفوظ على جهازك، والحفظ يعود مع الشبكة.</div><a id="strip" class="hide" href="#/timer"></a></div>
     <main id="view" tabindex="-1"></main>`);
   // زر «؟» في ترويسة كل قسم له شرح، ويعود إن أعادت الصفحة رسم ترويستها
   new MutationObserver(() => {
@@ -58,7 +61,7 @@ async function route() {
   if (back) trail.pop(); else if (trail.at(-1) !== hash) trail.push(hash);
   if (trail.length > 40) trail.shift();
   document.title = `${r[1]} — ${APP.name}`;
-  document.querySelectorAll('nav.tabs a').forEach(a => {
+  document.querySelectorAll('nav.tabs a, #bar [data-tab]').forEach(a => {
     const on = a.dataset.sub ? a.dataset.sub === path : a.dataset.tab === r[2];
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -96,13 +99,15 @@ async function route() {
 
 // إيقاف قسم أو تشغيله من لوحة التحكم يظهر فوراً دون تحديث الصفحة
 function controls() {
-  document.querySelectorAll('nav.tabs a[data-sub], nav.tabs a[data-tab=top], nav.tabs a[data-tab=timer]').forEach(a => { const k = a.dataset.sub || a.dataset.tab; a.classList.toggle('hide', k in FEATURES && !featureOn(k)); });
+  document.querySelectorAll('nav.tabs a[data-sub]').forEach(a => { const k = a.dataset.sub; a.classList.toggle('hide', k in FEATURES && !featureOn(k)); });
+  // قسم توقفت كل أقسامه الفرعية يختفي تبويبه
+  document.querySelectorAll('nav.tabs a[data-tab]').forEach(a => { const h = HUBS[a.dataset.tab]; a.classList.toggle('hide', !!h && a.dataset.tab !== 'home' && !h[2].some(i => featureOn(i[0]))); });
   unread();
   if (S.me && $('#view') && blocked(pathOf()[0]) !== gate) route();
 }
 
 function unread() {
-  const a = $('nav.tabs [data-tab=news]');
+  const a = $('#bar [data-tab=news]');
   if (!a) return;
   $('.dot', a)?.remove();
   if (S.unread) a.insertAdjacentHTML('beforeend', String(html`<b class="dot n" aria-label="إشعارات غير مقروءة">${S.unread > 9 ? '9+' : S.unread}</b>`));
@@ -223,6 +228,16 @@ addEventListener('madarblocked', e => {
   go('#/timer');
 });
 on('me', () => { if (S.me?.banned && !$('#banned')) toast('حسابك موقوف. تستطيع مراسلة الدعم من صفحة حسابي.', true); });
+// الشريط العلوي: على اليسار صورتك واسمك ومعرّف تيليغرام تحته، وعلى اليمين جرس التبليغات
+function paintMe() {
+  const a = $('#abme'), p = S.me;
+  if (!a || !p) return;
+  const k = [p.name, p.avatar, p.photo, p.tg, p.tag, p.color, p.sticker].join('|');
+  if (a.dataset.k === k) return;
+  a.dataset.k = k;
+  put(a, html`<span class="ab-t"><b>${name(p)}</b>${handleTag(p)}</span>${avatar({ ...p, uid: S.uid }, 'sm', S.uid)}`);
+}
+on('me', paintMe);
 watchPhotos();
 // معرّف تيليغرام في الملف: البوت يكتبه في users عند الربط وكلما تغير، فيُنسخ إلى الملف العام إن اختلف (والقواعد تتحقق)
 let handleSent = '';
@@ -279,7 +294,7 @@ A.onAuthStateChanged(auth, async user => {
 });
 
 async function start() {
-  shell(); net();
+  shell(); paintMe(); net();
   await attach(auth.currentUser.uid);
   applyTheme();
   if (!S.me) { (await import('./views/auth.js')).setup($('#app'), auth.currentUser, start); return; }

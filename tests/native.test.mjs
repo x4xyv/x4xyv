@@ -187,7 +187,7 @@ t('ملف تالف: رسالة واضحة', await until(() => $('dialog.viewer .
 await visit('#/files'); await sleep(300);
 t('نص الصفحة عن حذف التطبيق', $('#view').textContent.includes('حذف التطبيق يحذفها'));
 const ui = await import(PUB + '/js/ui.js'); ui.download('a.csv', 'س,1', 'text/csv'); await sleep(200); t('التنزيل بنافذة «حفظ باسم»', did('Madar.save')[0]?.[1].name === 'a.csv' && disk.get('out/a.csv')?.toString() === 'س,1' && $('#toast').textContent.includes('حُفظ الملف'));
-await visit('#/me'); await click('#tag', 200); t('النسخ', did('Clipboard.write')[0]?.[1].string === st.S.me.tag);
+await visit('#/me'); await click('#tag', 200); t('النسخ', did('Clipboard.write')[0]?.[1].string === (st.S.me.tg ? '@' + st.S.me.tg : st.S.me.tag)); // معرّف تيليغرام بدل الرمز منذ 2.5
 const nat = await import(PUB + '/js/native.js'); await nat.printSheet('ورقة'); t('الطباعة بالنافذة وحدها ثم تعود الصفحة', printed[0] === 'pc' && !document.body.classList.contains('pc'), printed);
 t('حالة الإشعارات في حسابي', $('#view').textContent.includes('إشعارات الهاتف مفعّلة') && !!$('#sys') && !$('#view').textContent.includes('المتصفح')); await click('#sys', 100); t('زر إعدادات الهاتف', did('Madar.settings').length === 1);
 await visit('#/themes'); await click('[data-id=darkcard]', 300); await click('[data-apply]', 800); t('ثيم داكن يغيّر شريط الحالة', did('SystemBars.setStyle').at(-1)[1].style === 'DARK', did('SystemBars.setStyle').at(-1)); await click('[data-id=paper]', 300); await click('[data-apply]', 800); t('الورق يعيده فاتحاً', did('SystemBars.setStyle').at(-1)[1].style === 'LIGHT'); await visit('#/me');

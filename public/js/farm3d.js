@@ -21,6 +21,14 @@ export const PLACES = [
   ['pond', 'البركة', [12, 0, 11], [-6, 7, 10]],
   ['sky', 'من الأعلى', [0, 0, 1], [0, 62, 0.01]],
 ];
+// مظهر السماء: لون الخلفية والضباب، وضوء السماء والأرض، والشمس (أو القمر) بلونها وقوتها وموضعها، ولون البحر والغيوم والنجوم
+export const SKIES = [['day', 'صباح'], ['sunset', 'غروب'], ['night', 'ليل'], ['dawn', 'فجر']];
+const SKY_LOOK = {
+  day: { bg: SKY, fog: [75, 160], hemi: [0xeaf6ff, 0x8a7a55, 1.25], sun: [0xfff2dc, 2.1, 20, 34, 16], sea: 0x6cc0d6, cloud: 0xffffff, stars: 0 },
+  sunset: { bg: 0xf3b27f, fog: [70, 165], hemi: [0xffd3ae, 0x6b4b3c, 1.0], sun: [0xff9550, 1.9, 36, 11, 4], sea: 0x5d8fb0, cloud: 0xffd9c2, stars: 0 },
+  night: { bg: 0x0d1828, fog: [60, 150], hemi: [0x5d76ab, 0x1b2130, 0.62], sun: [0xbcd0ff, 0.7, -18, 30, -10], sea: 0x1d3954, cloud: 0x3b4a63, stars: 1 },
+  dawn: { bg: 0xe6c3d4, fog: [70, 160], hemi: [0xf4d6e8, 0x6a5e6e, 0.95], sun: [0xffc59e, 1.35, -32, 9, 14], sea: 0x77a4c2, cloud: 0xfbe6ee, stars: 0.35 },
+};
 export const stageOf = g => (g >= 1 ? 4 : g >= 0.75 ? 3 : g >= 0.4 ? 2 : g >= 0.15 ? 1 : 0);
 
 const rng = seed => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -52,7 +60,8 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   controls.target.set(0, 0, 2);
   controls.update();
 
-  scene.add(new T.HemisphereLight(0xeaf6ff, 0x8a7a55, 1.25));
+  const hemi = new T.HemisphereLight(0xeaf6ff, 0x8a7a55, 1.25);
+  scene.add(hemi);
   const sun = new T.DirectionalLight(0xfff2dc, 2.1);
   sun.position.set(20, 34, 16);
   sun.castShadow = true;
@@ -60,6 +69,14 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 });
   sun.shadow.bias = -0.0006;
   scene.add(sun);
+
+  // نجوم الليل والفجر: نقاط على قبة بعيدة لا يحجبها الضباب
+  const starGeo = new T.BufferGeometry(), sp = [];
+  for (let i = 0, r2 = rng(777); i < 700; i++) { const a = r2() * Math.PI * 2, e = 0.08 + r2() * 1.25, R0 = 190; sp.push(R0 * Math.cos(e) * Math.cos(a), R0 * Math.sin(e), R0 * Math.cos(e) * Math.sin(a)); }
+  starGeo.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
+  const starMat = new T.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const stars = new T.Points(starGeo, starMat); stars.visible = false; scene.add(stars);
+  geos.set('stars', starGeo); mats.set('stars', starMat);
 
   // ---- الأرض والماء ----
   const sea = mesh(G('sea', () => new T.CircleGeometry(220, 48)), M(C.sea), 0, -0.7, 0, false);
@@ -348,8 +365,19 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   document.addEventListener('visibilitychange', vis);
   raf = requestAnimationFrame(frame);
 
+  /** يغيّر مظهر السماء: صباح أو غروب أو ليل أو فجر */
+  function sky(k) {
+    const L = SKY_LOOK[k] || SKY_LOOK.day;
+    scene.background.set(L.bg); scene.fog.color.set(L.bg); [scene.fog.near, scene.fog.far] = L.fog;
+    hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
+    sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.set(L.sun[2], L.sun[3], L.sun[4]);
+    sea.material.color.set(L.sea); cloudMat.color.set(L.cloud);
+    starMat.opacity = L.stars; stars.visible = L.stars > 0;
+    return SKY_LOOK[k] ? k : 'day';
+  }
+
   return {
-    go, zoom, turn, tour, focusPlot, select,
+    go, zoom, turn, tour, focusPlot, select, sky,
     /** list: [{ lock, crop, g, hue, label, cls }] لكل قطعة بالترتيب */
     update(list) {
       list.forEach((s, i) => {

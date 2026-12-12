@@ -138,5 +138,12 @@ await ok('photo removed', () => { const b = writeBatch(db); b.delete(doc(db, 'ph
 await ok('photo after removal starts at 1', () => photo(img(10), 1));
 await no('photo zero while the picture stays', () => updateDoc(O.R.profile(v.uid), { photo: 0 }));
 
+// لوحات المتصدرين المجمّعة: يقرأها الجميع ويكتبها البوت وحده
+await admin('boards/groups_hours_week', { rows: [{ id: 'G1', name: 'مجموعة', v: 3600 }], day: 1, week: 1, season: 's1' });
+await ok('boards readable', async () => { const s = await getDoc(doc(db, 'boards', 'groups_hours_week')); if (s.data().rows[0].v !== 3600) throw new Error('rows'); });
+await no('boards written by a student', () => setDoc(doc(db, 'boards', 'groups_hours_week'), { rows: [{ id: 'G1', name: 'مجموعتي', v: 999999 }] }));
+await no('boards created by a student', () => setDoc(doc(db, 'boards', 'students_stars_day'), { rows: [] }));
+await no('boards deleted by a student', () => deleteDoc(doc(db, 'boards', 'groups_hours_week')));
+
 console.log(`v25: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -22,6 +22,10 @@ const TAG_C = { 'مهم': '#C23A48', 'راجع': '#1769C2', 'احفظ': '#0B7A45
 const PAPERS_PRO = [['cornell', 'كورنيل'], ['eng', 'هندسي'], ['mind', 'خريطة ذهنية']];
 const label = ch => ch.replace(/^(tag|math):/, '');
 const chip = (ch, attrs = '') => (ch.startsWith('tag:') ? html`<button class="bd-tag" ${raw(attrs)} style="--c:${TAG_C[label(ch)]}">${label(ch)}</button>` : ch.startsWith('math:') ? html`<button class="bd-math" ${raw(attrs)}>${label(ch)}</button>` : html`<button ${raw(attrs)}>${ch}</button>`);
+// خطوط النص: الست الجديدة محفوظة في /fonts (الحروف العربية فقط) وتُحمَّل عند أول استعمال
+const FONTS = [['plex', 'افتراضي', "'IBM Plex Sans Arabic'", 600], ['alex', 'عناوين', 'Alexandria', 700], ['cairo', 'القاهرة', 'Cairo', 700], ['tajawal', 'تجوّل', 'Tajawal', 700],
+  ['amiri', 'نسخ', 'Amiri', 700], ['ruqaa', 'رقعة', "'Aref Ruqaa'", 700], ['kufi', 'كوفي', "'Reem Kufi'", 600], ['lalezar', 'عريض', 'Lalezar', 400]];
+const fontOf = k => FONTS.find(f => f[0] === k) || FONTS[0];
 const TOOLS = [['pen', 'pen', 'قلم'], ['marker', 'marker', 'تظليل'], ['eraser', 'eraser', 'ممحاة'], ['shape', 'shapes', 'أشكال'], ['sticker', 'smile', 'ملصقات'], ['text', 'text', 'نص']];
 
 /** يفتح اللوحة. bg: صورة Blob للرسم عليها (اختياري). يعيد Blob الصورة النهائية أو null. */
@@ -31,9 +35,10 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     if (bg) { try { img = await createImageBitmap(bg); } catch { toast('تعذر فتح الصورة.', true); res(null); return; } }
     const k = img ? Math.min(1, 1600 / Math.max(img.width, img.height)) : 1;
     const W = img ? Math.round(img.width * k) : 1080, H = img ? Math.round(img.height * k) : 1440;
-    const st = { tool: 'pen', color: COLORS[0], size: 7, shape: 'arrow', sticker: '⭐', fill: false, paper: img ? 'image' : 'plain' };
+    const st = { tool: 'pen', color: COLORS[0], size: 7, shape: 'arrow', sticker: '⭐', fill: false, paper: img ? 'image' : 'plain', font: fontOf(localStorage.getItem('bdFont')).at(0) };
+    // ops: كل خطوة رسم. تحريك ملصق أو نص أو تكبيره أو حذفه خطوة جديدة تحمل الأصل (was) فيعود بالتراجع
     const ops = [], undone = [];
-    let done = false, cur = null;
+    let done = false, cur = null, sel = -1, drag = null;
 
     const d = document.createElement('dialog');
     d.className = 'board';
@@ -42,7 +47,8 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
         <button class="ib" id="un" aria-label="تراجع" disabled>${icon('undo')}</button><button class="ib" id="re" aria-label="إعادة" disabled>${icon('redo')}</button>
         ${img ? '' : html`<button class="ib" id="pp" aria-label="نوع الورقة">${icon('grid')}</button>`}
         <button class="btn pri s" id="sv">${icon('check', 'sm')}حفظ</button></header>
-      <div class="bd-stage"><div class="bd-sheet"><canvas class="bd-bg"></canvas><canvas class="bd-ink"></canvas></div></div>
+      <div class="bd-stage"><div class="bd-sheet"><canvas class="bd-bg"></canvas><canvas class="bd-ink"></canvas>
+        <div class="bd-sel hide" aria-label="العنصر المحدد"><button class="bd-sx" aria-label="حذف">${icon('trash', 'sm')}</button><button class="bd-se" aria-label="تعديل النص">${icon('edit', 'sm')}</button><span class="bd-h" aria-label="اسحب للتكبير والتصغير"></span></div></div></div>
       <div class="bd-pop hide" id="pop"></div>
       <footer class="bd-tools"><div class="bd-ctx" id="ctx"></div>
         <div class="bd-main" role="toolbar" aria-label="أدوات الرسم">${TOOLS.map(([t, ic, l]) => html`<button data-t="${t}" aria-pressed="${t === st.tool ? 'true' : 'false'}">${icon(ic)}<span>${l}</span></button>`)}</div></footer>`);
@@ -137,17 +143,86 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       } else { c.font = FONT(o.s); c.fillText(o.ch, o.x, o.y); }
       c.restore();
     }
+    const TFONT = o => { const f = fontOf(o.font); return `${f[3]} ${o.s}px ${f[2]}, 'IBM Plex Sans Arabic', system-ui, "Noto Color Emoji", sans-serif`; };
     function text(c, o) {
-      c.save(); c.font = `600 ${FONT(o.s)}`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = o.color;
+      c.save(); c.font = TFONT(o); c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = o.color;
       const lines = o.text.split('\n');
       lines.forEach((l, i) => { const y = o.y + (i - (lines.length - 1) / 2) * o.s * 1.3; if (o.color === '#FFFFFF') { c.lineWidth = o.s / 6; c.strokeStyle = '#1C2430'; c.strokeText(l, o.x, y); } c.fillText(l, o.x, y); });
       c.restore();
     }
-    const one = (c, o) => (o.t === 'stroke' ? stroke(c, o) : o.t === 'shape' ? shape(c, o) : o.t === 'stamp' ? stamp(c, o) : text(c, o));
+    const one = (c, o) => (o.t === 'stroke' ? stroke(c, o) : o.t === 'shape' ? shape(c, o) : o.t === 'stamp' ? stamp(c, o) : o.t === 'text' ? text(c, o) : null);
+    // حدود الملصق أو النص على الرسم، للتحديد والسحب
+    function bbox(o) {
+      gc.save(); let w, h;
+      if (o.t === 'text') { gc.font = TFONT(o); gc.direction = 'rtl'; const ls = o.text.split('\n'); w = Math.max(...ls.map(l => gc.measureText(l).width)); h = ls.length * o.s * 1.3; }
+      else if (o.ch.startsWith('tag:')) { const z = o.s * 0.42; gc.font = `700 ${FONT(z)}`; w = gc.measureText(label(o.ch)).width + z * 1.6; h = z * 1.9; }
+      else if (o.ch.startsWith('math:')) { gc.font = `700 ${o.s}px Alexandria, serif`; w = Math.max(o.s * 0.6, gc.measureText(label(o.ch)).width); h = o.s; }
+      else { w = h = o.s * 1.1; }
+      gc.restore();
+      return { x: o.x - w / 2, y: o.y - h / 2, w, h };
+    }
+    const movable = o => o && (o.t === 'stamp' || o.t === 'text');
+    function hit(p) {
+      for (let i = ops.length - 1; i >= 0; i--) { const o = ops[i]; if (!movable(o)) continue; const b = bbox(o), pad = 14; if (p[0] >= b.x - pad && p[0] <= b.x + b.w + pad && p[1] >= b.y - pad && p[1] <= b.y + b.h + pad) return i; }
+      return -1;
+    }
     function rebuild() { gc.clearRect(0, 0, W, H); ops.forEach(o => one(gc, o)); show(); }
     function show() { g.clearRect(0, 0, W, H); g.drawImage(cache, 0, 0); if (cur) one(g, cur); }
     const sync = () => { $('#un', d).disabled = !ops.length; $('#re', d).disabled = !undone.length; };
     const commit = o => { ops.push(o); undone.length = 0; one(gc, o); show(); sync(); };
+    // ---- تحديد الملصق أو النص: سحبه يحركه، والزاوية تكبّره وتصغّره، ومعه حذف وتعديل ----
+    const selEl = $('.bd-sel', d);
+    function place(o = ops[sel]) {
+      if (!movable(o)) { selEl.classList.add('hide'); return; }
+      const b = bbox(o), k = sheetEl.clientWidth / W, pad = 10;
+      Object.assign(selEl.style, { left: `${(b.x - pad) * k}px`, top: `${(b.y - pad) * k}px`, width: `${(b.w + pad * 2) * k}px`, height: `${(b.h + pad * 2) * k}px` });
+      $('.bd-se', selEl).hidden = o.t !== 'text';
+      selEl.classList.remove('hide');
+    }
+    const pick = i => { sel = i; place(); };
+    const unpick = () => { sel = -1; place(null); };
+    /** يستبدل العنصر المحدد بنسخة معدّلة (أو يحذفه) في خطوة واحدة قابلة للتراجع */
+    function edit(patch) {
+      const o = ops[sel];
+      if (!movable(o)) return;
+      ops.splice(sel, 1);
+      const n = patch ? { ...o, ...patch, was: { i: sel, o } } : { t: 'del', was: { i: sel, o } };
+      ops.push(n); undone.length = 0; rebuild(); sync();
+      if (patch) pick(ops.length - 1); else unpick();
+    }
+    function grab(kind, e) {
+      const o = ops[sel];
+      if (!movable(o)) return;
+      e.preventDefault(); e.stopPropagation();
+      const p = at(e);
+      ops.splice(sel, 1); rebuild();
+      cur = { ...o };
+      drag = { kind, o, i: sel, p, id: e.pointerId, d0: Math.hypot(p[0] - o.x, p[1] - o.y) || 1, moved: false };
+      e.target.setPointerCapture?.(e.pointerId);
+      show();
+    }
+    function dragTo(e) {
+      if (!drag || e.pointerId !== drag.id) return false;
+      const p = at(e), o = drag.o;
+      if (drag.kind === 'move') { cur.x = Math.max(0, Math.min(W, o.x + p[0] - drag.p[0])); cur.y = Math.max(0, Math.min(H, o.y + p[1] - drag.p[1])); }
+      else cur.s = Math.max(16, Math.min(700, o.s * Math.hypot(p[0] - o.x, p[1] - o.y) / drag.d0));
+      drag.moved ||= Math.hypot(cur.x - o.x, cur.y - o.y) > 2 || Math.abs(cur.s - o.s) > 1;
+      show(); place(cur);
+      return true;
+    }
+    function drop(e) {
+      if (!drag || e.pointerId !== drag.id) return false;
+      const { o, i, moved } = drag, n = cur;
+      drag = null; cur = null;
+      if (moved) { ops.push({ ...n, was: { i, o } }); undone.length = 0; rebuild(); sync(); pick(ops.length - 1); }
+      else { ops.splice(i, 0, o); rebuild(); pick(i); }
+      return true;
+    }
+    selEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; grab(e.target.closest('.bd-h') ? 'size' : 'move', e); });
+    selEl.addEventListener('pointermove', dragTo);
+    selEl.addEventListener('pointerup', drop); selEl.addEventListener('pointercancel', drop);
+    $('.bd-sx', selEl).onclick = () => edit(null);
+    $('.bd-se', selEl).onclick = () => { const o = ops[sel]; if (o?.t === 'text') form('تعديل النص', [{ k: 'text', label: 'النص', type: 'area', rows: 3, max: 200, val: o.text }], 'حفظ', async v => { if (v.text) edit({ text: v.text }); }); };
 
     // ---- اللمس ----
     const at = e => { const r = ink.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
@@ -155,25 +230,32 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     ink.onpointerdown = e => {
       if (pid !== null) return; // إصبع ثانٍ لا يرسم
       const p = at(e);
-      if (st.tool === 'sticker') { commit({ t: 'stamp', ch: st.sticker, color: st.color, x: p[0], y: p[1], s: st.size * 9 + 40 }); return; }
+      if (st.tool === 'sticker' || st.tool === 'text') {
+        const i = hit(p);
+        if (i >= 0) { pick(i); grab('move', e); return; }
+        if (sel >= 0) { unpick(); return; } // ضغطة خارج المحدد تلغي التحديد فقط
+      }
+      if (st.tool === 'sticker') { commit({ t: 'stamp', ch: st.sticker, color: st.color, x: p[0], y: p[1], s: st.size * 9 + 40 }); pick(ops.length - 1); return; }
       if (st.tool === 'text') { write(p); return; }
       pid = e.pointerId; ink.setPointerCapture(pid);
       cur = st.tool === 'shape' ? { t: 'shape', kind: st.shape, color: st.color, size: Math.max(3, st.size), fill: st.fill, a: p, b: p } : { t: 'stroke', tool: st.tool, color: st.color, size: st.size, pts: [p] };
       show();
     };
     ink.onpointermove = e => {
+      if (dragTo(e)) return;
       if (e.pointerId !== pid || !cur) return;
       for (const ev of e.getCoalescedEvents?.() || [e]) { const p = at(ev); if (cur.t === 'shape') cur.b = p; else cur.pts.push(p); }
       show();
     };
     ink.onpointerup = ink.onpointercancel = e => {
+      if (drop(e)) return;
       if (e.pointerId !== pid) return;
       pid = null;
       const o = cur; cur = null;
       if (o && (o.t === 'stroke' || Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) > 6)) commit(o); else show();
     };
     function write(p) {
-      form('نص على الرسم', [{ k: 'text', label: 'النص', type: 'area', rows: 3, max: 200, ph: 'اكتب ما تريد إضافته' }], 'إضافة', async v => { if (v.text) commit({ t: 'text', text: v.text, x: p[0], y: p[1], s: st.size * 3 + 26, color: st.color }); });
+      form('نص على الرسم', [{ k: 'text', label: 'النص', type: 'area', rows: 3, max: 200, ph: 'اكتب ما تريد إضافته' }], 'إضافة', async v => { if (v.text) { commit({ t: 'text', text: v.text, x: p[0], y: p[1], s: st.size * 3 + 26, color: st.color, font: st.font }); pick(ops.length - 1); } });
     }
 
     // ---- الأدوات ----
@@ -184,9 +266,12 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       const colors = COLORS.map(c => html`<button class="bd-sw" data-c="${c}" aria-label="لون" aria-pressed="${c === st.color ? 'true' : 'false'}" style="--c:${c}"></button>`);
       put($('#ctx', d), html`${t === 'shape' ? html`<button class="bd-pick" id="pk">${shapeIcon(st.shape)}<span>${SHAPES.find(s => s[0] === st.shape)[1]}</span></button><button class="bd-fill" id="fl" aria-pressed="${st.fill ? 'true' : 'false'}">${st.fill ? 'مصمت' : 'إطار'}</button>` : ''}
         ${t === 'sticker' ? html`<button class="bd-pick" id="pk"><span class="bd-emo">${label(st.sticker)}</span><span>اختر ملصقاً</span></button>` : ''}
+        ${t === 'text' ? html`<div class="bd-row bd-fonts">${FONTS.map(([k, l, fam, w]) => html`<button class="bd-font" data-fn="${k}" aria-pressed="${k === st.font ? 'true' : 'false'}" style="font-family:${fam};font-weight:${w}">${l}</button>`)}</div>` : ''}
         ${t === 'eraser' || (t === 'sticker' && !st.sticker.startsWith('math:')) ? '' : html`<div class="bd-row">${colors}</div>`}<div class="bd-row">${sizes}</div>`);
-      $$('[data-c]', d).forEach(b => { b.onclick = () => { st.color = b.dataset.c; ctx(); }; });
-      $$('[data-s]', d).forEach(b => { b.onclick = () => { st.size = +b.dataset.s; ctx(); }; });
+      const on = () => (movable(ops[sel]) ? ops[sel] : null);
+      $$('[data-c]', d).forEach(b => { b.onclick = () => { st.color = b.dataset.c; const o = on(); if (o && (o.t === 'text' || o.ch.startsWith('math:'))) edit({ color: st.color }); ctx(); }; });
+      $$('[data-s]', d).forEach(b => { b.onclick = () => { st.size = +b.dataset.s; const o = on(); if (o) edit({ s: o.t === 'text' ? st.size * 3 + 26 : st.size * 9 + 40 }); ctx(); }; });
+      $$('[data-fn]', d).forEach(b => { b.onclick = async () => { st.font = b.dataset.fn; localStorage.setItem('bdFont', st.font); const o = on(); ctx(); const f = fontOf(st.font); await document.fonts?.load?.(`${f[3]} 40px ${f[2]}`, 'أبجد').catch(() => {}); if (o?.t === 'text') edit({ font: st.font }); else rebuild(); }; });
       $('#fl', d)?.addEventListener('click', () => { st.fill = !st.fill; ctx(); });
       $('#pk', d)?.addEventListener('click', () => (pop.classList.contains('hide') ? (t === 'shape' ? shapes() : stickers()) : closePop()));
     }
@@ -204,14 +289,16 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     $$('[data-t]', d).forEach(b => {
       b.onclick = () => {
         st.tool = b.dataset.t; closePop();
+        if (st.tool !== 'sticker' && st.tool !== 'text') unpick();
+        if (st.tool === 'text') { const f = fontOf(st.font); document.fonts?.load?.(`${f[3]} 40px ${f[2]}`, 'أبجد').then(() => { if (ops.some(o => o.t === 'text')) rebuild(); }, () => {}); }
         $$('[data-t]', d).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
         if (st.tool === 'shape') shapes(); else if (st.tool === 'sticker') stickers();
-        if (st.tool === 'text') toast('اضغط على الرسم حيث تريد الكتابة.');
+        if (st.tool === 'text') toast('اضغط حيث تريد الكتابة. اسحب النص لتحريكه، ومن زاويته لتكبيره.');
         ctx();
       };
     });
-    $('#un', d).onclick = () => { if (ops.length) { undone.push(ops.pop()); rebuild(); sync(); } };
-    $('#re', d).onclick = () => { if (undone.length) { ops.push(undone.pop()); rebuild(); sync(); } };
+    $('#un', d).onclick = () => { if (!ops.length) return; const o = ops.pop(); undone.push(o); if (o.was) ops.splice(o.was.i, 0, o.was.o); unpick(); rebuild(); sync(); };
+    $('#re', d).onclick = () => { if (!undone.length) return; const o = undone.pop(); if (o.was) ops.splice(o.was.i, 1); ops.push(o); unpick(); rebuild(); sync(); };
     $('#pp', d)?.addEventListener('click', () => {
       put(pop, html`<div class="bd-grid">${[...PAPERS, ...(owns('bp_paper') ? PAPERS_PRO : [])].map(([k, l]) => html`<button data-p="${k}" aria-pressed="${k === st.paper ? 'true' : 'false'}"><i class="bd-paper p-${k}"></i><span>${l}</span></button>`)}</div>${owns('bp_paper') ? '' : html`<p class="mut sm">${icon('lock', 'sm')} ورق كورنيل والهندسي والخريطة الذهنية في المتجر، حزمة «أوراق الدراسة».</p>`}`);
       pop.classList.toggle('hide');
@@ -219,7 +306,7 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     });
 
     // ---- المقاس على الشاشة ----
-    const fit = () => { const r = stage.getBoundingClientRect(), s = Math.min((r.width - 16) / W, (r.height - 16) / H); sheetEl.style.width = `${W * s}px`; sheetEl.style.height = `${H * s}px`; };
+    const fit = () => { const r = stage.getBoundingClientRect(), s = Math.min((r.width - 16) / W, (r.height - 16) / H); sheetEl.style.width = `${W * s}px`; sheetEl.style.height = `${H * s}px`; if (sel >= 0) place(); };
     const ro = new ResizeObserver(fit); ro.observe(stage);
 
     // ---- الحفظ والإغلاق ----
@@ -230,7 +317,7 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       res(await new Promise(r => out.toBlob(r, img ? 'image/jpeg' : 'image/png', .9)));
       d.close();
     };
-    $('#sv', d).onclick = () => { if (!ops.length) { toast('ارسم شيئاً أولاً.', true); return; } finish(); };
+    $('#sv', d).onclick = () => { if (!ops.some(o => o.t !== 'del')) { toast('ارسم شيئاً أولاً.', true); return; } finish(); };
     d.addEventListener('cancel', e => { if (ops.length && !done) { e.preventDefault(); leave(); } });
     d.addEventListener('click', e => { if (e.target.closest('[data-close]')) { if (ops.length) leave(); else d.close(); } });
     function leave() {

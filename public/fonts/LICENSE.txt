@@ -1,0 +1,6 @@
+خطوط النص في لوحة الرسم (الحروف العربية فقط، من Google Fonts):
+Amiri, Aref Ruqaa, Cairo, Lalezar, Reem Kufi, Tajawal
+
+All six fonts are licensed under the SIL Open Font License, Version 1.1.
+Copyright belongs to their respective authors, as listed on fonts.google.com.
+License text: https://openfontlicense.org/open-font-license-official-text/

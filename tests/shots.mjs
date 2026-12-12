@@ -187,6 +187,25 @@ await page.click('dialog.board [data-t=shape]'); await page.waitForTimeout(200);
 await page.click('dialog.board [data-sh=arrow]'); await line([[.25, .75], [.7, .62]]);
 await page.click('dialog.board [data-t=sticker]'); await page.waitForTimeout(200); await shot('board-stickers');
 await page.click('dialog.board [data-e="⭐"]'); await page.mouse.click(box.x + box.width * .78, box.y + box.height * .78);
+// 2.5: الملصق يُحدَّد بعد وضعه، ويُسحب ليتحرك، ومن زاويته يكبر، والتراجع يعيده
+{
+  const sb = () => page.locator('dialog.board .bd-sel').boundingBox(), a = await sb();
+  if (!a) errs.add('board: no selection after a sticker');
+  else {
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(a.x + a.width / 2 - 90, a.y + a.height / 2 - 120, { steps: 8 }); await page.mouse.up();
+    const b = await sb(); if (!b || Math.abs(b.x - (a.x - 90)) > 6 || Math.abs(b.y - (a.y - 120)) > 6) errs.add(`board: sticker did not move ${JSON.stringify([a, b])}`);
+    const h = await page.locator('dialog.board .bd-h').boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down(); await page.mouse.move(h.x + 60, h.y + 60, { steps: 8 }); await page.mouse.up();
+    const c = await sb(); if (!c || c.width < b.width * 1.3) errs.add(`board: sticker did not grow ${JSON.stringify([b, c])}`);
+    await page.click('dialog.board #un'); await page.click('dialog.board #un'); await page.waitForTimeout(100);
+    await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2); await page.waitForTimeout(100);
+    const back = await sb(); if (!back || Math.abs(back.x - a.x) > 6) errs.add(`board: undo did not bring the sticker back ${JSON.stringify([a, back])}`);
+  }
+  await page.click('dialog.board [data-t=text]'); await page.waitForTimeout(400);
+  if ((await page.locator('dialog.board .bd-font').count()) < 8) errs.add('board: fonts missing');
+  await page.click('dialog.board [data-fn=ruqaa]'); await page.mouse.click(box.x + box.width * .5, box.y + box.height * .4); await page.waitForSelector('dialog.sheet textarea');
+  await page.fill('dialog.sheet textarea', 'خلاصة الدرس'); await page.click('dialog.sheet button.pri'); await page.waitForTimeout(600); await shot('board-text');
+}
 await page.click('dialog.board [data-t=pen]'); await page.waitForTimeout(200); await shot('board');
 await page.click('dialog.board #sv'); await page.waitForTimeout(1200); await shot('files-draw');
 
@@ -255,6 +274,10 @@ await page.evaluate(() => localStorage.removeItem('farmView'));
 await go('#/farm'); await page.waitForSelector('.farm3d .f3-gl', { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(3500);
 console.log('farm 3d:', await page.locator('.farm3d .f3-gl').count(), 'list:', await page.locator('#fl:not(.hide)').count());
 await shot('farm-3d');
+// 2.5: مظهر السماء
+for (const k of ['sunset', 'night', 'dawn']) { await page.click(`.f3-sky [data-sky=${k}]`).catch(e => errs.add('farm sky ' + e.message.slice(0, 80))); await page.waitForTimeout(700); await shot(`farm-sky-${k}`); }
+if ((await page.evaluate(() => localStorage.getItem('farmSky'))) !== 'dawn') errs.add('farm sky not saved');
+await page.click('.f3-sky [data-sky=day]').catch(() => {}); await page.waitForTimeout(300);
 // البطاقات تتحرك مع كل إطار، فالضغط عليها من الصفحة نفسها
 const tag = n => page.evaluate(x => (document.querySelector(`.f3-tag[data-plot="${x}"]`) || document.querySelector(`[data-p="${x}"], [data-o="${x}"]`))?.click(), n);
 await tag(1);

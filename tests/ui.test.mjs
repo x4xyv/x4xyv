@@ -77,7 +77,7 @@ await admin('groups/ASK00001', G({ name: 'نادي الرياضيات', pub: tru
 
 // جلسة كاملة من الواجهة
 await visit('#/timer'); await click('#start', 1200); where = 'session'; if (!st.S.live) rec('session did not start'); await admin(`live/${uid}`, { startedAt: new Date(Date.now() - 3700e3) }, true); await sleep(1500); await click('#view [data-f]', 1800); console.log('session saved', st.S.me.totalSec, $('dialog')?.textContent.replace(/\s+/g, ' ').slice(0, 90)); $$('dialog').forEach(d => d.close());
-const routes = ['#/', '#/live', '#/tasks', '#/schedule', '#/stats', '#/stats/log', '#/stats/stars', '#/ach', '#/certs', '#/comp', '#/commit', '#/duels', '#/duels/in', '#/duels/out', '#/duels/archive', '#/duels/c/k1', '#/duels/c/k2', '#/duels/c/k3', '#/duels/new/solo/' + O2, '#/duels/bot', '#/seasons/se1', '#/seasons/se1/group', '#/seasons/se1/inst', '#/seasons/se2', '#/schools', '#/schools/sc1', '#/farm', '#/planet', '#/shop', '#/shop/color', '#/shop/sticker', '#/shop/shape', '#/shop/tool', '#/shop/perk', '#/shop/theme', '#/shop/mine', '#/tube', '#/tube/abcdefghijk', '#/exams', '#/exams/new', '#/exams/wrong', '#/exams/mine', '#/notes', '#/files', '#/files/photo', '#/files/draw', '#/people', '#/people/chats', '#/people/groups', '#/people/friends', '#/people/friends/in', '#/people/friends/out', '#/people/live', '#/people/more', '#/people/saved', '#/people/mine', '#/people/stories', '#/people/blocked', '#/people/p/pst000000001', '#/people/p/pst000000003', '#/people/tag/فيزياء', '#/people/q/ملخص', '#/people/g/PRIV0001', '#/people/g/ASK00001', '#/people/g/ABCDEFGH', '#/chat/' + pair.join('_'), '#/u/' + O2, '#/parent', '#/top', '#/top/week', '#/top/season', '#/top/stars', '#/top/schools', '#/news', '#/news/inbox', '#/me', '#/link', '#/block', '#/support', '#/admin'];
+const routes = ['#/', '#/learn', '#/compete', '#/world', '#/top/hours/groups', '#/top/hours/schools/season', '#/top/hours/provinces/all', '#/top/stars/day', '#/top/stars/groups/all', '#/live', '#/tasks', '#/schedule', '#/stats', '#/stats/log', '#/stats/stars', '#/ach', '#/certs', '#/comp', '#/commit', '#/duels', '#/duels/in', '#/duels/out', '#/duels/archive', '#/duels/c/k1', '#/duels/c/k2', '#/duels/c/k3', '#/duels/new/solo/' + O2, '#/duels/bot', '#/seasons/se1', '#/seasons/se1/group', '#/seasons/se1/inst', '#/seasons/se2', '#/schools', '#/schools/sc1', '#/farm', '#/planet', '#/shop', '#/shop/color', '#/shop/sticker', '#/shop/shape', '#/shop/tool', '#/shop/perk', '#/shop/theme', '#/shop/mine', '#/tube', '#/tube/abcdefghijk', '#/exams', '#/exams/new', '#/exams/wrong', '#/exams/mine', '#/notes', '#/files', '#/files/photo', '#/files/draw', '#/people', '#/people/chats', '#/people/groups', '#/people/friends', '#/people/friends/in', '#/people/friends/out', '#/people/live', '#/people/more', '#/people/saved', '#/people/mine', '#/people/stories', '#/people/blocked', '#/people/p/pst000000001', '#/people/p/pst000000003', '#/people/tag/فيزياء', '#/people/q/ملخص', '#/people/g/PRIV0001', '#/people/g/ASK00001', '#/people/g/ABCDEFGH', '#/chat/' + pair.join('_'), '#/u/' + O2, '#/parent', '#/top', '#/top/week', '#/top/season', '#/top/stars', '#/top/schools', '#/news', '#/news/inbox', '#/me', '#/link', '#/block', '#/support', '#/admin'];
 await visit('#/admin'); await admin('admins/' + uid, { role: 'owner', name: 'زينب', at: new Date() }); await sleep(800);
 const SKIP = /تسجيل الخروج|حذف الحساب|إيقاف الحساب|حذف المجموعة/;
 for (const h of [...routes, '#/admin/app', '#/tube/mine', '#/tube/lib', '#/tube/fav', '#/tube/history', '#/notes/f/none', '#/files/photo', '#/files/folder/nope', '#/admin/users', '#/admin/users/' + O2, '#/admin/contests', '#/admin/contests/s', '#/admin/contests/obj', '#/admin/contests/cfg', '#/admin/contests/s/se1', '#/admin/contests/s/se2', '#/admin/contests/s/se1/edit', '#/admin/contests/s/new', '#/admin/req', '#/admin/community', '#/admin/community/h', '#/admin/community/l', '#/admin/community/cfg', '#/admin/content', '#/admin/eco', '#/admin/schools', '#/admin/roles', '#/admin/log']) {
@@ -106,7 +106,82 @@ await flow('duel accept', async () => { await visit('#/duels'); if ($('[data-y]'
 await flow('post', async () => { await visit('#/people'); await click('#cmp', 600); const f = $('dialog form.pform'); must(f, 'no composer'); await submit(f, { text: 'منشور من الاختبار #تجربة' }, 2000); await until(() => $('#view').textContent.includes('منشور من الاختبار'), 40); must($('#view').textContent.includes('منشور من الاختبار'), 'post missing'); });
 await flow('react', async () => { await visit('#/people'); const b = $('.post[data-p=pst000000001] [data-r=f]'); must(b, 'no reaction button'); await click(b, 1500); must($('.post[data-p=pst000000001] [data-r=f]').getAttribute('aria-pressed') === 'true', 'not pressed'); });
 await flow('comment', async () => { await visit('#/people/p/pst000000001'); await submit($('#cf'), { t: 'تعليق من الاختبار' }, 2000); must($('#cl').textContent.includes('تعليق من الاختبار'), 'comment missing'); });
-await flow('story', async () => { await visit('#/people'); await click('#sadd', 600); const f = $('dialog form'); must(f, 'no story form'); await submit(f, { text: 'قصة من الاختبار' }, 2000); await visit('#/people/stories'); must($('#view').textContent.includes('قصة من الاختبار'), 'story missing'); });
+await flow('story', async () => { await visit('#/people'); await until(() => $('#sadd')); await click('#sadd', 600); const f = $('dialog form'); must(f, 'no story form'); await submit(f, { text: 'قصة من الاختبار' }, 2000); await visit('#/people/stories'); must($('#view').textContent.includes('قصة من الاختبار'), 'story missing'); });
 await flow('join by code', async () => { await visit('#/people/groups'); await click('#jg', 500); await submit($('dialog form'), { c: 'KEYB2345' }, 2000); must(location.hash === '#/people/g/JOIN0001', 'not in group: ' + location.hash); });
-await flow('report post', async () => { await visit('#/people/p/pst000000002'); await click('.post [data-menu]', 400); await click('dialog [data-a=report]', 500); const f = [...$$('dialog form')].pop(); must(f, 'no report form'); await submit(f, { text: 'تجربة بلاغ' }, 1500); });
+await flow('report post', async () => { await visit('#/people/p/pst000000002'); await until(() => $('.post [data-menu]')); await click('.post [data-menu]', 400); await click('dialog [data-a=report]', 500); const f = [...$$('dialog form')].pop(); must(f, 'no report form'); await submit(f, { text: 'تجربة بلاغ' }, 1500); });
+// 2.5: التنقل الجديد، والقوائم بشكل الثيم، والمادة الحالية فقط
+await flow('shell: five tabs, the bell and the top bar', async () => {
+  await visit('#/');
+  const t = $$('nav.tabs a[data-tab]').map(a => a.textContent.trim());
+  must(t.join() === 'الدراسة,التعلم,المنافسة,كوكبك,حسابي', t.join());
+  must(!$('nav.tabs .fab') && !$('nav.tabs [data-tab=news]') && !$('nav.tabs [data-tab=timer]'), 'old tabs');
+  must($('#bar .ab-bell[href="#/news"]'), 'bell');
+  must(await until(() => $('#abme').textContent.includes('@zainab_t')), 'handle ' + $('#abme').textContent);
+  must($('#abme').textContent.includes(st.S.me.name) && $('#abme .av'), 'name ' + $('#abme').textContent);
+  must(!$('#view a.tile[href="#/live"]') && $('#view a.tile[href="#/tasks"]'), 'home tiles');
+  await visit('#/news'); must($('#bar .ab-bell').hasAttribute('aria-current'), 'bell current');
+});
+await flow('hubs list their sections', async () => {
+  const L = async (h, want) => { await visit(h); const got = $$('#view a.tile').map(a => a.getAttribute('href')).join(); must(got === want, h + ' ' + got); };
+  await L('#/learn', '#/tube,#/exams,#/notes,#/files');
+  await L('#/compete', '#/top,#/duels,#/schools,#/ach,#/certs');
+  must($('#view').textContent.includes('المؤسسات') && !$('#view').textContent.includes('المدارس'), 'renamed');
+  await L('#/world', '#/farm,#/planet,#/shop,#/people');
+  must($('#view h1').textContent === 'كوكبك' && $('nav.tabs [data-tab=world]').hasAttribute('aria-current'), 'world');
+  await visit('#/top'); must($('nav.tabs [data-tab=compete]').hasAttribute('aria-current'), 'top under compete');
+  await visit('#/tube'); must($('nav.tabs [data-tab=learn]').hasAttribute('aria-current'), 'tube under learn');
+});
+await flow('studying now: a green dot on each avatar', async () => {
+  await admin(`live/${O2}`, { uid: O2, name: 'أحمد', avatar: '🦊', subject: 'الكيمياء', mode: 'timer', focus: 'normal', planSec: 3600, workMin: 0, breakMin: 0, startedAt: new Date(), sid: 'abcdefabcdef', pub: true, pausedAt: null, pausedMs: 0 });
+  await visit('#/'); must(await until(() => $('#now .now-r .on-dot')), 'home dot');
+  await visit('#/live'); must(await until(() => $('#view .li .avw .on-dot')), 'live dot');
+});
+await flow('themed pickers replace the native lists', async () => {
+  await visit('#/me'); const sel = $('#view select[data-snd]'); must(sel && sel.classList.contains('fx'), 'not enhanced');
+  const b = sel.previousElementSibling; must(b?.classList.contains('pick') && b.textContent.includes(sel.options[sel.selectedIndex].textContent.trim()), 'button');
+  await click(b, 300); const ks = $$('dialog[open] .pk'); must(ks.length === sel.options.length, 'options ' + ks.length);
+  const k = ks.find(x => x.getAttribute('aria-selected') !== 'true'), want = sel.options[+k.dataset.i].value; await click(k, 900);
+  must(sel.value === want && !$('dialog[open] .pk') && b.textContent.includes(sel.options[sel.selectedIndex].textContent.trim()), 'not chosen');
+  must(await until(() => st.S.priv?.settings?.[sel.dataset.snd] === want), 'not saved');
+  sel.value = sel.options[0].value; must(b.textContent.includes(sel.options[0].textContent.trim()), 'value set by code');
+});
+await flow('leaderboards: the same branches in hours and in stars', async () => {
+  const W = Math.floor((day + 6) / 7), B = (k, rows, o = {}) => admin('boards/' + k, { rows, day, week: W, season: 's1', at: new Date(), ...o });
+  const TB = 'اليوم,الأسبوع,الموسم,كل الوقت,المجاميع,المؤسسات,المحافظات', tabs = () => $$('#view .seg a').map(a => a.textContent.trim()).join();
+  await B('groups_hours_week', [{ id: 'PRIV0001', name: 'مذاكرة الفيزياء', pub: false, n: 2, lead: 'زينب', leadId: uid, school: 'ثانوية النور', v: 7200 }, { id: 'G2', name: 'نادي الرياضيات', pub: true, n: 3, lead: 'أحمد', leadId: O2, school: '', v: 3600 }]);
+  let t = await visit('#/top/hours/groups'); must(tabs() === TB, tabs());
+  const p1 = () => $('#view .lb-p.p1 .lb-nm')?.textContent.trim(), me1 = () => $('#view .lb-p.mine .lb-nm')?.textContent.trim();
+  must(p1() === 'مذاكرة الفيزياء' && t.includes('القائد زينب') && t.includes('ثانوية النور') && t.includes('يُحدَّث كل بضع دقائق'), t.slice(0, 300));
+  must($('#view .lb-per [aria-pressed=true]')?.textContent.includes('هذا الأسبوع') && $('#view .lb-p.mine'), 'period or mine');
+  await B('provinces_stars_all', [{ id: 'البصرة', name: 'البصرة', n: 4, v: 900 }, { id: 'بغداد', name: 'بغداد', n: 5, v: 700 }]);
+  t = await visit('#/top/stars/provinces/all'); must(tabs() === TB && p1() === 'البصرة' && me1() === 'بغداد', t.slice(0, 300));
+  await B('students_stars_week', [{ id: O2, name: 'أحمد', avatar: '🦊', province: 'بغداد', grade: 'السادس الإعدادي', v: 300 }, { id: uid, name: st.S.me.name, avatar: '🦉', province: 'بغداد', grade: 'السادس الإعدادي', v: 120 }]);
+  t = await visit('#/top/stars/week'); must(p1() === 'أحمد' && me1() === st.S.me.name, t.slice(0, 300));
+  await B('students_stars_day', [{ id: O2, name: 'أحمد', v: 5 }], { day: day - 1 });
+  t = await visit('#/top/stars/day'); must(t.includes('لم يُحدَّث هذا الترتيب') && !t.includes('أحمد'), 'stale ' + t.slice(0, 200));
+  t = await visit('#/top/stars/all'); must(t.includes(st.S.me.name), 'balance fallback ' + t.slice(0, 200));
+  t = await visit('#/top/stars/schools/season'); must(t.includes('القائمة فارغة'), 'empty board');
+  t = await visit('#/top/week'); must(tabs() === TB && $('#view .seg a[aria-current]').textContent.trim() === 'الأسبوع', 'old link');
+});
+await flow('reports: who, what, the content itself and a direct link', async () => {
+  await admin('posts/pst000000099', { uid: O2, name: 'أحمد', avatar: '🦊', color: 'default', kind: 'note', text: 'منشور للاختبار', img: '', desc: '', tags: [], words: [], rx: { f: 0, c: 0, s: 0 }, nc: 0, lc: '', at: new Date() });
+  await admin('reports/r3', { by: uid, target: O2, targetName: 'أحمد', kind: 'محتوى غير مناسب', ref: 'posts/pst000000099', text: 'سبب البلاغ', status: 'new', at: new Date(), notified: true });
+  await admin('reports/r4', { by: uid, target: O2, targetName: 'أحمد', kind: 'إساءة', ref: '', text: 'رسالة مسيئة', status: 'new', at: new Date(Date.now() - 6e4), notified: true });
+  await visit('#/admin/community/r'); must(await until(() => $('#view .rp-c[data-id=r3]')), 'no card ' + $('#view').textContent.slice(0, 200));
+  const c = () => $('#view .rp-c[data-id=r3]');
+  must(c().textContent.includes('المُبلَّغ عنه') && c().textContent.includes('أحمد') && c().textContent.includes('المُبلِّغ') && c().textContent.includes(st.S.me.name) && c().textContent.includes('سبب البلاغ'), c().textContent);
+  must(await until(() => c().querySelector('.rp-prev') && !c().querySelector('.rp-prev .sk')) && c().querySelector('.rp-prev').textContent.includes('منشور للاختبار'), 'preview ' + c().querySelector('.rp-prev')?.textContent);
+  must(/بلاغات جديدة عن هذا الحساب/.test(c().textContent), 'count');
+  await click('#view [data-rx=r4]', 1200); must(await until(() => !$('#view [data-rx=r4]')), 'not dismissed');
+  await click('#view [data-f=dismissed]', 300); must($('#view .rp-c[data-id=r4]') && !$('#view .rp-c[data-id=r3]'), 'filter');
+  await visit('#/admin/community/r/r3'); must(await until(() => $('dialog[open] [data-a=done]')), 'direct link did not open the review');
+  await click('dialog[open] [data-a=done]', 1200); must(await until(() => !$('dialog[open] [data-a=done]')), 'not closed');
+  await visit('#/admin/community/r'); await click('#view [data-f=done]', 300); must($('#view .rp-c[data-id=r3]')?.textContent.includes('عولج'), 'done');
+});
+await flow('subject: the current one and «مادة أخرى»', async () => {
+  if (st.S.live) { const O = await import(PUB + '/js/ops.js'); await O.cancelSession(uid).catch(() => {}); await sleep(800); }
+  await visit('#/timer'); must($('.subj-now') && !$('#view [data-s]'), 'all subjects shown');
+  await click('#subj', 300); const b = $$('dialog[open] [data-s]').find(x => x.getAttribute('aria-pressed') !== 'true'); must(b, 'no list'); const s = b.dataset.s; await click(b, 300);
+  must($('.subj-now').textContent.includes(s) && !$('dialog[open] [data-s]'), 'not picked');
+});
 console.log('\nerrors:', errs.length); errs.forEach(e => console.log('-', e[0], '::', e[1])); process.exit(0);
