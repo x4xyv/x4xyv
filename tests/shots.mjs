@@ -22,7 +22,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 const page = await ctx.newPage();
 let where = 'start';
 page.on('pageerror', e => errs.add(`${where} EXC ${e.message}`.slice(0, 400)));
-page.on('console', m => { if (m.type() === 'error' && !/GrpcConnection|youtube|ERR_NAME|net::/.test(m.text())) errs.add(`${where} ${m.text()}`.slice(0, 400)); });
+page.on('console', m => { if (m.type() === 'error' && !/GrpcConnection|youtube|ERR_NAME|net::|Permissions policy violation: compute-pressure/.test(m.text())) errs.add(`${where} ${m.text()}`.slice(0, 400)); });
 const shot = (n, full = false) => page.screenshot({ path: `${OUT}/${n}.png`, fullPage: full });
 const settle = () => page.waitForFunction(() => document.querySelector('nav.tabs') && !document.querySelector('#view .sk'), null, { timeout: 30000 }).then(() => page.waitForTimeout(500));
 

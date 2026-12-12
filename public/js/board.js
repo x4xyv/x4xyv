@@ -289,7 +289,8 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
     $$('[data-t]', d).forEach(b => {
       b.onclick = () => {
         st.tool = b.dataset.t; closePop();
-        if (st.tool !== 'sticker' && st.tool !== 'text') unpick();
+        // يبقى التحديد إن كان من نوع الأداة الجديدة: نص مع أداة النص وملصق مع الملصقات
+        if (ops[sel]?.t !== { sticker: 'stamp', text: 'text' }[st.tool]) unpick();
         if (st.tool === 'text') { const f = fontOf(st.font); document.fonts?.load?.(`${f[3]} 40px ${f[2]}`, 'أبجد').then(() => { if (ops.some(o => o.t === 'text')) rebuild(); }, () => {}); }
         $$('[data-t]', d).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
         if (st.tool === 'shape') shapes(); else if (st.tool === 'sticker') stickers();
