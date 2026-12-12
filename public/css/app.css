@@ -813,10 +813,13 @@ div.lb-p, div.li { color: inherit; }
 .bd-sheet { position: relative; }
 .bd-sel { position: absolute; border: 2px dashed #1769C2; border-radius: 10px; background: rgba(23, 105, 194, .06); touch-action: none; cursor: move; z-index: 2; }
 .bd-sel.hide { display: none; }
-.bd-sel button { position: absolute; top: -18px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 0; background: #1769C2; color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
-.bd-sel .bd-sx { left: -18px; background: #C23A48; } .bd-sel .bd-se { left: 22px; } .bd-sel .bd-se[hidden] { display: none; }
+.bd-sel button { position: absolute; top: -44px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 0; background: #1769C2; color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.bd-sel .bd-sx { left: -6px; background: #C23A48; } .bd-sel .bd-se { left: 34px; } .bd-sel .bd-se[hidden] { display: none; }
+.bd-sel.low button { top: auto; bottom: -44px; }
 .bd-h { position: absolute; right: -14px; bottom: -14px; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 3px solid #1769C2; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); cursor: nwse-resize; touch-action: none; }
-.bd-fonts { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; } .bd-fonts::-webkit-scrollbar { display: none; }
+/* صف الخطوط أعرض من الشاشة: يتمرر داخلها ولا يوسّع اللوح */
+.bd-tools > * { min-width: 0; }
+.bd-fonts { width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; } .bd-fonts::-webkit-scrollbar { display: none; }
 .bd-font { flex: none; min-height: 40px; padding: 4px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--s1); color: var(--ink); font-size: 1.05rem; }
 .bd-font[aria-pressed=true] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 16%, var(--s1)); }
 /* مظهر سماء المزرعة: صباح، غروب، ليل، فجر */

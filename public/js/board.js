@@ -177,6 +177,8 @@ export function board({ title = 'رسم جديد', bg = null } = {}) {
       const b = bbox(o), k = sheetEl.clientWidth / W, pad = 10;
       Object.assign(selEl.style, { left: `${(b.x - pad) * k}px`, top: `${(b.y - pad) * k}px`, width: `${(b.w + pad * 2) * k}px`, height: `${(b.h + pad * 2) * k}px` });
       $('.bd-se', selEl).hidden = o.t !== 'text';
+      // الزران فوق الإطار حتى لا يغطيا نصاً صغيراً، وتحته إن كان الإطار عند حافة اللوح العليا
+      selEl.classList.toggle('low', (b.y - pad) * k < 46);
       selEl.classList.remove('hide');
     }
     const pick = i => { sel = i; place(); };
