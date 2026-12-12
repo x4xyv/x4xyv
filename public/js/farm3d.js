@@ -70,13 +70,17 @@ export function createFarm(host, { onPlot, reduce = false } = {}) {
   sun.shadow.bias = -0.0006;
   scene.add(sun);
 
-  // نجوم الليل والفجر: نقاط على قبة بعيدة لا يحجبها الضباب
-  const starGeo = new T.BufferGeometry(), sp = [];
-  for (let i = 0, r2 = rng(777); i < 700; i++) { const a = r2() * Math.PI * 2, e = 0.08 + r2() * 1.25, R0 = 190; sp.push(R0 * Math.cos(e) * Math.cos(a), R0 * Math.sin(e), R0 * Math.cos(e) * Math.sin(a)); }
-  starGeo.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
-  const starMat = new T.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-  const stars = new T.Points(starGeo, starMat); stars.visible = false; scene.add(stars);
-  geos.set('stars', starGeo); mats.set('stars', starMat);
+  // نجوم الليل والفجر: حبات صغيرة على قبة بعيدة لا يحجبها الضباب.
+  // نسخة three.js المختصرة بلا Points، فهي مجسمات صغيرة مكررة في رسمة واحدة
+  const starMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const stars = new T.InstancedMesh(G('star', () => new T.IcosahedronGeometry(0.3, 0)), starMat, 700), so = new T.Object3D();
+  for (let i = 0, r2 = rng(777); i < 700; i++) {
+    const a = r2() * Math.PI * 2, e = 0.08 + r2() * 1.25, R0 = 190;
+    so.position.set(R0 * Math.cos(e) * Math.cos(a), R0 * Math.sin(e), R0 * Math.cos(e) * Math.sin(a)); so.scale.setScalar(0.7 + r2() * 0.6); so.updateMatrix();
+    stars.setMatrixAt(i, so.matrix);
+  }
+  stars.frustumCulled = false; stars.visible = false; scene.add(stars);
+  mats.set('stars', starMat);
 
   // ---- الأرض والماء ----
   const sea = mesh(G('sea', () => new T.CircleGeometry(220, 48)), M(C.sea), 0, -0.7, 0, false);
