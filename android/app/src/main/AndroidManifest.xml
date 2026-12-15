@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- منبّه نهاية الجلسة في وقته والهاتف نائم. بقية أذونات الإشعارات تأتي من إضافات Capacitor -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- التركيز العميق: يطلب استثناء مدار من تحسين البطارية حتى لا يوقف الهاتف خدمة الحجب أثناء الجلسة -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- برامج فتح PDF، والتطبيقات المثبتة ليختار الطالب ما يحجبه في التركيز العميق -->
     <queries>

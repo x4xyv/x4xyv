@@ -8,6 +8,7 @@ import { parseYT } from './tube.js';
 import { questionForm } from './exams.js';
 import { OPS } from './stats.js';
 import { appPanel, botPanel, BOT } from './control.js';
+import { editing, toggleEditing, fabShown, setFab } from '../labels.js';
 import { contestsPanel } from './admin-contests.js';
 import { communityPanel } from './admin-community.js';
 
@@ -17,7 +18,7 @@ const boss = () => ['owner', 'admin', 'dev', 'mod'].includes(S.role), mod = () =
 // المواسم والمواجهات: المالك والمدير ومن فوّضه المالك بدور «المواسم والتحديات»
 const seasonsRole = () => ['owner', 'admin', 'seasons'].includes(S.role);
 // [المسار، الأيقونة، العنوان، الوصف، من يراه]
-const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['contests', 'swords', 'إدارة التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', seasonsRole], ['community', 'users', 'إشراف المجتمع', 'البلاغات والمحتوى وتقييد النشر', mod], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['log', 'list', 'السجل', 'كل عملية إدارية ومن نفذها', boss]];
+const TABS = [['app', 'sliders', 'التحكم بالتطبيق', 'الأقسام والصيانة ويوتيوب', boss], ['bot', 'tg', 'التحكم بالبوت', 'التحديات والنصوص والإذاعة', boss], ['users', 'users', 'الطلاب', 'بحث ونجوم وإنذارات وإيقاف', mod], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', mod], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', () => editor() || S.role === 'exams'], ['eco', 'star', 'الاقتصاد والموسم', 'الموسم والهدايا والأسعار', boss], ['contests', 'swords', 'إدارة التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', seasonsRole], ['community', 'users', 'إشراف المجتمع', 'البلاغات والمحتوى وتقييد النشر', mod], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', boss], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', boss], ['stats', 'chart', 'الإحصائيات', 'الطلاب والدراسة والمجتمع والبوت', boss], ['labels', 'pen', 'أسماء الواجهة', 'تعديل أي اسم في التطبيق واسترجاعه', () => S.role === 'owner'], ['log', 'list', 'سجل عمليات المالك', 'كل عملية إدارية ومن نفذها ومتى', boss]];
 const C = n => collection(db, n), rows = s => s.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data({ serverTimestamps: 'estimate' }) }));
 const logRow = (act, target = '', detail = '') => ({ by: S.uid, byName: S.me.name, act, target, detail: String(detail).slice(0, 500), at: serverTimestamp() });
 const log = (...a) => addDoc(C('adminLog'), logRow(...a));
@@ -35,19 +36,44 @@ export default async function (root, [tab, a, b, d], ctx) {
   await again();
 }
 
+// مجموعات اللوحة: [العنوان، [[الرابط، الأيقونة، الاسم، الوصف، كلمات البحث]]]. يظهر لكل دور ما يحق له وحده
+const GROUPS = () => [
+  ['الطلاب والحسابات', [['users', 'users', 'الطلاب', 'بحث، نجوم مع السبب، إنذار، حظر', 'مستخدم حساب حظر ايقاف نجوم خصم اضافة'], ['roles', 'shield', 'الفريق', 'أدوار فريق الإدارة', 'مشرف مدير ادوار'], ['schools', 'school', 'المؤسسات', 'المدارس والكليات وسعتها', 'مدرسة كلية']]],
+  ['المجتمع والبلاغات', [['community', 'users', 'إشراف المجتمع', 'المنشورات والبلاغات والكلمات والحسابات الجديدة', 'منشور تعليق قصة مجموعة بلاغ كلمات مسيئة'], ['req', 'chat', 'الطلبات', 'الدعم والبلاغات والإجازات', 'دعم اجازة تذكرة'], ['content', 'video', 'المحتوى', 'تبليغات ومحاضرات وأسئلة', 'اعلان محاضرة سؤال مكتبة']]],
+  ['المنافسة والمتجر', [['contests', 'swords', 'التحديات والمواسم', 'المواجهات والمواسم والنتائج والجوائز', 'موسم مواجهة جائزة'], ['eco', 'star', 'المتجر والأسعار', 'الموسم والهدايا وأسعار المتجر', 'سعر متجر هدية رمز']]],
+  ['الإشعارات والرسائل', [['bot/send', 'send', 'إذاعة وإشعار جماعي', 'رسالة لتيليغرام أو إشعار لكل الطلاب', 'اذاعة رسالة جماعية اشعار للجميع'], ['content', 'bell', 'تبليغات التطبيق', 'تبليغ يظهر في التطبيق ويُرسل لتيليغرام', 'تبليغ خبر فعالية']]],
+  ['التطبيق', [['app', 'sliders', 'إعدادات التطبيق', 'الأقسام والصيانة ويوتيوب', 'صيانة قسم اخفاء يوتيوب مفتاح'], ['labels', 'pen', 'أسماء الواجهة', 'تعديل أي اسم في التطبيق واسترجاعه', 'اسم زر عنوان تعديل']]],
+  ['البوت', BOT.map(([k, i, t, h]) => [`bot/${k}`, i, t, h, 'بوت تيليغرام'])],
+  ['المتابعة', [['stats', 'chart', 'الإحصائيات', 'الطلاب والدراسة والمجتمع والبوت', 'ارقام عدد احصاء'], ['log', 'list', 'سجل عمليات المالك', 'كل عملية إدارية ومن نفذها ومتى', 'سجل عملية']]],
+];
+const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '');
+
 // كل رقم يُطلب وحده، فإن تعذر واحد ظهرت الباقية
 function overview(root, tabs, { alive, off }) {
   const n = q => getCountFromServer(q).then(r => r.data().count), fresh = k => n(query(C(k), where('status', '==', 'new'))), d = today();
-  const total = k => getAggregateFromServer(C('profiles'), { v: sum(k) }).then(r => r.data().v);
-  const ST = mod() ? [['طالب', () => n(C('profiles'))], ['درسوا اليوم', () => n(query(C('profiles'), where('dayNum', '==', d)))], ['يدرسون الآن', () => n(query(C('live'), where('pub', '==', true)))], ['مؤسسة', () => n(C('schools'))], ['مجموع الدراسة', () => total('totalSec'), hm], ['نجوم متداولة', () => total('stars')]] : [];
+  const ST = mod() ? [['طالب', () => n(C('profiles'))], ['درسوا اليوم', () => n(query(C('profiles'), where('dayNum', '==', d)))], ['يدرسون الآن', () => n(query(C('live'), where('pub', '==', true)))]] : [];
   const RQ = mod() ? [['الدعم', 'tickets'], ['البلاغات', 'reports'], ['الإجازات', 'leaves']] : [];
-  put(root, html`${back('#/me', 'حسابي')}${head('لوحة الإدارة', `دورك: ${ROLE[S.role]}`)}<div class="stack lg">${ST.length ? html`<section class="card"><div class="stats">${ST.map(([t], i) => html`<div class="stat"><b class="n" data-n="${i}">…</b><span>${t}</span></div>`)}</div></section>
-    <a class="card row sb" href="#/admin/req" style="color:inherit;text-decoration:none"><b>تنتظر الرد</b><span class="row">${RQ.map(([t], i) => html`<span class="tag" data-r="${i}">${t} …</span>`)}</span></a>` : ''}
-    <div class="hub">${tabs.map(([k, i, t, h], x) => html`<a class="c${x % 4 + 1}" href="#/admin/${k}"><span class="bi">${icon(i)}</span><span class="grow"><b>${t}</b><small ${k === 'bot' ? 'id=bl' : ''}>${h}</small></span>${icon('go', 'sm')}</a>`)}</div></div>`);
+  const can = new Set(tabs.map(t => t[0]));
+  const groups = GROUPS().map(([g, items]) => [g, items.filter(([k]) => can.has(k.split('/')[0]))]).filter(([, v]) => v.length);
+  put(root, html`${back('#/me', 'حسابي')}${head('لوحة الإدارة', `دورك: ${ROLE[S.role]}`)}<div class="stack lg adm">
+    <label class="adm-q">${icon('search', 'sm')}<input type="search" id="aq" placeholder="ابحث في اللوحة: حظر، صيانة، إذاعة، سعر…" aria-label="بحث في لوحة الإدارة"></label>
+    ${ST.length ? html`<section class="card adm-top"><div class="stats">${ST.map(([t], i) => html`<div class="stat"><b class="n" data-n="${i}">…</b><span>${t}</span></div>`)}</div>
+      <a class="row sb adm-wait" href="#/admin/req"><b>تنتظر الرد</b><span class="row">${RQ.map(([t], i) => html`<span class="tag" data-r="${i}">${t} …</span>`)}</span></a></section>` : ''}
+    ${groups.map(([g, items]) => html`<section class="adm-g" data-g><h2>${g}</h2><div class="adm-grid">${items.map(([k, i, t, h, kw]) => html`<a href="#/admin/${k}" data-s="${norm(`${t} ${h} ${kw} ${g}`)}"><span class="bi">${icon(i)}</span><span class="grow"><b>${t}</b><small ${k === 'bot/sys' ? 'id=bl' : ''}>${h}</small></span></a>`)}</div></section>`)}
+    <p class="mut adm-none" hidden>لا شيء بهذا الاسم في اللوحة.</p>
+    ${S.role === 'owner' ? html`<label class="chk"><input type="checkbox" id="fab" ${fabShown() ? 'checked' : ''}><span>إظهار زر «تعديل» العائم لتغيير الأسماء أثناء التصفح</span></label>` : ''}</div>`);
+  $('#aq', root).oninput = e => {
+    const q = norm(e.target.value.trim()).split(/\s+/).filter(Boolean);
+    let any = false;
+    $$('[data-g]', root).forEach(g => { let k = 0; $$('[data-s]', g).forEach(a => { const hit = q.every(w => a.dataset.s.includes(w)); a.hidden = !hit; k += hit; }); g.hidden = !k; any ||= k > 0; });
+    $('.adm-top', root)?.toggleAttribute('hidden', q.length > 0);
+    $('.adm-none', root).hidden = any;
+  };
+  $('#fab', root)?.addEventListener('change', e => setFab(e.target.checked));
   const set = (q, v) => { const e = alive() && $(q, root); if (e) e.textContent = v; return e; };
   ST.forEach(([, get, show = num], i) => get().then(v => set(`[data-n="${i}"]`, show(v))).catch(e => { console.warn('admin', i, e.code); set(`[data-n="${i}"]`, '—'); }));
   RQ.forEach(([t, k], i) => fresh(k).then(v => set(`[data-r="${i}"]`, `${t} ${num(v)}`)?.classList.toggle(k === 'reports' ? 'b' : 'g', v > 0)).catch(() => set(`[data-r="${i}"]`, `${t} —`)));
-  const beat = () => set('#bl', S.bot?.beat ? (botOnline() ? 'متصل الآن' : `غير متصل، آخر اتصال ${ago(S.bot.beat)}`) : 'لم يتصل بعد');
+  const beat = () => set('#bl', S.bot?.beat ? (botOnline() ? 'البوت متصل الآن' : `البوت غير متصل، آخر اتصال ${ago(S.bot.beat)}`) : 'لم يتصل بعد');
   beat(); off(on('bot', beat));
 }
 
@@ -137,6 +163,37 @@ const P = {
     $$('[data-x]', c).forEach(b => { b.onclick = async () => { if (await ask('إزالة من الفريق؟', 'يفقد صلاحياته فوراً.', 'إزالة', true) && await busy(b, async () => { await deleteDoc(doc(db, 'admins', b.dataset.x)); await log('إزالة عضو', b.dataset.x); })) again(); }; });
   },
 
+  async stats(c, _a, { alive }) {
+    const n = q => getCountFromServer(q).then(r => r.data().count), total = (k, q = C('profiles')) => getAggregateFromServer(q, { v: sum(k) }).then(r => r.data().v), d = today();
+    const week = Timestamp.fromMillis(Date.now() - 7 * 864e5), day1 = Timestamp.fromMillis(Date.now() - 864e5);
+    const G = [
+      ['الطلاب', [['كل الطلاب', () => n(C('profiles'))], ['حسابات جديدة هذا الأسبوع', () => n(query(C('profiles'), where('createdAt', '>=', week)))], ['درسوا اليوم', () => n(query(C('profiles'), where('dayNum', '==', d)))], ['يدرسون الآن', () => n(query(C('live'), where('pub', '==', true)))], ['موقوفون', () => n(query(C('profiles'), where('banned', '==', true)))]]],
+      ['الدراسة', [['ساعات اليوم', () => total('daySec', query(C('profiles'), where('dayNum', '==', d))), hm], ['كل الساعات', () => total('totalSec'), hm], ['النجوم المتداولة', () => total('stars')], ['المؤسسات', () => n(C('schools'))]]],
+      ['المجتمع', [['منشورات آخر 24 ساعة', () => n(query(C('posts'), where('createdAt', '>=', day1)))], ['بلاغات جديدة', () => n(query(C('reports'), where('status', '==', 'new')))], ['رسائل دعم جديدة', () => n(query(C('tickets'), where('status', '==', 'new')))]]],
+    ];
+    put(c, html`<div class="stack lg">${G.map(([g, v], gi) => html`<section class="card stack"><h2>${g}</h2><div class="stats">${v.map(([t], i) => html`<div class="stat"><b class="n" data-n="${gi}-${i}">…</b><span>${t}</span></div>`)}</div></section>`)}
+      <section class="card stack"><h2>البوت</h2><p class="mut">${S.bot?.beat ? (botOnline() ? 'متصل الآن.' : `غير متصل، آخر اتصال ${ago(S.bot.beat)}.`) : 'لم يتصل بعد.'} الأرقام التفصيلية في <a href="#/admin/bot/stats">إحصائيات البوت</a>.</p></section></div>`);
+    G.forEach(([, v], gi) => v.forEach(([, get, show = num], i) => get().then(x => { const e = alive() && $(`[data-n="${gi}-${i}"]`, c); if (e) e.textContent = show(x || 0); }).catch(() => { const e = alive() && $(`[data-n="${gi}-${i}"]`, c); if (e) e.textContent = '—'; })));
+  },
+
+  async labels(c, _a, { alive, again }) {
+    const s = await getDoc(doc(db, 'config', 'labels')).catch(() => null);
+    if (!alive()) return;
+    const m = s?.data()?.map || {}, e = Object.entries(m);
+    put(c, html`<div class="stack lg"><section class="card stack"><h2>تعديل الأسماء أثناء التصفح</h2>
+      <p class="mut">شغّل وضع التعديل، ثم تنقّل في التطبيق واضغط أي زر أو عنوان لتغيير اسمه. يتغير الاسم في كل مكان يظهر فيه، وعند كل الطلاب.</p>
+      <button class="btn pri block" id="ed">${icon('pen', 'sm')}${editing() ? 'إنهاء وضع التعديل' : 'شغّل وضع التعديل'}</button></section>
+      <section class="card"><div class="row sb"><h2>الأسماء المعدّلة</h2><span class="mut sm n">${e.length}/400</span></div>
+      ${e.length ? e.map(([k, v]) => html`<div class="li"><span class="grow"><b>${v}</b><small>الأصلي: ${k}</small></span><button class="btn s" data-k="${k}">استرجاع الأصلي</button></div>`) : html`<p class="mut">لم يُعدَّل أي اسم بعد.</p>`}</section></div>`);
+    $('#ed', c).onclick = () => { toggleEditing(); if (editing()) history.back(); else again(); };
+    $$('[data-k]', c).forEach(b => { b.onclick = async () => {
+      const k = b.dataset.k;
+      if (!(await ask('استرجاع الاسم الأصلي؟', `«${m[k]}» يعود «${k}».`, 'استرجاع'))) return;
+      const next = { ...m }; delete next[k];
+      if (await busy(b, async () => { await setDoc(doc(db, 'config', 'labels'), { map: next, by: S.uid, at: serverTimestamp() }); await log('استرجاع اسم', 'labels', `${m[k]} ← ${k}`); })) again();
+    }; });
+  },
+
   async log(c, _a, { alive }) {
     const v = rows(await getDocs(query(C('adminLog'), orderBy('at', 'desc'), limit(150))));
     if (alive()) put(c, v.length ? html`<div class="card">${v.map(x => html`<div class="li"><span class="grow"><b>${x.act}</b><small>${dots(x.byName, x.detail)}</small></span><small>${ago(x.at)}</small></div>`)}</div>` : empty('list', 'السجل فارغ', 'تظهر هنا كل عملية إدارية.'));
@@ -151,8 +208,9 @@ async function userPage(c, uid, alive, again) {
     <div class="row">${boss() ? html`<button class="btn" id="st">تعديل النجوم</button><button class="btn" id="nm">تعديل الاسم والنبذة</button>` : ''}<button class="btn" id="wr">إنذار</button>${boss() ? html`<button class="btn ${p.banned ? '' : 'danger'}" id="bn">${p.banned ? 'رفع الإيقاف' : 'إيقاف الحساب'}</button>` : ''}</div></section>
     <div class="g2"><section class="card"><h2>الإنذارات</h2>${w.map(x => html`<div class="li"><span class="grow"><b>${x.kind}</b><small>${x.reason}${x.appeal ? `. الاعتراض: ${x.appeal}` : ''}</small></span><button class="btn s" data-w="${x.id}">إلغاء</button></div>`)}${w.length ? '' : html`<p class="mut">لا إنذارات.</p>`}</section><section class="card"><h2>آخر حركات النجوم</h2>${l.map(x => html`<div class="li"><span class="grow">${OPS[x.t] || x.t}<small>${ago(x.at)}</small></span><b class="n ltr ${x.d > 0 ? 'ok' : 'badc'}">${x.d > 0 ? '+' : ''}${x.d}</b></div>`)}</section></div>
     <section class="card"><h2>آخر الجلسات</h2>${ses.map(x => html`<div class="li"><span class="grow">${x.subject}<small>${ago(x.endedAt)}</small></span><b class="n">${hm(x.sec)}</b></div>`)}</section></div>`);
-  $('#st', c)?.addEventListener('click', () => form('تعديل النجوم', [{ k: 'd', label: 'المقدار', type: 'number', min: -1000000, max: 1000000, val: 10, hint: 'سالب للخصم.' }, { k: 'r', label: 'السبب', max: 60 }], 'تطبيق', async v => {
+  $('#st', c)?.addEventListener('click', () => form('تعديل النجوم', [{ k: 'd', label: 'المقدار', type: 'number', min: -1000000, max: 1000000, val: 10, hint: 'سالب للخصم.' }, { k: 'r', label: 'السبب', min: 3, max: 60, hint: 'يصل إلى الطالب مع الإشعار، ويُسجَّل في سجل عمليات المالك.' }], 'تطبيق', async v => {
     const cur = (await getDoc(R.profile(uid))).data().stars, after = Math.max(0, cur + Math.round(v.d)), d = after - cur; if (!d) throw new OpError('لا تغيير في الرصيد.');
+    if (d < 0 && !(await ask('خصم نجوم؟', `يُخصم ${stars(-d)} من ${p.name} (رصيده ${stars(cur)}). السبب: ${v.r}`, 'خصم', true))) throw new OpError('لم يُخصم شيء.');
     const b = writeBatch(db); b.update(R.profile(uid), { stars: after }); b.set(doc(R.subs(uid, 'ledger')), { t: 'admin', ref: v.r, d, after, at: serverTimestamp() });
     inbox(b, uid, d > 0 ? `أُضيفت لك ${stars(d)}` : `خُصمت منك ${stars(-d)}`, v.r, 'star', '#/stats'); b.set(doc(C('adminLog')), logRow('تعديل نجوم', uid, `${p.name}: ${d}. ${v.r}`)); await b.commit(); again();
   }));

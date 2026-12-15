@@ -8,9 +8,53 @@ export const AMBIENT = [
   { id: 'snd_waves', name: 'موج البحر', desc: 'موج يأتي ويذهب ببطء، يساعد على تنظيم النفَس.' },
   { id: 'snd_fire', name: 'موقد دافئ', desc: 'طقطقة حطب وهدير نار منخفض.' },
 ];
-export const canPlay = id => id === 'calm' || owns(id);
+export const canPlay = id => id === 'calm' || isMine(id) || owns(id);
 
-let ctx = null, master = null, cur = '', stopFns = [], previewT = 0, isPreview = false;
+// أصوات الطالب من هاتفه: كل ملف يُحفظ على الجهاز نفسه (IndexedDB) ولا يُرفع إلى أي مكان،
+// وقائمتها (المعرّف والاسم) في localStorage. المعرّف يبدأ بـ u: ليتميز عن أصوات التطبيق.
+const LKEY = 'madar.sounds';
+export const isMine = id => typeof id === 'string' && id.startsWith('u:');
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open('madar-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idbDo = async (mode, fn) => { const d = await idb(); return new Promise((ok, no) => { const q = fn(d.transaction('f', mode).objectStore('f')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
+/** أصوات الطالب المحفوظة: [{ id, name }] */
+export function mySounds() {
+  try {
+    const l = JSON.parse(localStorage.getItem(LKEY) || '[]');
+    // ملف واحد من النسخة 2.9.2 ينتقل إلى القائمة
+    const old = localStorage.getItem('madar.ambMine');
+    if (old) { localStorage.removeItem('madar.ambMine'); idbDo('readonly', st => st.get('ambient')).then(b => b && idbDo('readwrite', st => st.put(b, 'u:old'))).catch(() => {}); l.unshift({ id: 'u:old', name: old }); localStorage.setItem(LKEY, JSON.stringify(l)); }
+    return Array.isArray(l) ? l : [];
+  } catch { return []; }
+}
+const keep = l => localStorage.setItem(LKEY, JSON.stringify(l));
+export const soundName = id => (isMine(id) ? mySounds().find(x => x.id === id)?.name || 'صوتي' : AMBIENT.find(a => a.id === id)?.name || '');
+/** يفتح اختيار ملف صوتي ويضيفه للقائمة. يعيد المعرّف، أو 'big' للملف الكبير، أو 'bad' إن تعذر الحفظ، أو '' إن أُلغي. */
+export function addSound() {
+  return new Promise(res => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = 'audio/*';
+    i.oncancel = () => res('');
+    i.onchange = async () => {
+      const f = i.files?.[0];
+      if (!f) return res('');
+      if (f.size > 40e6) return res('big');
+      const id = `u:${Date.now().toString(36)}`;
+      try {
+        await idbDo('readwrite', st => st.put(f, id));
+        keep([...mySounds(), { id, name: (f.name.replace(/\.[^.]+$/, '') || 'صوتي').slice(0, 40) }]);
+        res(id);
+      } catch { res('bad'); }
+    };
+    i.click();
+  });
+}
+export async function delSound(id) {
+  if (cur === id) stopAmbient();
+  keep(mySounds().filter(x => x.id !== id));
+  await idbDo('readwrite', st => st.delete(id)).catch(() => {});
+}
+
+let ctx = null, master = null, cur = '', stopFns = [], previewT = 0, isPreview = false, held = false, mineEl = null;
 
 function audio() {
   ctx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -47,7 +91,7 @@ const filt = (type, f, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type 
 const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
 /** نقرات قصيرة متفرقة: قطرات المطر وطقطقة الحطب. */
 function sprinkle(every, chance, make) {
-  const t = setInterval(() => { if (Math.random() < chance) make(); }, every);
+  const t = setInterval(() => { if (!held && Math.random() < chance) make(); }, every);
   stopFns.push(() => clearInterval(t));
 }
 function burst(ms, band, q, vol) {
@@ -59,6 +103,21 @@ function burst(ms, band, q, vol) {
   s.start();
 }
 
+/** يشغّل ملفاً من أصوات الطالب بتكرار، عبر نفس مستوى الصوت. */
+function mine(id) {
+  {  // كتلة واحدة
+    const el = new Audio(), out = master;
+    let url = '';
+    el.loop = true; mineEl = el;
+    stopFns.push(() => { el.pause(); el.removeAttribute('src'); if (url) URL.revokeObjectURL(url); if (mineEl === el) mineEl = null; });
+    idbDo('readonly', st => st.get(id)).then(b => {
+      if (!b || mineEl !== el) return;
+      url = URL.createObjectURL(b); el.src = url;
+      ctx.createMediaElementSource(el).connect(out);
+      if (!held) el.play().catch(() => {});
+    }).catch(() => {});
+  }
+}
 const RECIPES = {
   calm() { loop(noise('brown'), filt('lowpass', 700), gain(0.55)); },
   snd_rain() {
@@ -81,8 +140,21 @@ const RECIPES = {
 };
 
 export const ambientNow = () => cur;
+/** إيقاف مؤقت للصوت مع الجلسة، ثم عودته من حيث توقف. */
+export function holdAmbient(on) {
+  if (!cur || isPreview || !master || held === on) return;
+  held = on;
+  if (on) {
+    master.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+    mineEl?.pause();
+    setTimeout(() => { if (held && cur) ctx.suspend().catch(() => {}); }, 400);
+  } else {
+    ctx.resume().then(() => { if (held || !master) return; mineEl?.play().catch(() => {}); master.gain.setTargetAtTime((setting('ambVol') ?? 60) / 100, ctx.currentTime, 0.3); }).catch(() => {});
+  }
+}
 export function stopAmbient() {
   clearTimeout(previewT); isPreview = false;
+  if (held) { held = false; ctx?.resume().catch(() => {}); }
   stopFns.splice(0).forEach(f => f());
   if (master) { const m = master; m.gain.setTargetAtTime(0, ctx.currentTime, 0.15); setTimeout(() => m.disconnect(), 600); master = null; }
   cur = '';
@@ -91,13 +163,13 @@ export function ambientVolume(v) { if (master) master.gain.setTargetAtTime(v / 1
 /** يشغّل صوتاً. preview: معاينة لثوانٍ في المتجر. */
 export function playAmbient(id, { preview = false } = {}) {
   stopAmbient();
-  if (!RECIPES[id] || (!preview && !canPlay(id)) || !(window.AudioContext || window.webkitAudioContext)) return false;
+  if (!(RECIPES[id] || (isMine(id) && mySounds().some(x => x.id === id))) || (!preview && !canPlay(id)) || !(window.AudioContext || window.webkitAudioContext)) return false;
   try {
     audio();
     master = gain(0);
     master.connect(ctx.destination);
     master.gain.setTargetAtTime((setting('ambVol') ?? 60) / 100, ctx.currentTime, 0.4);
-    RECIPES[id]();
+    if (isMine(id)) mine(id); else RECIPES[id]();
     cur = id;
     if (preview) { isPreview = true; previewT = setTimeout(stopAmbient, 9000); }
     return true;
@@ -105,4 +177,5 @@ export function playAmbient(id, { preview = false } = {}) {
 }
 
 // الصوت مرتبط بالجلسة: إذا انتهت أو أُلغيت يتوقف.
-on('live', () => { if (!S.live && cur && !isPreview) stopAmbient(); });
+// وإذا أُوقفت مؤقتاً يتوقف معها، ويعود حين تستأنف.
+on('live', () => { if (!S.live) { if (cur && !isPreview) stopAmbient(); } else holdAmbient(!!S.live.pausedAt); });

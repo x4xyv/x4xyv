@@ -28,7 +28,7 @@ globalThis.Capacitor = w.Capacitor = { isNativePlatform: () => true, Plugins: {
   App: plug('App', { minimizeApp: null }), SystemBars: plug('SystemBars', { setStyle: null }), Share: plug('Share', { share: null }), Clipboard: plug('Clipboard', { write: null }),
   Filesystem: plug('Filesystem', { writeFile: a => { disk.set(a.path, Buffer.from(a.data, 'base64')); return { uri: 'file:///cache/' + a.path }; }, appendFile: a => { disk.set(a.path, Buffer.concat([disk.get(a.path), Buffer.from(a.data, 'base64')])); } }),
   Madar: plug('Madar', { info: () => ({ push: pushReady }), awake: null, landscape: null, paint: null, settings: null, open: null, save: () => ({ saved: true }), print: () => { printed.push(document.body.className); },
-    guard: () => ({ enabled: guardEnabled }), guardStatus: () => ({ enabled: guardEnabled }), guardSettings: () => { guardEnabled = true; }, apps: () => ({ apps: [{ pkg: 'com.facebook.katana', label: 'Facebook' }, { pkg: 'com.google.android.youtube', label: 'YouTube' }, { pkg: 'com.supercell.clashroyale', label: 'Clash Royale' }] }) }),
+    guard: () => ({ enabled: guardEnabled }), guardStatus: () => ({ enabled: guardEnabled, alive: guardEnabled }), guardSettings: () => { guardEnabled = true; }, focusCheck: () => ({ access: guardEnabled, alive: guardEnabled, battery: true, notify: true, maker: '', sdk: 34, sideload: false }), focusOpen: ({ what }) => { if (what === 'access') guardEnabled = true; return { opened: what }; }, apps: () => ({ apps: [{ pkg: 'com.facebook.katana', label: 'Facebook' }, { pkg: 'com.google.android.youtube', label: 'YouTube' }, { pkg: 'com.supercell.clashroyale', label: 'Clash Royale' }] }) }),
   PushNotifications: plug('PushNotifications', { register: () => { if (!pushReady) throw new Error('app crash: Firebase not initialized'); setTimeout(() => fire('PushNotifications', 'registration', { value: 'android-token' }), 5); } }),
   LocalNotifications: plug('LocalNotifications', {
     checkPermissions: () => ({ display: grant }), requestPermissions: () => ({ display: (grant = 'granted') }),
@@ -123,9 +123,13 @@ t('لا منبّهات بعد الحفظ', !mins().length); t('الشاشة تع
 const FIVE = ['com.facebook.katana', 'com.facebook.orca', 'com.instagram.android', 'com.zhiliaoapp.musically', 'com.snapchat.android'];
 const lastGuard = () => did('Madar.guard').at(-1)?.[1];
 t('لا حجب في الجلسة العادية', !did('Madar.guard').some(c => c[1].on));
-await visit('#/block'); t('صفحة الحجب تطلب تفعيل الخدمة', !!$('#set') && $('#view').textContent.includes('فعّل الحجب'));
-await click('#set', 100); t('الزر يفتح إعدادات إمكانية الوصول', did('Madar.guardSettings').length === 1);
-document.dispatchEvent(new w.Event('visibilitychange')); await sleep(400);
+await visit('#/block'); t('صفحة الحجب تطلب تجهيز الحجب', !!$('#set') && $('#view').textContent.includes('جهّز الحجب'));
+await click('#set', 400); t('شاشة التجهيز: كل صلاحية بحالتها، والمتابعة معطلة', $$('dialog .fs-i').length === 3 && !!$('dialog [data-open="access"]') && $('dialog #fs-go')?.disabled === true, $$('dialog .fs-i').length);
+await click('dialog [data-open="access"]', 300); t('الإفصاح قبل تفعيل إمكانية الوصول', !!$('dialog #a11y-ok'));
+await click('dialog #a11y-ok', 400); t('الزر يفتح إعدادات إمكانية الوصول', did('Madar.focusOpen').some(c => c[1].what === 'access'));
+document.dispatchEvent(new w.Event('visibilitychange')); await sleep(500);
+t('بعد العودة يُعاد الفحص وتكتمل الصلاحيات', $('dialog #fs-go')?.disabled === false);
+await click('dialog #fs-go', 300); document.dispatchEvent(new w.Event('visibilitychange')); await sleep(400);
 t('وبعد العودة: الحجب يعمل', $('#view').textContent.includes('الحجب يعمل على هذا الهاتف') && !$('#set'));
 await click('#add', 600); t('اختيار من تطبيقات الهاتف دون المحجوبة أصلاً', $$('dialog .apps input').length === 2 && !$('dialog .apps input[value="com.facebook.katana"]'));
 $('dialog .apps input[value="com.google.android.youtube"]').checked = true; await click('dialog #ok', 900);

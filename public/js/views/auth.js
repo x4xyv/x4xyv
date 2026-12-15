@@ -3,7 +3,8 @@ import { APP } from '../config.js';
 import { native } from '../native.js';
 import { ensureAccount, requestLink, OpError } from '../ops.js';
 import { GRADES, PROVINCES } from '../econ.js';
-import { $, html, put, icon, busy, orbit, field, readForm } from '../ui.js';
+import { $, html, put, icon, busy, orbit, field, readForm, toast } from '../ui.js';
+import { pickImage, cropImage, uploadCropped } from '../photo.js';
 import { db, doc, onSnapshot, setDoc, serverTimestamp } from '../fb.js';
 
 export const AVATARS = ['🧑‍🚀', '👨‍🎓', '👩‍🎓', '🧕', '👨‍🔬', '👩‍⚕️', '🦁', '🦊', '🐼', '🦉', '🌙', '⭐', '🚀', '🪐', '📚', '⚽'];
@@ -104,14 +105,29 @@ export function setup(root, user, done) {
     { k: 'grade', label: 'المرحلة الدراسية', type: 'select', opts: GRADES, val: 'السادس الإعدادي' },
     { k: 'province', label: 'المحافظة', type: 'select', opts: PROVINCES },
   ];
-  let av = AVATARS[0];
+  // صورة من الجهاز بدل الرمز (2.6): تُقص دائرياً الآن وتُرفع بعد إنشاء الملف. والرمز يبقى بديلاً
+  let av = AVATARS[0], pic = null;
   put(root, html`<div class="auth"><h1>أنشئ ملفك</h1><p class="mut">تبدأ برصيد 20 نجمة هدية.</p>
-    <form class="form"><div class="chips">${AVATARS.map(a => html`<button type="button" class="chip" aria-pressed="${a === av}" data-a="${a}" aria-label="صورة ${a}">${a}</button>`)}</div>
+    <form class="form"><div class="au-ph"><button type="button" class="au-pick" id="pick" aria-label="صورة من جهازك"><span class="av lg" id="pv"><b class="e">${icon('camera')}</b></span><span>صورتك</span></button>
+      <div class="chips">${AVATARS.slice(0, 8).map(a => html`<button type="button" class="chip" aria-pressed="${a === av}" data-a="${a}" aria-label="رمز ${a}">${a}</button>`)}<button type="button" class="tk-all" id="more">الكل</button></div></div>
     ${F.map(field)}<button class="btn pri big block">ابدأ</button></form><button class="btn s" id="out">تسجيل الخروج</button></div>`);
-  root.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { av = b.dataset.a; root.querySelectorAll('[data-a]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
+  const mark = () => root.querySelectorAll('[data-a]').forEach(x => x.setAttribute('aria-pressed', !pic && x.dataset.a === av));
+  const bind = () => root.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { av = b.dataset.a; pic = null; const v = $('#pv', root); v.style.backgroundImage = ''; v.classList.remove('img'); mark(); }; });
+  bind();
+  $('#more', root).onclick = e => { const box = e.currentTarget.parentElement; e.currentTarget.remove(); AVATARS.slice(8).forEach(a => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.a = a; b.textContent = a; b.setAttribute('aria-label', `رمز ${a}`); box.append(b); }); bind(); mark(); };
+  $('#pick', root).onclick = async () => {
+    const f = await pickImage(); if (!f) return;
+    const c = await busy(null, () => cropImage(f, { title: 'صورتك الشخصية' })); if (!c) return;
+    pic = c; const v = $('#pv', root); v.style.backgroundImage = `url("${c.toDataURL('image/jpeg', 0.8)}")`; v.classList.add('img'); mark();
+  };
   $('#out', root).onclick = () => A.signOut(auth);
   $('form', root).onsubmit = e => {
     e.preventDefault();
-    busy(e.submitter, () => ensureAccount(user.uid, { ...readForm(e.target, F), avatar: av }).then(done));
+    busy(e.submitter, async () => {
+      await ensureAccount(user.uid, { ...readForm(e.target, F), avatar: av });
+      // الصورة بعد الملف: القواعد تربط رقم نسختها بالملف. إن تعذر رفعها يبقى الرمز ويُرفع لاحقاً من حسابي
+      if (pic) await uploadCropped(user.uid, pic).catch(() => toast('أُنشئ ملفك، وتعذر رفع الصورة. ارفعها من «حسابي».', true));
+      done();
+    });
   };
 }

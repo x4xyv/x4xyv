@@ -3,7 +3,9 @@ import { ITEM, LEVELS, levelOf } from './econ.js';
 import { html, raw, sheet, num } from './ui.js';
 
 // الصورة الشخصية إن رفعها الطالب (photo.js يضعها مكان الرمز حين تصل)، والرمز التعبيري حتى ذلك
-export const avatar = (p, cls = '', uid = p?.uid || p?.id) => html`<span class="av ${cls}" aria-hidden="true" data-ph="${p?.photo && uid ? `${uid}:${p.photo}` : ''}"><b class="e">${p?.avatar || '🧑‍🚀'}</b>${p?.sticker && ITEM[p.sticker] ? html`<i>${ITEM[p.sticker].v}</i>` : ''}</span>`;
+/** مفتاح الصورة: رقم نسختها إن عُرف، و«?» حيث لا يحمل المستند رقمها (منشور، رسالة، من يدرس الآن) فتُسأل مرة. */
+const phKey = (p, uid) => (!uid ? '' : p?.photo ? `${uid}:${p.photo}` : p?.photo === 0 ? '' : `${uid}:?`);
+export const avatar = (p, cls = '', uid = p?.uid || p?.id) => html`<span class="av ${cls}" aria-hidden="true" data-ph="${phKey(p, uid)}"><b class="e">${p?.avatar || '🧑‍🚀'}</b>${p?.sticker && ITEM[p.sticker] ? html`<i>${ITEM[p.sticker].v}</i>` : ''}</span>`;
 /** معرّف الطالب في مدار: معرّفه الرئيسي في تيليغرام ويتجدد معه، ومن لا معرّف له يبقى رمزه القديم. */
 export const handle = p => (p?.tg ? `@${p.tg}` : p?.tag || '');
 export const handleTag = (p, cls = '') => { const h = handle(p); return h ? html`<bdi class="hdl ltr ${cls}" dir="ltr">${h}</bdi>` : ''; };

@@ -1,8 +1,8 @@
-import { S, on, setting, botOnline } from '../store.js';
+import { S, on, setting, saveSetting, botOnline } from '../store.js';
 import { today, clock, joinChallenge, sessionState } from '../ops.js';
-import { levelOf, shownStreak, TASK_MIN, TASK_REWARD } from '../econ.js';
+import { levelOf, shownStreak, TASK_MIN, TASK_REWARD, dayToDate } from '../econ.js';
 import { db, collection, query, where, limit, orderBy, getDocs, getDoc, doc, onSnapshot } from '../fb.js';
-import { $, html, put, icon, hm, num, orbit, bar, mmss, busy, count, dots } from '../ui.js';
+import { $, $$, html, put, icon, hm, num, orbit, bar, mmss, busy, count, dots, sheet } from '../ui.js';
 import { avatar, name, handleTag } from '../parts.js';
 import { featureOn } from '../features.js';
 import { myBotChallenge } from '../guard.js';
@@ -17,20 +17,54 @@ const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String
 const TILES = [HUBS.home];
 
 export default async function (root, _a, { off, alive }) {
-  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card" id="tasks"></div><div class="card" id="news"></div></section>
+  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card st-today" id="ses"></div><div class="card" id="tasks"></div></section><section class="card" id="news"></section>
     ${TILES.map(([t, k, items]) => [t, k, items.filter(i => featureOn(i[0]))]).filter(x => x[2].length).map(([t, k, items]) => html`<section class="stack"><div class="row sb"><h2>${t}</h2>${helpBtn(k)}</div><div class="tiles ${items[0][3] ? '' : 'x3'} c${TILES.findIndex(x => x[0] === t) + 1}">${items.map(([h, i, l, m]) => html`<a class="tile" href="#/${h}">${icon(i)}<span><b>${l}</b>${m ? html`<small>${m}</small>` : ''}</span></a>`)}</div></section>`)}</div>`);
 
+  // ---- البطاقة الأولى: هدف اليوم، وجلستك الجارية أو اقتراحات تبدأ بها بلمسة ----
+  let sched = [], openTasks = [];
+  const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
+  const minsNow = () => { const n = new Date(clock.now()); return n.getHours() * 60 + n.getMinutes(); };
+  const mm = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const lastS = () => { try { return JSON.parse(localStorage.getItem('lastSession') || '{}'); } catch { return {}; } };
+  /** ثلاثة اقتراحات كحد أعلى: الحصة الجارية أو التالية من الجدول، وأول مهمة مفتوحة، وآخر جلسة. */
+  const ideas = () => {
+    const out = [], wd = dayToDate(today()).getUTCDay(), now = minsNow(), ls = lastS();
+    const cls = sched.filter(x => x.d === wd && mm(x.e) > now && mm(x.s) - now <= 120).sort((a, b) => a.s.localeCompare(b.s))[0];
+    if (cls) out.push({ k: 'sch', ic: 'cal', t: mm(cls.s) <= now ? `حصة الآن: ${cls.subj}` : `${cls.subj} ${t12(cls.s)}`, o: { subject: cls.subj, plan: Math.min(4, Math.max(1, Math.round((mm(cls.e) - mm(cls.s)) / 60))) * 3600, task: '', taskText: '' } });
+    const tk = openTasks.find(t => t.subject !== 'شخصية');
+    if (tk) out.push({ k: 'task', ic: 'list', t: tk.text, o: { ...(tk.subject ? { subject: tk.subject } : {}), ...(tk.plan ? { plan: tk.plan } : {}), ...(tk.cyc ? { cyc: tk.cyc } : {}), kind: tk.kind || '', task: tk.id, taskText: tk.text } });
+    if (ls.subject && !out.some(x => x.o.subject === ls.subject)) out.push({ k: 'last', ic: 'refresh', t: `تابع ${ls.subject}`, o: { task: '', taskText: '' } });
+    return out.slice(0, 3);
+  };
+  const goalSheet = () => {
+    const d = sheet('هدفك اليومي', html`<div class="stack"><p class="mut sm">كم ساعة تريد أن تدرس كل يوم؟ يظهر تقدمك في دائرة الصفحة الرئيسية.</p>
+      <div class="st-goal">${[60, 120, 180, 240, 300, 360, 480, 600].map(m => html`<button data-g="${m}" aria-pressed="${setting('goalMin') === m}">${m % 60 ? hm(m * 60) : `${m / 60}`}<small>${m === 60 ? 'ساعة' : m === 120 ? 'ساعتان' : m <= 600 ? 'ساعات' : ''}</small></button>`)}</div></div>`);
+    $$('[data-g]', d).forEach(b => { b.onclick = () => { busy(null, () => saveSetting({ goalMin: Number(b.dataset.g) })); d.close(); }; });
+  };
   const hero = () => {
     const p = S.me, d = today();
     if (!p) return;
     const sec = p.dayNum === d ? p.daySec : 0, goal = setting('goalMin') * 60, left = goal - sec, lv = levelOf(p.totalSec), st = shownStreak(p, d);
-    const l = S.live && sessionState(S.live);
-    put($('#hero', root), html`${orbit(sec / goal, { inner: html`<span class="big n">${hm(sec)}</span><span class="mut sm">${left > 0 ? html`بقي ${hm(left)} لهدفك` : 'أكملت هدف اليوم'}</span>` })}
-      <div class="stack"><div class="row nw"><a class="row nw grow" href="#/me" style="color:inherit;text-decoration:none">${avatar(p, 'lg')}<div class="grow"><h1>${name(p)}</h1><span class="mut">${dots(`المستوى ${lv.n}: ${lv.name}`, p.schoolName)}</span></div></a>${helpBtn('home')}</div>
-      ${lv.next ? html`<div>${bar(lv.pct)}<small class="mut">بقي ${hm(lv.left * 3600)} إلى مستوى ${lv.next}</small></div>` : ''}
-      <div class="stats"><div class="stat"><b class="n gold">${num(p.stars)}</b><span>نجومك</span></div><div class="stat"><b class="n">${hm(p.seasonSec)}</b><span>${S.config?.seasonName || 'الموسم'}</span></div><div class="stat"><b class="n">${num(st)}</b><span>أيام متتالية</span></div></div>${st && p.lastDay !== d ? html`<p class="sm">${icon('flame', 'sm gold')} ادرس اليوم لتحافظ على أيامك المتتالية.</p>` : ''}
-      <a class="btn pri big" href="#/timer">${icon('play')}${l ? (l.done ? 'احفظ جلستك المكتملة' : 'العودة إلى الجلسة') : 'ابدأ جلسة دراسة'}</a></div>`);
+    const l = S.live && sessionState(S.live), ls0 = lastS(), hide = !!(S.live && ls0.mode === 'myst' && ls0.sid === S.live.sid); // «ادرس حتى…»: لا يظهر الوقت المتبقي
+    hideLeft = hide;
+    const live = l ? html`<a class="st-live ${l.phase === 'break' ? 'rest' : ''}" href="#/timer"><span class="st-dot"></span><span class="grow"><b>${S.live.subject}</b><small>${l.done ? 'اكتملت، احفظها لتُحسب' : l.paused ? 'متوقفة مؤقتاً' : l.phase === 'break' ? 'استراحة' : S.live.mode === 'open' ? 'مؤقت مفتوح' : 'جلستك جارية'}</small></span>
+      <span class="st-left"><b class="n ltr" id="lt">${l.done ? '✓' : S.live.mode === 'open' || hide ? mmss(l.focus) : mmss(l.left)}</b><small>${l.done ? 'احفظ' : hide ? 'درست' : 'متبقٍ'}</small></span>${hide ? '' : bar(l.done ? 1 : l.focus / (l.total || 1), 't')}</a>` : '';
+    const sug = l ? [] : ideas();
+    // بطاقة مختصرة: حلقة هدف اليوم صغيرة بجانب الاسم والأرقام، ثم البدء أو الجلسة الجارية
+    put($('#hero', root), html`<div class="hz">
+        <button class="st-orb" id="goal" aria-label="هدفك اليومي ${hm(goal)}، اضغط لتغييره">${orbit(sec / goal, { size: 112, inner: html`<span class="big n">${hm(sec)}</span><span class="mut">من ${hm(goal)}</span>` })}</button>
+        <div class="hz-me"><div class="row nw"><a class="hz-id grow" href="#/me">${avatar(p)}<span class="grow"><b>${name(p)}</b><small>${dots(`المستوى ${lv.n}: ${lv.name}`, p.schoolName)}</small></span></a>${helpBtn('home')}</div>
+          ${lv.next ? html`<div class="hz-lv">${bar(lv.pct)}<small>بقي ${hm(lv.left * 3600)} إلى ${lv.next}</small></div>` : ''}
+          <div class="hz-st"><span><b class="n gold">${num(p.stars)}</b><small>نجمة</small></span><span><b class="n">${hm(p.seasonSec)}</b><small>${S.config?.seasonName || 'الموسم'}</small></span><span><b class="n">${num(st)}</b><small>${icon('flame', 'sm')}متتالية</small></span></div></div></div>
+      <p class="hz-goal">${left > 0 ? html`بقي <b>${hm(left)}</b> على هدف اليوم` : html`${icon('check', 'sm')} أكملت هدف اليوم`}${st && p.lastDay !== d ? html` · ${icon('flame', 'sm gold')} ادرس اليوم لتحافظ على أيامك` : ''}</p>
+      ${live || html`<a class="btn pri big" href="#/timer">${icon('play')}ابدأ جلسة دراسة</a>`}
+      ${sug.length ? html`<div class="st-sug"><span>أو ابدأ بـ</span>${sug.map((x, i) => html`<button class="chip" data-q="${i}">${icon(x.ic, 'sm')}<span>${x.t}</span></button>`)}</div>` : ''}`);
+    $('#goal', root).onclick = goalSheet;
+    $$('[data-q]', root).forEach(b => { b.onclick = () => { const x = sug[Number(b.dataset.q)]; try { localStorage.setItem('lastSession', JSON.stringify({ ...lastS(), ...x.o, sid: '', pend: false })); } catch { /* */ } location.hash = '#/timer'; }; });
   };
+  // الوقت المتبقي في بطاقة الجلسة الجارية يتقدم كل ثانية دون إعادة رسم البطاقة
+  let hideLeft = false;
+  const tickLive = () => { const e = $('#lt', root), l = S.live && sessionState(S.live); if (e && l && !l.done) e.textContent = S.live.mode === 'open' || hideLeft ? mmss(l.focus) : mmss(l.left); };
 
   let noted;
   const note = () => {
@@ -60,7 +94,8 @@ export default async function (root, _a, { off, alive }) {
     put($('#cb', box), bar(1 - (c.endAtUnix - now) / c.durationSeconds, 't'));
   };
   hero(); note(); bot();
-  off(on('me live priv config', hero)); off(on('config role bot', note)); off(on('challenge bot tick', bot));
+  off(on('me live priv config', hero)); off(on('config role bot', note)); off(on('challenge bot tick', bot)); off(on('tick', tickLive));
+  off(onSnapshot(doc(db, 'users', S.uid, 'schedule', 'main'), q => { sched = q.data()?.items || []; hero(); }, () => {}));
 
   // «يدرسون الآن»: أول ثلاثة بوقت جلستهم الجارية، يعدّ كل ثانية. تظهر فقط الجلسات التي جعلها أصحابها ظاهرة
   const nowBox = $('#now', root);
@@ -94,13 +129,31 @@ export default async function (root, _a, { off, alive }) {
   }
 
   const day = today();
+  // جلسات اليوم: ثلاث آخرها، ومجموعها مقابل الهدف
+  off(onSnapshot(query(collection(db, 'users', S.uid, 'sessions'), where('dayNum', '==', day)), q => {
+    const ss = q.docs.map(x => x.data({ serverTimestamps: 'estimate' })).sort((a, b) => (b.endedAt?.toMillis?.() || 0) - (a.endedAt?.toMillis?.() || 0));
+    const tot = ss.reduce((a, x) => a + x.sec, 0), stars2 = ss.reduce((a, x) => a + (x.stars || 0), 0);
+    const tm = t => t?.toDate ? t.toDate().toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '';
+    // البطاقة ملخص فقط، والجلسات نفسها تظهر حين يضغط «السجل»
+    put($('#ses', root), html`<div class="row sb"><h2>جلسات اليوم</h2><button class="btn s" id="sl">السجل</button></div>
+      ${ss.length ? html`<div class="st-sum"><span><b class="n">${num(ss.length)}</b><small>${ss.length === 1 ? 'جلسة' : ss.length === 2 ? 'جلستان' : 'جلسات'}</small></span><span><b class="n">${hm(tot)}</b><small>دراسة</small></span><span><b class="n gold">+${num(stars2)}</b><small>نجمة</small></span></div>`
+        : html`<p class="mut">لم تحفظ جلسة اليوم بعد. أول جلسة تبدأ سلسلة يومك.</p>`}`);
+    $('#sl', root).onclick = () => {
+      const d = sheet('جلسات اليوم', html`<div class="stack">${ss.length ? html`<p class="mut sm">${count(ss.length, ['جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'])} · ${hm(tot)} · <span class="gold">+${num(stars2)}</span></p>
+          <ol class="st-ses">${ss.map(x => html`<li><i></i><span class="grow"><b>${x.subject}</b><small>${tm(x.startedAt)} – ${tm(x.endedAt)}${x.note ? ` · ${x.note}` : ''}</small></span><b class="n">${hm(x.sec)}</b></li>`)}</ol>`
+        : html`<p class="mut">لا جلسات محفوظة اليوم بعد.</p>`}
+        <a class="btn block" href="#/stats/log">${icon('chart', 'sm')}السجل الكامل لكل الأيام</a></div>`);
+      $('a', d).onclick = () => d.close();
+    };
+  }, () => put($('#ses', root), '')));
   const [t, n] = await Promise.all([
     getDocs(query(collection(db, 'users', S.uid, 'tasks'), where('dayNum', '==', day))).catch(() => null),
     getDocs(query(collection(db, 'announcements'), orderBy('at', 'desc'), limit(2))).catch(() => null),
   ]);
   if (!alive()) return;
-  const all = t?.docs.map(d => d.data()) || [], done = all.filter(x => x.state === 'done').length;
+  const all = t?.docs.map(d => ({ id: d.id, ...d.data() })) || [], done = all.filter(x => x.state === 'done').length;
+  openTasks = all.filter(x => x.state !== 'done').sort((a, b) => (a.ord ?? 99) - (b.ord ?? 99)); hero();
   put($('#tasks', root), html`<div class="row sb"><h2>دفتر اليوم</h2><a class="btn s" href="#/tasks">${all.length ? 'فتح' : 'اكتب مهامك'}</a></div>
-    ${all.length ? html`<p class="mut">شطبت ${num(done)} من ${num(all.length)}</p>${bar(done / all.length)}${all.filter(x => x.state !== 'done').slice(0, 3).map(x => html`<div class="li"><span class="grow">${x.text}</span></div>`)}` : html`<p class="mut">اكتب ${num(TASK_MIN)} مهام لليوم واشطبها واحدة واحدة. ${num(TASK_MIN)} مهام ونصف ساعة دراسة تمنحك ${num(TASK_REWARD)} نجوم.</p>`}`);
+    ${all.length ? html`<p class="mut">شطبت ${num(done)} من ${num(all.length)}</p>${bar(done / all.length)}${openTasks.slice(0, 3).map(x => html`<div class="li"><span class="grow">${x.text}</span></div>`)}` : html`<p class="mut">اكتب مهامك واشطبها واحدة واحدة. كل ${num(TASK_MIN)} مهام تشطبها تمنحك ${num(TASK_REWARD)} نجوم.</p>`}`);
   put($('#news', root), html`<div class="row sb"><h2>آخر التبليغات</h2><a class="btn s" href="#/news">الكل</a></div>${n?.size ? n.docs.map(d => html`<a class="li" href="#/news"><span class="grow"><b>${d.data().title}</b><small>${d.data().body.slice(0, 80)}</small></span></a>`) : html`<p class="mut">لا توجد تبليغات بعد.</p>`}`);
 }

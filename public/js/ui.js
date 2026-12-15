@@ -99,7 +99,7 @@ const P = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8 5v14M16 5v14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  heart: '<path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.300 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6"/>', image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 18l5-5 4 4 3-3 4 4"/>', sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', moon: '<path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/>',
+  heart: '<path d="M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0 1 12 7.300 4.200 4.200 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', turn: '<rect x="2.500" y="9" width="15" height="10" rx="2"/><path d="M12.500 3.500a8 8 0 0 1 8 7"/><path d="M22.300 8.800l-1.800 2.200-2.200-1.700"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6"/>', image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 18l5-5 4 4 3-3 4 4"/>', sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', moon: '<path d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/>',
   back: '<path d="M9 5l7 7-7 7"/>', go: '<path d="M15 5l-7 7 7 7"/>', star: '<path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/>',
   flame: '<path d="M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 1.500 1.500 2 2 2C10.500 8 11 5 12 3z"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>', cal: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
@@ -234,8 +234,18 @@ export const choose = (title, text, opts) => new Promise(res => {
 });
 
 /** نموذج في نافذة. fields: [{k,label,type,opts,val,max,min,ph,req}] ؛ onSave يعيد false لإبقاء النافذة. */
+/** الحقول القصيرة المتجاورة تظهر اثنين في السطر (المادة واليوم، من وإلى…)، وما سواها بعرض كامل.
+ * half: true يفرض نصف العرض، وfull: true يمنعه. */
+const short = f => !f.full && (f.half || (!f.hint && (['select', 'date', 'time', 'number', 'color'].includes(f.type) || (!f.type && f.max && f.max <= 60 && !f.ltr))));
+const pairs = fields => {
+  const out = fields.map(() => false);
+  for (let i = 0; i < fields.length - 1; i++) if (short(fields[i]) && short(fields[i + 1]) && fields[i].type !== 'color' && fields[i + 1].type !== 'color') { out[i] = out[i + 1] = true; i++; }
+  return out;
+};
 export function form(title, fields, saveLabel, onSave) {
-  const d = sheet(title, html`<form class="form">${fields.map(field)}<button class="btn pri block">${saveLabel}</button></form>`);
+  const half = pairs(fields);
+  const d = sheet(title, html`<form class="form">${fields.map((f, i) => field(f, half[i]))}<button class="btn pri block">${saveLabel}</button></form>`);
+  $$('.sw-all', d).forEach(b => { b.onclick = () => b.closest('.sws').classList.add('all'); });
   $('form', d).onsubmit = async e => {
     e.preventDefault();
     const v = readForm(e.target, fields);
@@ -243,19 +253,25 @@ export function form(title, fields, saveLabel, onSave) {
   };
   return d;
 }
-export function field(f) {
+export function field(f, half = false) {
   const a = raw(`name="${esc(f.k)}" id="f_${esc(f.k)}" ${f.req === false ? '' : 'required'} ${f.max ? `${f.type === 'number' ? 'max' : 'maxlength'}="${f.max}"` : ''} ${f.min != null ? `${f.type === 'number' ? 'min' : 'minlength'}="${f.min}"` : ''} ${f.ltr ? 'dir="ltr"' : ''}`);
   const v = f.val ?? '';
   if (f.type === 'check') return html`<label class="chk"><input type="checkbox" name="${f.k}" ${v ? raw('checked') : ''}><span>${f.label}</span></label>`;
+  if (f.type === 'color') { // ستة ألوان ظاهرة، والبقية خلف «المزيد». المختار يبقى ظاهراً دائماً
+    const opts = f.opts.map(o => (Array.isArray(o) ? o : [o, o])), cur = opts.some(([c]) => c === v) ? v : opts[0][0], shown = 6;
+    const hide = (c, k) => k >= shown && c !== cur;
+    return html`<fieldset class="fld sws"><legend>${f.label}</legend><div class="sw-row">${opts.map(([c, n], k) => html`<label class="sw ${hide(c, k) ? 'more' : ''}" title="${n}"><input type="radio" name="${f.k}" value="${c}" ${c === cur ? raw('checked') : ''} aria-label="${n}"><i style="--c:${c}"></i></label>`)}
+      ${opts.length > shown ? html`<button type="button" class="sw-all" aria-label="ألوان أخرى">+${opts.length - shown}</button>` : ''}</div></fieldset>`;
+  }
   const ctl = f.type === 'select'
     ? html`<select ${a}>${f.opts.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return html`<option value="${ov}" ${String(ov) === String(v) ? raw('selected') : ''}>${ol}</option>`; })}</select>`
     : f.type === 'area' ? html`<textarea ${a} rows="${f.rows || 4}" placeholder="${f.ph}">${v}</textarea>`
       : html`<input ${a} type="${f.type || 'text'}" value="${v}" placeholder="${f.ph}" ${f.list ? raw(`list="l_${esc(f.k)}"`) : ''}>${f.list ? html`<datalist id="l_${f.k}">${f.list.map(x => html`<option value="${x}">`)}</datalist>` : ''}`;
-  return html`<label class="fld"><span>${f.label}</span>${ctl}${f.hint ? html`<small>${f.hint}</small>` : ''}</label>`;
+  return html`<label class="fld ${half === true ? 'half' : ''}"><span>${f.label}</span>${ctl}${f.hint ? html`<small>${f.hint}</small>` : ''}</label>`;
 }
 export const readForm = (form, fields) => Object.fromEntries(fields.map(f => {
   const el = form.elements[f.k];
-  return [f.k, f.type === 'check' ? el.checked : f.type === 'number' ? Number(el.value) : el.value.trim()];
+  return [f.k, f.type === 'check' ? el.checked : f.type === 'number' ? Number(el.value) : String(el.value ?? '').trim()];
 }));
 
 /** بيانات مفصولة بنقطة. كل جزء معزول، فلا يختلط رمز إنكليزي مع الرقم الذي بعده. */
@@ -291,3 +307,21 @@ export async function share(text, url = location.origin) {
   toast('نُسخ النص. الصقه حيث تريد.');
 }
 export async function copy(t) { await (native ? phone.Clipboard.write({ string: t }) : navigator.clipboard?.writeText(t)); toast('تم النسخ.'); }
+
+/**
+ * ضغط مطوّل على عنصر (2.6): اهتزاز خفيف ثم fn. لا يُعدّ ضغطاً إن تحرك الإصبع (تمرير)،
+ * ويمنع النقرة التي تليه حتى لا يُفتح الرابط بعده.
+ */
+export function longPress(el, fn, ms = 480) {
+  let t = 0, x = 0, y = 0, fired = false;
+  const stop = () => { clearTimeout(t); t = 0; };
+  el.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    fired = false; x = e.clientX; y = e.clientY; stop();
+    t = setTimeout(() => { t = 0; fired = true; navigator.vibrate?.(18); fn(e); }, ms);
+  });
+  el.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(k => el.addEventListener(k, stop));
+  el.addEventListener('click', e => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}

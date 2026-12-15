@@ -2,7 +2,7 @@
 // البوت ينشر حالته في botState فتفتح اللوحة فوراً، والأوامر تُكتب في botCmds وينفذها. إن كان نائماً تنتظره وتظهر في قائمة.
 import { S, on, botOnline } from '../store.js';
 import { OpError, clock } from '../ops.js';
-import { db, doc, collection, query, where, setDoc, deleteDoc, onSnapshot, serverTimestamp } from '../fb.js';
+import { db, doc, collection, query, where, setDoc, addDoc, deleteDoc, onSnapshot, serverTimestamp } from '../fb.js';
 import { $, $$, esc, html, raw, put, empty, icon, form, field, readForm, sheet, busy, ask, choose, num, hm, mmss, timeStr, ago, toast, errText, dots, count } from '../ui.js';
 import { FEATURES, featureState } from '../features.js';
 import { shrink } from '../local.js';
@@ -68,6 +68,14 @@ const L = { st: null, users: null, pend: [] }, mine = new Set();
 const QUICK = new Set(['state', 'users', 'round', 'job', 'backup', 'zero', 'wipe', 'import', 'restart']);
 const ACT = { set: 'إعداد', timing: 'مدد التحدي', slots: 'أوقات التحديات', text: 'نص', button: 'اسم زر', menu: 'قائمة البوت', sub: 'الاشتراك الإجباري', channel: 'قنوات النشر', broadcast: 'إذاعة', push: 'إشعار للطلاب', user: 'إجراء على مستخدم', room_del: 'حذف غرفة' };
 
+// العمليات الخطيرة على البوت تُسجَّل في سجل عمليات المالك بعد تنفيذها
+const DANGER = { broadcast: 'إذاعة', push: 'إشعار لكل الطلاب', zero: 'تصفير نقاط البوت', wipe: 'مسح بيانات البوت', import: 'استيراد مستخدمين', restart: 'إعادة تشغيل البوت', room_del: 'حذف غرفة', user: 'إجراء على مستخدم البوت', round: 'تحدٍّ' };
+function logDanger(act, a = {}) {
+  if (!DANGER[act] || (act === 'round' && a.do !== 'cancel') || (act === 'user' && !['ban', 'unban', 'admin', 'unadmin', 'points'].includes(a.do))) return;
+  const detail = [a.do, a.who, a.title, a.text, a.id, a.code].filter(Boolean).join(' · ');
+  addDoc(collection(db, 'adminLog'), { by: S.uid, byName: S.me?.name || '', act: DANGER[act], target: 'bot', detail: String(detail).slice(0, 500), at: serverTimestamp() }).catch(() => {});
+}
+
 /** يرسل أمراً وينتظر الرد. keep: إن كان البوت نائماً يبقى الأمر حتى يعود، وإلا يُسحب فلا يُنفذ لاحقاً. */
 export async function botCmd(act, args = {}, { wait = 25000, keep = false } = {}) {
   const ref = doc(collection(db, 'botCmds'));
@@ -78,7 +86,7 @@ export async function botCmd(act, args = {}, { wait = 25000, keep = false } = {}
     clearTimeout(timer);
     return await new Promise((res, rej) => {
       let last = 'new';
-      stop = onSnapshot(ref, s => { const d = s.data(); if (!d) return; last = d.status; if (d.status === 'done') res(d); if (d.status === 'error') rej(new OpError(d.msg)); }, rej);
+      stop = onSnapshot(ref, s => { const d = s.data(); if (!d) return; last = d.status; if (d.status === 'done') { logDanger(act, args); res(d); } if (d.status === 'error') rej(new OpError(d.msg)); }, rej);
       timer = setTimeout(() => {
         if (last === 'run') { drop = false; rej(new OpError('استلم البوت الأمر ولم يكمل بعد. تظهر النتيجة هنا حين ينتهي.')); } else if (keep) { drop = false; res({ queued: true }); } else rej(new OpError('لم يرد البوت، وأُلغي الأمر. راجع «النظام» لتعرف لماذا ينام.'));
       }, keep ? Math.min(wait, 8000) : wait);

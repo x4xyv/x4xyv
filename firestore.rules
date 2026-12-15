@@ -10,6 +10,7 @@ rules_version = '2';
 //   lastDay,freezeDay,sessions,cancels,exams,farmDay,farmSold : int
 //   seasonId, schoolId, schoolName : string   banned : bool   createdAt : timestamp
 //   lastOp {id,t,ref,d,sec,at}   freeApps : list (تطبيقان أُخرجا من حجب التركيز العميق)
+//   sndSlots : int (خانات أصوات الهاتف المشتراة بعد الثلاث المجانية، 2.9.3)
 // users/{uid}      بيانات خاصة: settings, fcmTokens, telegram (البوت فقط), seen
 //   sessions, ledger, inventory, farm, certs, comps, ach, gifts, daily, team,
 //   tasks, notes, schedule, videos, questions, exams, blocks, inbox, warnings
@@ -261,7 +262,9 @@ service cloud.firestore {
       function opTasks() {
         return op().sec == 0 && op().d == 10 && op().ref == string(today())
           // ساعة دراسة اليوم لكل مهمة مشطوبة: ثلاث مهام على الأقل، فثلاث ساعات على الأقل
-          && resource.data.dayNum == today() && !exists(priv(uid, 'daily', op().ref)) && existsAfter(priv(uid, 'daily', op().ref))
+          // كل ثلاث مهام = مكافأة، فتزيد k واحداً في كل استلام (المستند القديم دون k استلم واحدة)
+          && resource.data.dayNum == today() && existsAfter(priv(uid, 'daily', op().ref))
+          && getAfter(priv(uid, 'daily', op().ref)).data.k == (exists(priv(uid, 'daily', op().ref)) ? get(priv(uid, 'daily', op().ref)).data.get('k', 1) : 0) + 1
           && resource.data.daySec >= getAfter(priv(uid, 'daily', op().ref)).data.n * 3600
           && changed(['stars', 'lastOp']);
       }
@@ -326,6 +329,12 @@ service cloud.firestore {
           && inc().freeApps == was.concat([op().ref])
           && changed(['stars', 'lastOp', 'freeApps']);
       }
+      // خانة صوت من الهاتف: ثلاثة مجاناً، وكل خانة بعدها بـ25 نجمة، حتى 20 خانة مشتراة
+      function opSndSlot() {
+        let n = resource.data.get('sndSlots', 0);
+        return op().sec == 0 && op().d == -25 && n < 20 && op().ref == string(n + 1)
+          && inc().sndSlots == n + 1 && changed(['stars', 'lastOp', 'sndSlots']);
+      }
       function opSchool() {
         let before = resource.data.schoolId;
         let sc = getAfter(/databases/$(database)/documents/schools/$(op().ref)).data;
@@ -360,6 +369,7 @@ service cloud.firestore {
           || (op().t == 'contest' && open('duels') && opContest())
           || (op().t == 'gold' && open('people') && opGold())
           || (op().t == 'unblock' && opUnblock())
+          || (op().t == 'sndslot' && opSndSlot())
           || (op().t in ['sch_new', 'sch_join', 'sch_leave', 'sch_up'] && open('schools') && opSchool());
       }
 
@@ -427,27 +437,39 @@ service cloud.firestore {
       // يحذفها صاحبها مع إعادة photo إلى 0، أو المشرف
       allow delete: if (isMe(uid) && getAfter(prof(uid)).data.get('photo', 0) == 0) || isAdmin();
     }
+    // النسخة الكبيرة 512×512 للحساب والملف الشخصي (2.6)، برقم النسخة نفسه
+    match /photosHd/{uid} {
+      allow read: if authed();
+      allow create, update: if isMe(uid) && active() && only(['d', 'v', 'at']) && inc().at == request.time
+        && inc().d is string && inc().d.size() <= 200000 && inc().d.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+        && inc().v is int && inc().v >= 1 && inc().v == getAfter(prof(uid)).data.get('photo', 0);
+      allow delete: if (isMe(uid) && getAfter(prof(uid)).data.get('photo', 0) == 0) || isAdmin();
+    }
 
     // ---------- الجلسة الجارية ----------
     match /live/{uid} {
-      allow read: if isMe(uid) || (authed() && resource.data.pub == true);
+      // aud = 'friends' (2.6): الجلسة تظهر للأصدقاء وحدهم
+      allow read: if isMe(uid) || (authed() && resource.data.pub == true)
+        || (authed() && resource.data.get('aud', '') == 'friends' && areFriends(me(), uid));
       allow create: if isMe(uid) && active() && open('timer')
         && only(['uid', 'name', 'avatar', 'subject', 'mode', 'focus', 'planSec', 'workMin', 'breakMin',
-                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'].concat('wallSec' in inc() ? ['wallSec'] : []))
+                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'].concat('wallSec' in inc() ? ['wallSec'] : []).concat('aud' in inc() ? ['aud'] : []))
+        && (!('aud' in inc()) || (inc().aud == 'friends' && inc().pub == false))
         // wallSec اختياري: المدة الكلية التي اختارها الطالب مع الاستراحات، وplanSec الدراسة الصافية منها
         && (!('wallSec' in inc()) || (inc().mode == 'timer' && inc().wallSec is int
-            && inc().wallSec >= inc().planSec && inc().wallSec <= 14400))
+            && inc().wallSec >= inc().planSec && inc().wallSec <= 21600))
         && inc().uid == uid && inc().name == get(prof(uid)).data.name && inc().avatar == get(prof(uid)).data.avatar
         && str(inc().subject, 1, 40) && inc().startedAt == request.time && str(inc().sid, 12, 40)
         && inc().pub is bool && inc().pausedAt == null && inc().pausedMs == 0
         && inc().focus in ['normal', 'light', 'deep']
         && nat(inc().workMin, 240) && nat(inc().breakMin, 60)
         && inc().planSec is int
-        && ((inc().mode == 'timer' && inc().planSec >= 300 && inc().planSec <= 14400)
+        && ((inc().mode == 'timer' && inc().planSec >= 300 && inc().planSec <= 21600)
             || (inc().mode == 'open' && inc().planSec == 21600 && inc().focus == 'normal'
                 && exists(priv(uid, 'inventory', 'open_timer'))));
       allow update: if isMe(uid) && inc().pub is bool && (
         changed(['pub'])
+        || (changed(['pub', 'aud']) && inc().get('aud', 'all') in ['all', 'friends'] && (inc().get('aud', 'all') == 'all' || inc().pub == false))
         // «لا تحسب الوقت»: في التركيز العميق فقط وقبل نهاية المدة. تستمر الجلسة بلا استراحات حتى نهايتها والتطبيقات محجوبة
         || (resource.data.focus == 'deep' && resource.data.mode == 'timer' && resource.data.get('void', false) == false
             && changed(['void', 'voidAt']) && inc().void == true && inc().voidAt == request.time
@@ -488,6 +510,9 @@ service cloud.firestore {
       function validPriv() {
         return inc().settings is map && inc().settings.size() <= 40
           && inc().settings.get('blockExtra', []) is list && inc().settings.get('blockExtra', []).size() <= 30
+          // دفتر اليوم (2.8): المهام المتكررة وملخص نهاية اليوم
+          && inc().settings.get('repeat', []) is list && inc().settings.get('repeat', []).size() <= 10
+          && inc().settings.get('daySum', false) is bool
           && inc().fcmTokens is list && inc().fcmTokens.size() <= 10
           && inc().fcmTokens.toSet().size() == inc().fcmTokens.size()
           && (inc().fcmTokens.size() == 0 || inc().fcmTokens.join('').size() <= 4000);
@@ -578,8 +603,13 @@ service cloud.firestore {
       }
       match /daily/{day} {
         allow read: if isMe(uid) || guardianOf(uid);
-        allow create: if isMe(uid) && only(['n', 'at']) && inc().at == request.time
-          && inc().n is int && inc().n >= 3 && inc().n <= 15 && opIs(uid, 'tasks', day);
+        // n: المهام المشطوبة (ثلاث لكل مكافأة)، k: رقم المكافأة اليوم
+        function ok() {
+          return only(['n', 'k', 'at']) && inc().at == request.time && inc().k is int && inc().k >= 1
+            && inc().n is int && inc().n >= inc().k * 3 && inc().n <= 15 && opIs(uid, 'tasks', day);
+        }
+        allow create: if isMe(uid) && ok() && inc().k == 1;
+        allow update: if isMe(uid) && ok() && inc().k == resource.data.get('k', 1) + 1;
       }
       match /exams/{id} {
         allow read: if isMe(uid) || guardianOf(uid);
@@ -595,8 +625,16 @@ service cloud.firestore {
       }
       match /tasks/{id} {
         function ok() {
-          return only(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at'])
+          // kind وplan وcyc اختيارية (2.7): نوع الدراسة ومدة الجلسة وطريقتها
+          // rep وord وsub اختيارية (2.8): معرّف التكرار، والترتيب بالسحب، وخطوات المهمة
+          return inc().keys().hasOnly(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at', 'kind', 'plan', 'cyc', 'rep', 'ord', 'sub'])
+            && str(inc().get('rep', ''), 0, 20) && inc().get('ord', 0) is int && inc().get('ord', 0) >= 0 && inc().get('ord', 0) <= 99
+            && inc().get('sub', []) is list && inc().get('sub', []).size() <= 8
+            && inc().keys().hasAll(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at'])
             && str(inc().text, 1, 80) && str(inc().subject, 0, 40) && str(inc().note, 0, 300)
+            && inc().get('kind', '') in ['', 'read', 'solve', 'review', 'memo', 'lecture', 'hw']
+            && inc().get('plan', 0) in [0, 3600, 7200, 10800, 14400, 18000]
+            && inc().get('cyc', '') in ['', '0/0', '25/5', '50/10']
             && inc().prio in [0, 1, 2] && inc().state in ['todo', 'doing', 'done', 'later']
             && nat(inc().dayNum, 200000) && inc().at is timestamp;
         }
@@ -1420,6 +1458,9 @@ service cloud.firestore {
       // مدة ظهور القصص في المجتمع بالساعات
       allow create, update: if isAdmin() && id == 'community' && only(['storyHours'])
         && inc().storyHours in [6, 12, 24, 48, 72];
+      // أسماء الواجهة التي يغيّرها المالك من داخل التطبيق (2.6): الأصلي ← الجديد، للمالك وحده
+      allow create, update: if hasRole(['owner']) && id == 'labels' && only(['map', 'by', 'at'])
+        && inc().map is map && inc().map.size() <= 400 && inc().by == me() && inc().at == request.time;
       allow create, update: if isAdmin() && id == 'ctl'
         && inc().keys().hasOnly(['off', 'soon', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
         && inc().keys().hasAll(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])

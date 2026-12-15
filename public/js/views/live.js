@@ -1,6 +1,6 @@
 import { S, on, friendsOk, other, setting, saveSetting } from '../store.js';
 import { sessionState, R } from '../ops.js';
-import { db, collection, query, where, orderBy, limit, onSnapshot, updateDoc } from '../fb.js';
+import { db, doc, collection, query, where, orderBy, limit, onSnapshot, updateDoc } from '../fb.js';
 import { $, $$, html, put, head, empty, hm, busy } from '../ui.js';
 import { avatar } from '../parts.js';
 import { profiles } from './groups.js';
@@ -34,12 +34,24 @@ export function liveList(c, { off, alive }) {
     $('#vis', c)?.addEventListener('click', e => busy(e.currentTarget, () => updateDoc(R.live(S.uid), { pub: !S.live.pub }), S.live.pub ? 'أُخفيت من القائمة.' : 'تظهر الآن في القائمة.'));
     $('#def', c).onclick = e => busy(e.currentTarget, () => saveSetting({ pub: !setting('pub') }), 'حُفظ الاختيار للجلسات القادمة.').then(draw);
   };
-  off(onSnapshot(query(collection(db, 'live'), where('pub', '==', true), orderBy('startedAt', 'desc'), limit(100)), async s => {
-    all = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
+  // جلسات «للأصدقاء فقط» (2.6) لا تظهر في القائمة العامة: تُقرأ من مستند كل صديق وحده
+  let pubs = [], fr = new Map();
+  const merge = async () => {
+    all = [...pubs, ...[...fr.values()].filter(l => l && !pubs.some(x => x.uid === l.uid))].sort((a, b) => (b.startedAt?.toMillis?.() || 0) - (a.startedAt?.toMillis?.() || 0));
     draw();
     ps = await profiles(all.map(l => l.uid));
     draw();
+  };
+  off(onSnapshot(query(collection(db, 'live'), where('pub', '==', true), orderBy('startedAt', 'desc'), limit(100)), s => {
+    pubs = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
+    merge();
   }));
+  const watchFriends = () => (S.friends || []).filter(x => x.status === 'accepted').slice(0, 30).map(x => other(x)).forEach(u => {
+    if (!u || fr.has(u)) return;
+    fr.set(u, null);
+    off(onSnapshot(doc(db, 'live', u), s => { const d = s.data({ serverTimestamps: 'estimate' }); fr.set(u, d?.aud === 'friends' ? d : null); merge(); }, () => {}));
+  });
+  watchFriends(); off(on('friends', watchFriends));
   // العداد يتقدم كل نصف دقيقة، فلا تبقى حالة قديمة
   const t = setInterval(draw, 30000); off(() => clearInterval(t));
   off(on('live blocks', draw));

@@ -1,11 +1,12 @@
 // يوتيوب مدار: الفيديوهات (بحث تعليمي وقنوات وقوائم ومكتبة عامة) والمفضلين والسجل، ومشغّل بأدوات تحته.
-import { S, on, setting, saveSetting } from '../store.js';
-import { R, sessionState, startSession, OpError, today } from '../ops.js';
+import { S, on, saveSetting, liveVis } from '../store.js';
+import { R, sessionState, startSession, OpError } from '../ops.js';
 import { syncSeasons } from '../compete.js';
 import { SUBJECTS } from '../econ.js';
 import { db, collection, getDoc, getDocs, query, where, orderBy, limit, setDoc, deleteDoc, addDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, empty, icon, form, busy, ask, mmss, hm, bar, toast, ago, errText, dots, choose } from '../ui.js';
 import { back } from '../parts.js';
+import { saveTo, folderOf } from '../folders.js';
 import { askBotChallenge } from '../guard.js';
 import { native } from '../native.js';
 import * as Y from '../yt.js';
@@ -27,8 +28,7 @@ export function parseChannel(s) {
   return decodeURIComponent(m[1]);
 }
 const isUrl = s => /(?:youtube\.com|youtu\.be)\//i.test(s);
-const idOf = x => x.yt || x.list, watched = () => { const w = JSON.parse(localStorage.getItem('watched') || '{}'); return w.d === today() ? w.s : 0; };
-const addWatched = s => localStorage.setItem('watched', JSON.stringify({ d: today(), s: watched() + s }));
+const idOf = x => x.yt || x.list;
 const cut = (s, n) => [...(s || '')].join('').slice(0, n);
 const nf = new Intl.NumberFormat('ar-IQ-u-nu-latn', { notation: 'compact', maximumFractionDigits: 1 });
 const recent = () => { try { return JSON.parse(localStorage.getItem('ytq') || '[]'); } catch { return []; } };
@@ -60,12 +60,21 @@ async function pages(box, load, alive, { none, pl = '' }) {
   return all;
 }
 
-const searchBox = (q = '') => html`<form class="row nw" id="sf" role="search"><input name="q" type="search" required maxlength="200" value="${q}" placeholder="ابحث في يوتيوب أو الصق رابطاً" aria-label="ابحث في يوتيوب" enterkeyhint="search"><button class="btn pri" aria-label="بحث">${icon('search')}</button></form>`;
+const searchBox = (q = '') => html`<form class="yt-sf" id="sf" role="search"><div class="row nw"><span class="yt-in"><input name="q" type="search" maxlength="200" value="${q}" placeholder="ابحث في يوتيوب أو الصق رابطاً" aria-label="ابحث في يوتيوب" enterkeyhint="search"><button type="button" class="yt-sub" id="sbt" aria-label="ابحث حسب المادة" aria-expanded="false">${icon('down', 'sm')}</button></span><button class="btn pri" aria-label="بحث">${icon('search')}</button></div>
+  <div class="yt-subs" id="subs" hidden><div class="chips">${SUBJECTS.map(x => html`<button type="button" class="chip" data-sub="${x}">${x}</button>`)}</div></div></form>`;
 function bindSearch(root, go, f) {
+  const subs = $('#subs', root), sbt = $('#sbt', root);
+  sbt.onclick = () => { subs.hidden = !subs.hidden; sbt.setAttribute('aria-expanded', !subs.hidden); };
+  // المادة تُضاف إلى ما كتبه الطالب، وإن لم يكتب شيئاً يُبحث عن شرحها لمرحلته
+  $$('[data-sub]', subs).forEach(b => { b.onclick = () => {
+    const q = $('#sf', root).elements.q.value.trim(), grade = S.me?.grade && S.me.grade !== 'أخرى' ? ` ${S.me.grade}` : '';
+    const out = q && !isUrl(q) ? (q.includes(b.dataset.sub) ? q : `${q} ${b.dataset.sub}`) : `شرح ${b.dataset.sub}${grade}`;
+    subs.hidden = true; remember(out); go(sLink(out, f?.()));
+  }; });
   $('#sf', root).onsubmit = e => {
     e.preventDefault();
     const q = e.target.elements.q.value.trim();
-    if (!q) return;
+    if (!q) { subs.hidden = false; sbt.setAttribute('aria-expanded', 'true'); return; }
     if (isUrl(q)) { busy(null, async () => { if (/youtube\.com\/(channel\/UC|@)/i.test(q)) { go(`#/tube/ch/${encodeURIComponent(parseChannel(q))}`); return; } const p = parseYT(q); go(`#/tube/${p.yt || (Y.ytReady() ? `pl/${p.list}` : p.list)}`); }); return; }
     remember(q); go(sLink(q, f?.()));
   };
@@ -95,22 +104,22 @@ export default async function (root, args, ctx) {
 // ---- الرئيسية ----
 async function home(root, { alive, go }) {
   put(root, top('')); bindSearch(root, go);
-  const c = $('#c', root), goal = (setting('vidGoal') || 60) * 60, grade = S.me.grade && S.me.grade !== 'أخرى' ? ` ${S.me.grade}` : '';
+  const c = $('#c', root);
   put(c, html`<div class="stack lg"><div id="rc"></div>
     ${Y.ytReady() ? '' : html`<p class="note b">${S.role ? html`بحث يوتيوب يحتاج مفتاحاً مجانياً. <a href="#/admin/app">أضفه من لوحة التحكم</a>.` : 'بحث يوتيوب غير مفعّل بعد. تستطيع لصق رابط أي محاضرة في خانة البحث وتشغيلها هنا.'}</p>`}
-    <div id="ct"></div><a class="card lib-card" href="#/tube/lib"><span class="thumb">${icon('school')}</span><span class="grow"><b>المكتبة العامة</b><small>محاضرات مختارة يضيفها فريق مدار</small></span>${icon('back', 'sm')}</a>${Y.ytReady() ? html`<section class="stack"><h2>ابحث حسب المادة</h2><div class="chips">${SUBJECTS.slice(0, 12).map(s => html`<a class="chip" href="${sLink(`شرح ${s}${grade}`)}">${s}</a>`)}</div></section>` : ''}
-    <div class="card"><div class="row sb"><span>مشاهدة اليوم <b class="n">${hm(watched())}</b> من ${hm(goal)}</span><button class="btn s" id="g">تغيير الهدف</button></div>${bar(watched() / goal, 't')}</div><div id="feed"></div></div>`);
+    <section class="stack lib-row" id="lib"></section><div id="feed"></div></div>`);
   const chips = () => {
     const r = recent();
     put($('#rc', c), r.length && Y.ytReady() ? html`<section class="stack"><div class="row sb"><h2>عمليات بحثك الأخيرة</h2><button class="btn s" id="rx">مسح</button></div><div class="chips">${r.map(q => html`<a class="chip" href="${sLink(q)}">${icon('clock', 'sm')}${q}</a>`)}</div></section>` : '');
     $('#rx', c)?.addEventListener('click', () => { localStorage.removeItem('ytq'); chips(); });
   };
   chips();
-  $('#g', c).onclick = () => form('هدف المشاهدة اليومي', [{ k: 'm', label: 'بالدقائق', type: 'number', min: 10, max: 600, val: goal / 60 }], 'حفظ', async v => { await saveSetting({ vidGoal: v.m }); home(root, { alive, go }); });
-  // المحاضرات السابقة وجديد القنوات يصلان بعد ظهور الصفحة
-  myVideos().then(mine => {
-    const cont = [...mine.values()].filter(x => x.yt && !x.done && x.pos > 5).slice(0, 4);
-    if (alive() && cont.length) put($('#ct', c), html`<section class="stack"><h2>تابع المشاهدة</h2><div class="vg x2">${cont.map(x => vcard(own(x)))}</div></section>`);
+  // المكتبة العامة: صف واحد يتحرك أفقياً، و«الكل» يفتحها كاملة
+  library().then(lib => {
+    if (!alive()) return;
+    const row = lib.slice(0, 12), h = x => (x.yt ? `#/tube/${x.yt}` : `#/tube/${Y.ytReady() ? 'pl/' : ''}${x.list}`);
+    put($('#lib', c), html`<div class="row sb"><h2>المكتبة العامة</h2><a class="btn s ghost" href="#/tube/lib">الكل${lib.length > row.length ? html` <span class="n">${lib.length}</span>` : ''}</a></div>
+      ${row.length ? html`<div class="lib-x">${row.map(x => html`<a href="${h(x)}">${x.yt ? html`<img loading="lazy" src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" alt="">` : html`<span class="lib-pl">${icon('list')}</span>`}<b>${x.title}</b><small>${dots(x.teacher, x.subject)}</small></a>`)}</div>` : html`<p class="mut sm">محاضرات مختارة يضيفها فريق مدار، وتظهر هنا.</p>`}`);
   }).catch(() => {});
   const box = $('#feed', c);
   if (!Y.ytReady()) return;
@@ -176,7 +185,7 @@ async function saved(root, tab, { alive, go }) {
   put($('#c', root), html`<div class="stack"><div class="row nw"><input id="q" placeholder="صفّ بالعنوان أو المدرس" aria-label="تصفية"><select id="s" aria-label="المادة"><option value="">كل المواد</option>${SUBJECTS.map(s => html`<option>${s}</option>`)}</select></div>${tab === 'history' && mine.size ? html`<div class="row sb"><small class="mut">${mine.size} في سجلك، مع موضع توقفك في كل محاضرة</small><button class="btn s ghost danger" id="clr">${icon('trash', 'sm')}مسح السجل</button></div>` : ''}<div id="l"></div></div>`);
   const draw = () => {
     const list = (tab === 'history' ? [...mine.values()] : lib).filter(x => (!q || `${x.title} ${x.teacher}`.includes(q)) && (!sub || x.subject === sub));
-    put($('#l', root), list.length ? html`<div class="card">${list.map(x => { const m = mine.get(idOf(x)), h = x.yt ? `#/tube/${x.yt}` : `#/tube/${Y.ytReady() ? 'pl/' : ''}${x.list}`; return html`<div class="li"><a class="row nw grow" href="${h}" style="color:inherit;text-decoration:none">${x.yt ? html`<img class="thumb" loading="lazy" src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" alt="">` : html`<span class="thumb">${icon('list')}</span>`}<span class="grow"><b>${x.title}</b><small>${dots(x.teacher, x.subject, x.chapter)}</small>${m?.dur ? bar(m.done ? 1 : m.pos / m.dur, 't') : ''}</span></a>${tab === 'history' ? html`<button class="ib" data-x="${idOf(x)}" aria-label="إزالة من السجل">${icon('trash', 'sm')}</button>` : ''}</div>`; })}</div>`
+    put($('#l', root), list.length ? html`<div class="card">${list.map(x => { const m = mine.get(idOf(x)), h = x.yt ? `#/tube/${x.yt}` : `#/tube/${Y.ytReady() ? 'pl/' : ''}${x.list}`; return html`<div class="li"><a class="row nw grow" href="${h}" style="color:inherit;text-decoration:none">${x.yt ? html`<img class="thumb" loading="lazy" src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" alt="">` : html`<span class="thumb">${icon('list')}</span>`}<span class="grow"><b>${x.title}</b><small>${dots(x.teacher, x.subject, x.chapter)}</small>${m?.dur ? html`<span class="yt-pct">${bar(m.done ? 1 : m.pos / m.dur, 't')}<small class="n">${m.done ? 'شاهدته كاملاً' : `شاهدت ${Math.min(99, Math.round(m.pos / m.dur * 100))}%`}</small></span>` : ''}</span></a>${tab === 'history' ? html`<button class="ib" data-x="${idOf(x)}" aria-label="إزالة من السجل">${icon('trash', 'sm')}</button>` : ''}</div>`; })}</div>`
       : empty(tab === 'history' ? 'clock' : 'video', q || sub ? 'لا نتائج' : tab === 'history' ? 'سجلك فارغ' : 'المكتبة العامة فارغة', q || sub ? 'غيّر التصفية.' : tab === 'history' ? 'كل محاضرة تفتحها تُحفظ هنا مع موضع توقفك، فتكمل من حيث انتهيت.' : 'يضيف فريق الإدارة محاضرات مختارة هنا.'));
     $$('[data-x]', root).forEach(b => { b.onclick = async () => { if (await ask('إزالة من السجل؟', mine.get(b.dataset.x).title, 'إزالة', true) && await busy(b, () => deleteDoc(R.sub(S.uid, 'videos', b.dataset.x)))) { mine.delete(b.dataset.x); draw(); } }; });
   };
@@ -263,7 +272,7 @@ async function player(root, id, list, { off, alive, go }) {
       const btn = e.currentTarget, left = Math.min(14400, Math.max(300, (dur() - pos()) || 3600));
       const n = await choose('جلسة مع هذه المحاضرة', 'يعمل المؤقت ويستمر الفيديو. تستطيع إنهاء الجلسة وحفظ وقتها متى شئت.', [...(dur() ? [[left, `حتى نهاية المحاضرة (${hm(left)})`, 'pri']] : []), [3600, 'ساعة'], [7200, 'ساعتان']]);
       if (!n || (await askBotChallenge('جلسة جديدة')) !== 'ok') return;
-      busy(btn, () => startNow({ subject: v.subject || 'مراجعة عامة', mode: 'timer', focus: 'normal', planSec: Math.round(Number(n)), pub: setting('pub') }), 'بدأت الجلسة.');
+      busy(btn, () => startNow({ subject: v.subject || 'مراجعة عامة', mode: 'timer', focus: 'normal', planSec: Math.round(Number(n)), ...liveVis() }), 'بدأت الجلسة.');
     });
   };
   $('#ses', root).dataset.k = 'x'; ses(); off(on('live tick', ses));
@@ -275,7 +284,12 @@ async function player(root, id, list, { off, alive, go }) {
     last = at;
     await setDoc(ref, { yt: v.yt, list: v.list, title: cut(title(), 160), teacher: cut(v.teacher, 80), subject: v.subject, pos: Math.min(at, 100000), dur: Math.min(d, 100000), done: at >= d * .95, at: serverTimestamp() }).catch(() => {});
   };
-  $('#nf', root).onsubmit = e => { e.preventDefault(); const at = pos(); busy(e.submitter, () => addDoc(R.subs(S.uid, 'notes'), { title: `${cut(title(), 100)} – ${mmss(at)}`, body: e.target.elements.t.value, subject: v.subject, video: id.slice(0, 40), at: serverTimestamp() }).then(() => e.target.reset()), 'حُفظت في الملاحظات.'); };
+  $('#nf', root).onsubmit = async e => {
+    e.preventDefault();
+    const at = pos(), btn = e.submitter, form1 = e.target, to = await saveTo();
+    if (to === null) return;
+    busy(btn, () => addDoc(R.subs(S.uid, 'notes'), { title: `${cut(title(), 100)} – ${mmss(at)}`, body: form1.elements.t.value, subject: v.subject, video: id.slice(0, 40), ...(to ? { folder: to } : {}), at: serverTimestamp() }).then(() => form1.reset()), to ? `حُفظت في «${folderOf(to)?.name}».` : 'حُفظت في الملاحظات.');
+  };
   $$('[data-j]', root).forEach(b => { b.onclick = () => p?.seekTo?.(Math.max(0, pos() + Number(b.dataset.j)), true); });
   $('#pl', root).onclick = () => (p?.getPlayerState?.() === 1 ? p.pauseVideo() : p?.playVideo?.());
   // شريط الموضع تحت الفيديو: يتبع التشغيل إلا أثناء سحبه
@@ -380,7 +394,7 @@ async function player(root, id, list, { off, alive, go }) {
       },
     });
   }
-  const t = setInterval(() => { tick(); if (p?.getPlayerState?.() === 1) { acc++; if (acc % 10 === 0) addWatched(10); if (acc % 30 === 0) save(); } }, 1000);
+  const t = setInterval(() => { tick(); if (p?.getPlayerState?.() === 1) { acc++; if (acc % 30 === 0) save(); } }, 1000);
   off(() => { clearInterval(t); clearTimeout(ready); save(); try { p?.destroy?.(); } catch { /* لم يكتمل التحميل */ } });
   await build();
 }

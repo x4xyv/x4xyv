@@ -64,6 +64,9 @@ export const botOnline = () => !!S.bot?.beat && Date.now() - S.bot.beat.toMillis
 
 export const DEF = { goalMin: 180, theme: 'dark', skin: '', sound: 'bell', breakSound: 'soft', volume: 70, pub: true, shape: '', remind: true, vibrate: true, work: 50, rest: 10 };
 export const setting = k => S.priv?.settings?.[k] ?? DEF[k];
+/** من يرى جلساتي (2.6): الجميع، أو الأصدقاء فقط، أو لا أحد. الإعداد القديم pub يبقى للنسخ الأقدم. */
+export const liveAud = () => setting('liveAud') || (setting('pub') === false ? 'none' : 'all');
+export const liveVis = () => { const a = liveAud(); return a === 'friends' ? { pub: false, aud: 'friends' } : { pub: a === 'all' }; };
 export async function saveSetting(patch) {
   const settings = { ...(S.priv?.settings || {}), ...patch };
   if (S.priv) S.priv.settings = settings;

@@ -135,6 +135,15 @@ export function unblockApp(uid, k) {
   });
 }
 
+// ---- أصوات من الهاتف ----
+// ثلاثة أصوات مجاناً، وكل صوت بعدها يحتاج خانة بـ25 نجمة تبقى للطالب دائماً. الملفات نفسها تبقى على جهازه.
+export const SND = { free: 3, price: 25, max: 20 };
+export const buySoundSlot = uid => run(async tx => {
+  const p = await profileIn(tx, uid), n = p.sndSlots || 0;
+  if (n >= SND.max) fail('وصلت إلى أكبر عدد من الأصوات.');
+  return commit(tx, uid, p, { t: 'sndslot', ref: String(n + 1), stars: p.stars - SND.price, patch: { sndSlots: n + 1 } });
+});
+
 // ---- الجلسات ----
 export async function startSession(uid, o) {
   return run(async tx => {
@@ -145,7 +154,7 @@ export async function startSession(uid, o) {
       uid, name: p.name, avatar: p.avatar, subject: o.subject, mode: o.mode, focus: open ? 'normal' : o.focus,
       planSec: open ? E.OPEN_CAP : o.planSec, workMin: o.workMin || 0, breakMin: o.breakMin || 0,
       ...(o.wallSec && !open ? { wallSec: o.wallSec } : {}), // المدة الكلية مع الاستراحات
-      startedAt: serverTimestamp(), sid: newId(), pub: o.pub !== false, pausedAt: null, pausedMs: 0,
+      startedAt: serverTimestamp(), sid: newId(), pub: o.pub !== false, ...(o.aud === 'friends' ? { aud: 'friends' } : {}), pausedAt: null, pausedMs: 0,
     });
   });
 }
@@ -302,13 +311,14 @@ export async function compensate(uid, type, oath) {
   });
 }
 
+// كل ثلاث مهام مشطوبة = 10 نجوم، حتى خمس مرات في اليوم. k في daily: عدد المكافآت المستلمة اليوم.
 export const claimTasks = (uid, n) => run(async tx => {
-  const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'daily', day);
-  if ((await tx.get(ref)).exists()) fail('استلمت مكافأة مهام اليوم.');
-  if (n < E.TASK_MIN) fail(`أكمل ${E.TASK_MIN} مهام على الأقل.`);
+  const p = await profileIn(tx, uid), day = today(), ref = R.sub(uid, 'daily', day), cur = await tx.get(ref);
+  const k = (cur.exists() ? cur.data().k || 1 : 0) + 1;
   n = Math.min(n, E.TASK_MAX);
+  if (n < k * E.TASK_MIN) fail(`أكمل ${k * E.TASK_MIN} مهام لاستلام المكافأة التالية.`);
   if (p.dayNum !== day || p.daySec < n * E.TASK_HOUR) fail(`كل مهمة تحتاج ساعة دراسة اليوم: ادرس ${n} ساعات لاستلام المكافأة.`);
-  tx.set(ref, { n, at: serverTimestamp() });
+  tx.set(ref, { n, k, at: serverTimestamp() });
   return commit(tx, uid, p, { t: 'tasks', ref: day, stars: p.stars + E.TASK_REWARD });
 });
 

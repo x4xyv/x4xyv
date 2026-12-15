@@ -3,13 +3,14 @@ import { files, shrink } from '../local.js';
 import { R, OpError } from '../ops.js';
 import { SUBJECTS } from '../econ.js';
 import { getDocs, query, where } from '../fb.js';
-import { $, $$, html, put, head, empty, icon, busy, ask, choose, dateStr, ago, form, mmss, download, toast } from '../ui.js';
+import { $, $$, html, put, head, empty, icon, busy, ask, choose, dateStr, ago, form, mmss, download, toast, sheet, bar } from '../ui.js';
+import { makeZip, safeName } from '../zip.js';
 import { back } from '../parts.js';
-import { native } from '../native.js';
+import { native, saveDownload } from '../native.js';
 import { view, kindOf } from '../viewer.js';
 import { shareFile } from '../pdf.js';
 import { board } from '../board.js';
-import { folders, folderOf, folderField, folderTag, editFolder, dropFolder } from '../folders.js';
+import { folders, folderOf, folderField, folderTag, editFolder, dropFolder, saveTo } from '../folders.js';
 
 const KIND = { file: ['ملفات', 'file'], photo: ['توثيق الدراسة', 'camera'], draw: ['رسومات', 'pen'] };
 const VID_MAX = 90, BIG = 250e6; // توثيق الفيديو حتى دقيقة ونصف
@@ -42,8 +43,8 @@ export function probe(blob) {
 
 const typeName = f => ({ pdf: 'PDF', image: f.kind === 'draw' ? 'رسم' : 'صورة', video: 'فيديو', file: 'ملف' })[kindOf(f.blob)];
 
-export default async function (root, [tab = 'file', fid = ''], { off, alive, go }) {
-  if (tab === 'folder') return folderPage(root, fid, { off, alive, go });
+export default async function (root, [tab = 'file', fid = '', sec = ''], { off, alive, go }) {
+  if (tab === 'folder') return folderPage(root, fid, sec, { off, alive, go });
   if (!KIND[tab]) tab = 'file';
   let urls = [];
   const free = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; };
@@ -72,39 +73,80 @@ async function strip_(root, go) {
   const fs = folders(), box = $('#fs', root);
   if (!box) return;
   const n = new Map();
-  for (const f of await files.all()) if (f.uid === S.uid && f.folder) n.set(f.folder, (n.get(f.folder) || 0) + 1);
+  for (const f of await files.all()) if (f.uid === S.uid) { const k = folderOf(f.folder) ? f.folder : 'none'; n.set(k, (n.get(k) || 0) + 1); }
   put(box, html`<div class="row sb"><h2>المجلدات</h2>${fs.length ? '' : html`<small class="mut">اختيارية: رتّب ملفاتك وملاحظاتك حسب المادة</small>`}</div>
     <div class="fd-row">${fs.map(f => html`<a class="fd t-${f.tint}" href="#/files/folder/${f.id}"><span class="fd-ic">${icon('folder')}</span><b>${f.name}</b><small>${n.get(f.id) ? `${n.get(f.id)} ملف` : 'مجلد'}</small></a>`)}
+    <a class="fd none" href="#/files/folder/none"><span class="fd-ic">${icon('file')}</span><b>بدون مجلد</b><small>${n.get('none') ? `${n.get('none')} ملف` : 'ما ليس في مجلد'}</small></a>
     <button class="fd new" id="nf"><span class="fd-ic">${icon('plus')}</span><b>مجلد جديد</b><small>مثل: الرياضيات</small></button></div>`);
   $('#nf', box).onclick = async () => { const f = await editFolder(); if (f) go(`#/files/folder/${f.id}`); };
 }
 
-async function folderPage(root, fid, { off, alive, go }) {
-  const f = folderOf(fid);
+const NONE = { id: 'none', name: 'بدون مجلد', tint: '' };
+const inFolder = (x, fid) => (fid === 'none' ? !folderOf(x.folder) : x.folder === fid);
+
+async function folderPage(root, fid, sec, { off, alive, go }) {
+  const f = fid === 'none' ? NONE : folderOf(fid);
   if (!f) { put(root, html`${back('#/files', 'ملفاتي')}${empty('folder', 'المجلد غير موجود', 'ربما حذفته.')}`); return; }
+  const tab = KIND[sec] ? sec : 'file', dest = fid === 'none' ? '' : fid;
   let urls = [];
   off(() => urls.forEach(u => URL.revokeObjectURL(u)));
   put(root, html`${back('#/files', 'ملفاتي')}
-    <header class="vh fd-head t-${f.tint}"><span class="fd-ic">${icon('folder')}</span><div><h1>${f.name}</h1><p id="cnt">…</p></div>
-      <div class="row nw"><button class="ib" id="ed" aria-label="تعديل المجلد">${icon('edit')}</button><button class="ib" id="rm" aria-label="حذف المجلد">${icon('trash')}</button></div></header>
-    <div class="stack"><div class="fl-add">${addBar('file', true)}</div><div id="c"></div></div>`);
+    <header class="vh fd-head ${f.tint ? `t-${f.tint}` : 'none'}"><span class="fd-ic">${icon(fid === 'none' ? 'file' : 'folder')}</span><div><h1>${f.name}</h1><p id="cnt">…</p></div>
+      <div class="row nw"><button class="ib" id="zip" aria-label="تنزيل المجلد أو مشاركته">${icon('download')}</button>${fid === 'none' ? '' : html`<button class="ib" id="ed" aria-label="تعديل المجلد">${icon('edit')}</button><button class="ib" id="rm" aria-label="حذف المجلد">${icon('trash')}</button>`}</div></header>
+    <div class="seg">${Object.entries(KIND).map(([k, [t, ic]]) => html`<a href="#/files/folder/${fid}/${k}" ${k === tab ? 'aria-current' : ''}>${icon(ic, 'sm')}${t}<span class="n sc" data-k="${k}"></span></a>`)}</div>
+    <div class="stack"><div class="fl-add">${addBar(tab, true)}</div><div id="c"></div></div>`);
+  const notesIn = async () => {
+    const q = fid === 'none' ? null : await getDocs(query(R.subs(S.uid, 'notes'), where('folder', '==', fid))).catch(() => null);
+    return q ? q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0)) : [];
+  };
   async function draw() {
-    const [all, notes] = await Promise.all([files.all(), getDocs(query(R.subs(S.uid, 'notes'), where('folder', '==', fid))).catch(() => null)]);
+    const [all, ns] = await Promise.all([files.all(), notesIn()]);
     if (!alive()) return;
-    const mine = all.filter(x => x.uid === S.uid && x.folder === fid).sort((a, b) => b.at - a.at);
-    const ns = notes ? notes.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0)) : [];
+    const here = all.filter(x => x.uid === S.uid && inFolder(x, fid)), mine = here.filter(x => x.kind === tab).sort((a, b) => b.at - a.at);
     urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
-    $('#cnt', root).textContent = mine.length || ns.length ? [mine.length && `${mine.length} ملف`, ns.length && `${ns.length} ملاحظة`].filter(Boolean).join(' · ') : 'فارغ';
-    put($('#c', root), mine.length || ns.length ? html`
-      ${ns.length ? html`<section class="stack"><div class="row sb"><h2>الملاحظات</h2><a class="btn s" href="#/notes/f/${fid}">عرض الكل</a></div><div class="card">${ns.map(n => html`<a class="li" href="#/notes/${n.id}"><span class="thumb">${icon('note')}</span><span class="grow"><b>${n.title}</b><small>${[n.subject, ago(n.at)].filter(Boolean).join(' · ')}</small></span></a>`)}</div></section>` : ''}
-      ${mine.length ? html`<section class="stack"><h2>الملفات</h2>${grid(mine, u => urls.push(u), true)}</section>` : ''}`
-      : empty('folder', 'المجلد فارغ', 'أضف ملفاً من هنا، أو انقل ملفاتك وملاحظاتك إليه من زر «⋯» أو من خانة «المجلد» في الملاحظة.'));
+    $$('.sc', root).forEach(e => { const k = here.filter(x => x.kind === e.dataset.k).length; e.textContent = k ? ` ${k}` : ''; });
+    $('#cnt', root).textContent = here.length || ns.length ? [here.length && `${here.length} ملف`, ns.length && `${ns.length} ملاحظة`].filter(Boolean).join(' · ') : 'فارغ';
+    put($('#c', root), html`${mine.length ? grid(mine, u => urls.push(u), true) : empty(KIND[tab][1], 'لا شيء في هذا القسم', fid === 'none' ? 'هنا ما ليس في أي مجلد.' : 'أضف من الزر أعلاه، أو انقل إليه من زر «⋯» في أي ملف.')}
+      ${ns.length && tab === 'file' ? html`<section class="stack"><div class="row sb"><h2>الملاحظات</h2><a class="btn s" href="#/notes/f/${fid}">عرض الكل</a></div><div class="card">${ns.slice(0, 5).map(n => html`<a class="li" href="#/notes/${n.id}"><span class="grow"><b>${n.title}</b><small>${n.subject || ''}</small></span></a>`)}</div></section>` : ''}`);
     bindGrid(root, mine, draw);
   }
-  $('#ed', root).onclick = async () => { if (await editFolder(f)) folderPage(root, fid, { off, alive, go }); };
-  $('#rm', root).onclick = async () => { if (await busy(null, () => dropFolder(f)) === true) go('#/files'); };
-  wireAdd(root, 'file', fid, draw);
+  $('#ed', root)?.addEventListener('click', async () => { if (await editFolder(f)) folderPage(root, fid, tab, { off, alive, go }); });
+  $('#rm', root)?.addEventListener('click', async () => { if (await busy(null, () => dropFolder(f)) === true) go('#/files'); });
+  $('#zip', root).onclick = async () => {
+    const all = (await files.all()).filter(x => x.uid === S.uid && inFolder(x, fid)), ns = await notesIn();
+    if (!all.length && !ns.length) { toast('المجلد فارغ.', true); return; }
+    exportZip(f.name, all, ns);
+  };
+  wireAdd(root, tab, dest, draw);
   await draw();
+}
+
+/** اسم الملف بامتداده الصحيح، داخل ZIP وعند المشاركة. */
+export const fileName = f => {
+  const k = kindOf(f.blob);
+  return /\.\w{2,4}$/.test(f.name) ? f.name : `${f.name}.${{ pdf: 'pdf', image: f.blob.type === 'image/png' ? 'png' : f.blob.type === 'image/webp' ? 'webp' : 'jpg', video: f.blob.type.split('/')[1]?.split(';')[0] || 'mp4' }[k] || 'bin'}`;
+};
+
+/** المجلد كاملاً ملفاً مضغوطاً: في داخله مجلد لكل قسم، والرسومات صور، والتوثيق بصيغته، والملاحظات نصوص. */
+async function exportZip(name, all, notes) {
+  const how = await choose(`تنزيل «${name}»`, `${all.length} ملف${notes.length ? ` و${notes.length} ملاحظة` : ''} في ملف مضغوط ZIP، وفي داخله مجلد لكل قسم.`, [['save', native ? 'حفظ في التنزيلات' : 'تنزيل', 'pri'], ['share', 'مشاركة']]);
+  if (!how) return;
+  const root = safeName(name), stamp = dateStr(Date.now()).replace(/\//g, '-');
+  const entries = [
+    ...all.map(f => ({ path: `${root}/${KIND[f.kind]?.[0] || 'ملفات'}/${safeName(fileName(f))}`, blob: f.blob, at: f.at })),
+    ...notes.map(n => ({ path: `${root}/الملاحظات/${safeName(n.title)}.txt`, blob: new Blob([`${n.title}\n${n.subject ? `${n.subject}\n` : ''}\n${n.body || ''}`], { type: 'text/plain;charset=utf-8' }), at: n.at?.toMillis?.() })),
+  ];
+  const d = sheet('تجهيز الملف المضغوط', html`<div class="stack zp"><p class="mut sm">لا تغلق التطبيق حتى ينتهي.</p><div class="zp-bar">${bar(0)}</div><p class="n zp-t">0%</p></div>`);
+  const fill = $('.zp-bar i', d), pct = $('.zp-t', d);
+  let zip;
+  try {
+    zip = await makeZip(entries, p => { const v = Math.round(p * 100); if (fill) fill.style.width = `${v}%`; if (pct) pct.textContent = `${v}%`; });
+  } catch (e) { d.close(); toast(e?.message === 'too-big' ? 'المجلد أكبر من 4 غيغابايت. قسّمه إلى مجلدين.' : 'تعذر تجهيز الملف المضغوط.', true); return; }
+  d.close();
+  const file = `${root} ${stamp}.zip`;
+  if (how === 'share') { await busy(null, async () => { if (!await shareFile(file, zip)) { download(file, zip); toast('جهازك لا يشارك الملفات من هنا، فحفظناه لك.'); } }); return; }
+  if (native) { const at = await busy(null, () => saveDownload(file, zip)); if (at) toast(`حُفظ في ${at}.`); return; }
+  download(file, zip);
 }
 
 // ---- الإضافة ----
@@ -161,9 +203,10 @@ function bindGrid(root, all, draw) {
   $$('[data-m]', root).forEach(b => {
     b.onclick = async () => {
       const f = F(b.dataset.m), k = kindOf(f.blob);
-      const a = await choose(f.name, [typeName(f), f.subject, folderOf(f.folder)?.name].filter(Boolean).join(' · '), [['open', 'فتح', 'pri'], ['edit', 'تعديل الاسم والمادة والمجلد'], ...(k === 'image' ? [['draw', 'ارسم عليها']] : []), ['share', 'مشاركة'], ['save', 'حفظ في ذاكرة الهاتف'], ['del', 'حذف', 'danger']]);
-      const name = /\.\w{2,4}$/.test(f.name) ? f.name : `${f.name}.${{ pdf: 'pdf', image: f.blob.type === 'image/png' ? 'png' : 'jpg', video: f.blob.type.split('/')[1]?.split(';')[0] || 'mp4' }[k] || 'bin'}`;
+      const a = await choose(f.name, [typeName(f), f.subject, folderOf(f.folder)?.name].filter(Boolean).join(' · '), [['open', 'فتح', 'pri'], ['move', 'انقل إلى…'], ['edit', 'تعديل الاسم والمادة والمجلد'], ...(k === 'image' ? [['draw', 'ارسم عليها']] : []), ['share', 'مشاركة'], ['save', 'حفظ في ذاكرة الهاتف'], ['del', 'حذف', 'danger']]);
+      const name = fileName(f);
       if (a === 'open') open(f);
+      if (a === 'move') { const to = await saveTo({ title: 'انقل إلى…', current: folderOf(f.folder) ? f.folder : '' }); if (to !== null) { await files.put({ ...f, folder: to }); toast(to ? `نُقل إلى «${folderOf(to)?.name}».` : 'نُقل إلى «بدون مجلد».'); draw(); } }
       if (a === 'edit') form('تعديل الملف', [{ k: 'name', label: 'الاسم', max: 80, val: f.name }, { k: 'subject', label: 'المادة', type: 'select', req: false, val: f.subject, opts: [['', 'دون مادة'], ...SUBJECTS] }, folderField(folderOf(f.folder) ? f.folder : '')], 'حفظ', async v => { await files.put({ ...f, ...v }); draw(); });
       if (a === 'draw') { const out = await board({ title: 'رسم على صورة', bg: f.blob }); if (out) { await files.put({ id: crypto.randomUUID(), uid: S.uid, blob: out, name: `${f.name} (مرسوم)`.slice(0, 80), kind: 'draw', subject: f.subject, folder: f.folder || '', at: Date.now() }); toast('حُفظ الرسم في «رسومات».'); draw(); } }
       if (a === 'share') busy(null, async () => { if (!await shareFile(name, f.blob)) { download(name, f.blob); toast('جهازك لا يشارك الملفات من هنا، فحفظناه لك.'); } });

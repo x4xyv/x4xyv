@@ -9,7 +9,8 @@ import { FEATURES, blocked, featureOn, featureSoon, SOON } from './features.js';
 import { HELP, helpBtn } from './help.js';
 import { playAlarm, stopAlarm, unlockAudio, initPush, notifyLocal, planSession, clearAlerts } from './notify.js';
 import { native, paintBars, wire } from './native.js';
-import { syncGuard, openAt } from './focus.js';
+import { syncGuard, openAt, watchGuard } from './focus.js';
+import { watchLabels } from './labels.js';
 import { watchPhotos } from './photo.js';
 import { HUBS, TABS } from './hubs.js';
 import { avatar, name, handleTag } from './parts.js';
@@ -119,13 +120,24 @@ let rang = '', rung = false;
 function tick() {
   const bar = $('#strip');
   if (!bar || (native && document.hidden)) return;
-  const l = S.live, inTimer = location.hash.startsWith('#/timer');
+  // في صفحة الجلسة وفي الرئيسية (فيها بطاقة الجلسة الجارية) لا حاجة للمؤقت العائم
+  const l = S.live, inTimer = location.hash.startsWith('#/timer') || /^#?\/?$/.test(location.hash);
   if (l) {
     const st = sessionState(l);
     bar.classList.toggle('hide', inTimer); bar.href = '#/timer';
     const label = st.expired ? 'جلسة منتهية الصلاحية' : st.void ? (st.done ? 'انتهت الجلسة، اضغط لإغلاقها' : 'جلسة لا تُحسب') : st.done ? 'اكتملت الجلسة، اضغط للحفظ' : st.paused ? 'الجلسة متوقفة مؤقتاً' : st.phase === 'break' ? 'استراحة' : l.subject;
-    const key = label + (st.done ? '' : mmss(st.left));
-    if (bar.dataset.k !== key) { bar.dataset.k = key; put(bar, html`${icon('clock')}<span>${label}</span><span class="n ltr">${st.done ? '' : l.mode === 'open' ? mmss(st.focus) : mmss(st.left)}</span>`); }
+    // «ادرس حتى…»: يظهر ما درسه فقط، لا الوقت المتبقي
+    let my = false; try { const k = JSON.parse(localStorage.getItem('lastSession') || '{}'); my = k.mode === 'myst' && k.sid === l.sid; } catch { /* */ }
+    const key = label + (st.done ? '' : mmss(my ? st.focus : st.left));
+    // مؤقت عائم داخل التطبيق: دائرة تقدّم صغيرة والوقت، يُسحب إلى أي مكان ويُفتح بلمسة
+    const pct = st.done ? 1 : my ? 0 : st.phase === 'break' ? 1 - st.left / (l.breakMin * 60 || 1) : l.mode === 'open' ? (st.focus % 3600) / 3600 : st.focus / (st.total || 1);
+    const key2 = key + Math.round(pct * 60);
+    if (bar.dataset.k !== key2) {
+      bar.dataset.k = key2; bar.classList.add('float'); bar.classList.toggle('rest', st.phase === 'break'); bar.setAttribute('aria-label', `${label}، افتح الجلسة`);
+      const c = 2 * Math.PI * 15;
+      put(bar, html`<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" class="b0"/><circle cx="18" cy="18" r="15" class="b1" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - Math.min(1, pct))).toFixed(1)}" transform="rotate(-90 18 18)"/></svg>
+        <span class="fb-t"><b class="n ltr">${st.done ? '✓' : l.mode === 'open' || my ? mmss(st.focus) : mmss(st.left)}</b><small>${label}</small></span>`);
+    }
     const mark = `${l.sid}:${st.done ? 'done' : st.phase + st.round}`;
     const seen = sessionStorage.getItem('mark') || '';
     if (mark !== seen && !st.expired && !st.paused) {
@@ -222,6 +234,7 @@ export async function channelName() {
 }
 // التركيز العميق يحجب التطبيقات المختارة في أندرويد، ويعود الطالب إلى مدار عند فتح أحدها
 on('live me priv', syncGuard);
+watchGuard();
 addEventListener('madarblocked', e => {
   const o = openAt(), name = /settings|packageinstaller|securitycenter/.test(e.pkg || '') ? 'الإعدادات' : e.label || 'هذا التطبيق';
   toast(o ? `${name} مقفل ${o.last ? 'حتى نهاية الجلسة' : 'حتى الاستراحة'}، بعد ${mmss((o.at - clock.now()) / 1000)}.` : `${name} مقفل في وقت الدراسة.`);
@@ -239,6 +252,7 @@ function paintMe() {
 }
 on('me', paintMe);
 watchPhotos();
+watchLabels();
 // معرّف تيليغرام في الملف: البوت يكتبه في users عند الربط وكلما تغير، فيُنسخ إلى الملف العام إن اختلف (والقواعد تتحقق)
 let handleSent = '';
 on('me priv', () => {
@@ -305,3 +319,36 @@ async function start() {
 
 export { joinChallenge };
 if (!native && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(e => console.warn(e));
+
+// سحب المؤقت العائم: يبقى حيث تتركه، ولمسة دون سحب تفتح الجلسة
+(function floatDrag() {
+  const K = 'madar.bubble';
+  const place = b => { try { const p = JSON.parse(localStorage.getItem(K) || 'null'); if (p) { b.style.left = `${Math.min(innerWidth - 60, Math.max(4, p.x))}px`; b.style.top = `${Math.min(innerHeight - 60, Math.max(4, p.y))}px`; b.style.right = 'auto'; b.style.bottom = 'auto'; } } catch { /* */ } };
+  let x0 = 0, y0 = 0, bx = 0, by = 0, moved = false, id = null;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('#strip.float');
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    x0 = e.clientX; y0 = e.clientY; bx = r.left; by = r.top; moved = false; id = e.pointerId;
+  });
+  document.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const b = document.getElementById('strip'), dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true; b.classList.add('drag');
+    b.style.left = `${Math.min(innerWidth - b.offsetWidth - 4, Math.max(4, bx + dx))}px`; b.style.top = `${Math.min(innerHeight - b.offsetHeight - 4, Math.max(4, by + dy))}px`;
+    b.style.right = 'auto'; b.style.bottom = 'auto';
+  });
+  document.addEventListener('pointerup', e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    const b = document.getElementById('strip');
+    if (!moved || !b) return;
+    b.classList.remove('drag');
+    try { localStorage.setItem(K, JSON.stringify({ x: parseFloat(b.style.left), y: parseFloat(b.style.top) })); } catch { /* */ }
+    const stop = ev => { ev.preventDefault(); ev.stopPropagation(); };
+    b.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => b.removeEventListener('click', stop, { capture: true }), 50);
+  });
+  new MutationObserver(() => { const b = document.getElementById('strip'); if (b && b.classList.contains('float') && !b.dataset.placed) { b.dataset.placed = '1'; place(b); } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+})();

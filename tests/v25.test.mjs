@@ -46,6 +46,16 @@ eq('total full', p.totalSec, 57600); eq('day full', p.daySec, 57600); eq('over',
 eq('stars full', p.stars - st0, (r2?.stars || 0) + (r2?.bonus || 0)); eq('stars for 2h', r2?.stars, E.starsFor(7200, 'normal'));
 await ok('s3', () => start({ planSec: 600 })); await ago(a.uid, 700); await ok('f3', () => O.finishSession(a.uid)); p = await P(a.uid); eq('rank stays', E.rankOf(p), 54000); eq('over grows', p.overSec, 4200); eq('total grows', p.totalSec, 58200);
 await ok('tasks after 3h', () => O.claimTasks(a.uid, 3));
+// 2.7: كل ثلاث مهام مكافأة. الثانية تحتاج ست مهام، ولا تُقفز k
+try { await O.claimTasks(a.uid, 3); fail++; console.log('HOLE tasks second with 3'); } catch (e) { if (e instanceof O.OpError) pass++; else { fail++; console.log('ODD tasks2', e.code, e.message); } }
+await no('tasks k jump (forged)', async () => {
+  const b = writeBatch(db), day = String(O.today()), q = await P(a.uid), id = 'forgedK' + Date.now();
+  b.set(O.R.sub(a.uid, 'daily', day), { n: 15, k: 5, at: serverTimestamp() });
+  b.update(O.R.profile(a.uid), { stars: q.stars + 10, lastOp: { id, t: 'tasks', ref: day, d: 10, sec: 0, at: serverTimestamp() } });
+  b.set(O.R.sub(a.uid, 'ledger', id), { t: 'tasks', ref: day, d: 10, after: q.stars + 10, at: serverTimestamp() });
+  await b.commit();
+});
+await ok('tasks second reward with 6', () => O.claimTasks(a.uid, 6));
 
 // تعويض بعد الحد: لا يدخل المنافسة، فلا يُطرح منها شيء
 await ok('comp over cap', () => O.compensate(a.uid, 'hour', E.oathOf('hour'))); p = await P(a.uid); eq('comp no rank', E.rankOf(p), 54000); eq('comp no compSec', p.compSec || 0, 0);
@@ -56,7 +66,11 @@ const startB = o => O.startSession(b2.uid, { subject: 'الفيزياء', mode: 
 await ok('net start', () => startB({})); eq('wall stored', (await getDoc(O.R.live(b2.uid))).data()?.wallSec, 7200);
 await ago(b2.uid, 6700); await ok('net finish', async () => eq('net sec', (await O.finishSession(b2.uid)).sec, 6000));
 await no('wall below plan', () => startB({ wallSec: 3000 }));
-await no('wall too long', () => startB({ planSec: 12000, wallSec: 15000 }));
+await no('wall too long', () => startB({ planSec: 18000, wallSec: 21601 }));
+// 2.9.3: خمس ساعات، و«ادرس حتى…» حتى ست ساعات (planSec = wallSec حتى 21600)
+await no('plan above 6h', () => startB({ planSec: 21601, wallSec: 21601, workMin: 0, breakMin: 0 }));
+await ok('plan 6h', () => startB({ planSec: 21600, wallSec: 21600, workMin: 0, breakMin: 0 }));
+await ok('cancel 6h', () => O.cancelSession(b2.uid));
 await no('wall on open', () => O.startSession(b2.uid, { subject: 'ف', mode: 'open', focus: 'normal', planSec: 21600, wallSec: 7200 }));
 
 // «كل الوقت» يترتب بالساعات التنافسية
@@ -145,5 +159,17 @@ await no('boards written by a student', () => setDoc(doc(db, 'boards', 'groups_h
 await no('boards created by a student', () => setDoc(doc(db, 'boards', 'students_stars_day'), { rows: [] }));
 await no('boards deleted by a student', () => deleteDoc(doc(db, 'boards', 'groups_hours_week')));
 
+// ---- 2.9.3: خانات أصوات الهاتف ----
+{
+  const z = await user('z'); await ok('create z', () => O.ensureAccount(z.uid, { name: 'زيد', grade: 'السادس الإعدادي', province: 'بغداد' }));
+  await admin(`profiles/${z.uid}`, { stars: 1000 });
+  await ok('sndslot 1', () => O.buySoundSlot(z.uid)); let q = await P(z.uid); eq('sndslot count', q.sndSlots, 1); eq('sndslot price', q.stars, 975);
+  const forge = async (d, n) => { const q2 = await P(z.uid), id = 'snd' + Date.now(), b = writeBatch(db); b.update(O.R.profile(z.uid), { stars: q2.stars + d, sndSlots: n, lastOp: { id, t: 'sndslot', ref: String(n), d, sec: 0, at: serverTimestamp() } }); b.set(O.R.sub(z.uid, 'ledger', id), { t: 'sndslot', ref: String(n), d, after: q2.stars + d, at: serverTimestamp() }); await b.commit(); };
+  await no('sndslot wrong price', () => forge(-5, 2));
+  await no('sndslot skip', () => forge(-25, 3));
+  await admin(`profiles/${z.uid}`, { sndSlots: 20 });
+  await ok('sndslot after 20 refused in app', () => O.buySoundSlot(z.uid).then(() => { throw new Error('bought'); }, e => { if (!/أكبر عدد/.test(e.message)) throw e; }));
+  await no('sndslot forged 21', () => forge(-25, 21));
+}
 console.log(`v25: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

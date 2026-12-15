@@ -51,6 +51,31 @@ final class Notices {
         c.getSystemService(NotificationManager.class).createNotificationChannels(Arrays.asList(alarm, phase, quiet, news, other));
     }
 
+    /** أوقف النظام خدمة الحجب أثناء جلسة تركيز عميق: تنبيه فوري يفتح صفحة الجلسة. */
+    static void guardLost(Context c) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return;
+        }
+        channels(c);
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(HOME + "/#/timer"), c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent tap = PendingIntent.getActivity(c, 7402, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String body = "أوقف الهاتف خدمة حجب التطبيقات في مدار، فلم تعد التطبيقات محجوبة. افتح مدار لإعادة تفعيلها.";
+        NotificationCompat.Builder n = new NotificationCompat.Builder(c, PHASE)
+            .setSmallIcon(R.drawable.ic_stat_madar)
+            .setColor(c.getColor(R.color.accent))
+            .setContentTitle("توقف حجب التطبيقات")
+            .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(tap);
+        NotificationManagerCompat.from(c).notify(7402, n.build());
+    }
+
     /** البوت يرسل بيانات فقط: title, body, type, url, tag. */
     static void show(Context c, Map<String, String> d) {
         String title = d.get("title");

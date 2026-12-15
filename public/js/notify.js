@@ -63,7 +63,10 @@ export function sessionAlerts(l = S.live) {
     add(PHASE + i * 2, i * w + (i - 1) * b, 'وقت الاستراحة', `استرح ${l.breakMin} دقائق.`, channel('breakSound', 'phase'));
     add(PHASE + i * 2 + 1, i * (w + b), 'عودة إلى التركيز', `بدأت الجولة ${i + 1}.`, channel('sound', 'phase'));
   }
-  add(END, l.planSec + (rounds - 1) * b, 'اكتملت جلستك', `${l.subject}. احفظها لتُضاف إلى ساعاتك ونجومك.`, channel('sound', 'alarm'));
+  // «ادرس حتى…»: الإشعار يحمل نهاية المشهد
+  let ttl = 'اكتملت جلستك';
+  try { const k = JSON.parse(localStorage.getItem('lastSession') || '{}'); if (k.mode === 'myst' && (k.sid === l.sid || k.pend)) ttl = { candle: 'انطفأت الشمعة', seed: 'أزهرت البذرة', cloud: 'أمطرت الغيمة', rocket: 'وصل الصاروخ', lock: 'فُتح القفل' }[k.myst] || ttl; } catch { /* */ }
+  add(END, l.planSec + (rounds - 1) * b, ttl, `${l.subject}. احفظها لتُضاف إلى ساعاتك ونجومك.`, channel('sound', 'alarm'));
   return out;
 }
 export function challengeAlerts(c = S.challenge, join = S.join) {

@@ -1,8 +1,11 @@
 package com.x4xyv.madar;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,16 +15,21 @@ import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.print.PageRange;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -39,6 +47,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -141,14 +150,175 @@ public class MadarPlugin extends Plugin {
         boolean strict = call.getBoolean("strict", false);
         prefs.edit().putBoolean("on", on && (!apps.isEmpty() || strict)).putStringSet("apps", apps).putLong("until", until)
             .putString("windows", windows.toString()).putBoolean("strict", strict).apply();
-        call.resolve(new JSObject().put("enabled", guardEnabled()));
+        FocusGuard g = FocusGuard.running;
+        if (g != null) {
+            g.refresh();
+        }
+        call.resolve(new JSObject().put("enabled", guardEnabled()).put("alive", FocusGuard.running != null));
     }
 
     /** هل فعّل الطالب خدمة الحجب في إعدادات إمكانية الوصول؟ */
     @PluginMethod
     public void guardStatus(PluginCall call) {
-        call.resolve(new JSObject().put("enabled", guardEnabled()));
+        call.resolve(new JSObject().put("enabled", guardEnabled()).put("alive", FocusGuard.running != null));
     }
+
+    // ---- تجهيز التركيز العميق: كل ما يحتاجه الحجب ليعمل، وحالته ----
+
+    /** الشركة المصنعة إن كانت من التي توقف التطبيقات في الخلفية: xiaomi, oppo, vivo, huawei. */
+    static String maker() {
+        String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) {
+            return "xiaomi";
+        }
+        if (m.contains("oppo") || m.contains("realme") || m.contains("oneplus")) {
+            return "oppo";
+        }
+        if (m.contains("vivo") || m.contains("iqoo")) {
+            return "vivo";
+        }
+        if (m.contains("huawei") || m.contains("honor")) {
+            return "huawei";
+        }
+        return "";
+    }
+
+    /**
+     * access: خدمة الحجب مفعّلة في إمكانية الوصول. alive: تعمل الآن. battery: مدار مستثنى من تحسين البطارية.
+     * notify: الإشعارات مسموحة. maker: الشركة إن احتاجت خطوات إضافية. popup: إذن النوافذ في الخلفية
+     * (شاومي وحدها تتيح قراءته، وغيرها null). sideload: أندرويد 13 فما فوق والتطبيق مثبت من ملف APK،
+     * فيحتاج «السماح بالإعدادات المقيّدة» قبل تفعيل إمكانية الوصول.
+     */
+    @PluginMethod
+    public void focusCheck(PluginCall call) {
+        Context c = getContext();
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        JSObject out = new JSObject()
+            .put("access", guardEnabled())
+            .put("alive", FocusGuard.running != null)
+            .put("battery", pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName()))
+            .put("notify", NotificationManagerCompat.from(c).areNotificationsEnabled())
+            .put("maker", maker())
+            .put("sdk", Build.VERSION.SDK_INT)
+            .put("sideload", Build.VERSION.SDK_INT >= 33 && !"com.android.vending".equals(installer()));
+        Boolean popup = miuiPopup();
+        if (popup != null) {
+            out.put("popup", popup.booleanValue());
+        }
+        call.resolve(out);
+    }
+
+    private String installer() {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                return pm.getInstallSourceInfo(getContext().getPackageName()).getInstallingPackageName();
+            }
+            return pm.getInstallerPackageName(getContext().getPackageName());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** شاومي: إذن «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» (العملية 10021). null في غيرها. */
+    private Boolean miuiPopup() {
+        if (!"xiaomi".equals(maker())) {
+            return null;
+        }
+        try {
+            AppOpsManager ops = (AppOpsManager) getContext().getSystemService(Context.APP_OPS_SERVICE);
+            java.lang.reflect.Method m = AppOpsManager.class.getMethod("checkOpNoThrow", int.class, int.class, String.class);
+            int mode = (Integer) m.invoke(ops, 10021, android.os.Process.myUid(), getContext().getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** يفتح مكان الإعداد مباشرة: access, battery, notify, autostart, popup, details. */
+    @PluginMethod
+    public void focusOpen(PluginCall call) {
+        String what = call.getString("what", "");
+        String pkg = getContext().getPackageName();
+        Uri me = Uri.parse("package:" + pkg);
+        List<Intent> tries = new ArrayList<>();
+        switch (what) {
+            case "access": {
+                ComponentName svc = new ComponentName(getContext(), FocusGuard.class);
+                Bundle args = new Bundle();
+                args.putString(":settings:fragment_args_key", svc.flattenToString());
+                if (Build.VERSION.SDK_INT >= 33) {
+                    tries.add(new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                        .putExtra(Intent.EXTRA_COMPONENT_NAME, svc.flattenToString()));
+                }
+                tries.add(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .putExtra(":settings:fragment_args_key", svc.flattenToString())
+                    .putExtra(":settings:show_fragment_args", args));
+                break;
+            }
+            case "battery":
+                tries.add(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
+                tries.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                break;
+            case "notify":
+                tries.add(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg));
+                break;
+            case "autostart":
+                for (String[] c : AUTOSTART) {
+                    tries.add(new Intent().setComponent(new ComponentName(c[0], c[1])).putExtra("package_name", pkg).putExtra("packageName", pkg));
+                }
+                break;
+            case "popup":
+                tries.add(new Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                    .putExtra("extra_pkgname", pkg));
+                tries.add(new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", pkg));
+                for (String[] c : POPUP) {
+                    tries.add(new Intent().setComponent(new ComponentName(c[0], c[1])).putExtra("packageName", pkg));
+                }
+                break;
+            default:
+                break;
+        }
+        // آخر محاولة دائماً: صفحة معلومات التطبيق، ومنها كل أذوناته وقائمة «⋮»
+        tries.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+        for (Intent i : tries) {
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(i);
+                call.resolve(new JSObject().put("opened", i.getComponent() != null ? i.getComponent().getClassName() : i.getAction()));
+                return;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                // التالي
+            }
+        }
+        call.reject("لم نجد هذا الإعداد في هاتفك. افتحه من إعدادات الهاتف.", "NO_APP");
+    }
+
+    /** صفحات «التشغيل التلقائي» في هواتف الشركات التي توقف التطبيقات في الخلفية. */
+    private static final String[][] AUTOSTART = {
+        { "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity" },
+        { "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity" },
+        { "com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity" },
+        { "com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity" },
+        { "com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity" },
+        { "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity" },
+        { "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity" },
+        { "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager" },
+        { "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+        { "com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity" },
+        { "com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity" },
+        { "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+    };
+
+    /** صفحات «النوافذ المنبثقة في الخلفية» أو «الظهور فوق التطبيقات» في غير شاومي. */
+    private static final String[][] POPUP = {
+        { "com.coloros.safecenter", "com.coloros.safecenter.permission.floatwindow.FloatWindowListActivity" },
+        { "com.oppo.safe", "com.oppo.safe.permission.floatwindow.FloatWindowListActivity" },
+        { "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity" },
+        { "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.SoftwareManagerActivity" },
+        { "com.huawei.systemmanager", "com.huawei.systemmanager.addviewmonitor.AddViewMonitorActivity" },
+    };
 
     @PluginMethod
     public void guardSettings(PluginCall call) {
@@ -237,6 +407,50 @@ public class MadarPlugin extends Plugin {
         } catch (ActivityNotFoundException e) {
             call.reject("لا يوجد مدير ملفات في هذا الهاتف.", "NO_APP");
         }
+    }
+
+    /**
+     * يحفظ الملف في «التنزيلات/مدار» مباشرة (أندرويد 10 فما فوق، دون إذن تخزين).
+     * في الأقدم تظهر نافذة «حفظ باسم» كما في save.
+     */
+    @PluginMethod
+    public void download(PluginCall call) {
+        File file = cached(call);
+        if (file == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            save(call);
+            return;
+        }
+        String name = call.getString("name", "madar"), type = call.getString("type", "application/octet-stream");
+        execute(() -> {
+            ContentResolver cr = getContext().getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, type);
+            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/مدار");
+            v.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri to = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (to == null) {
+                call.reject("تعذر الحفظ في التنزيلات.", "WRITE");
+                return;
+            }
+            try (InputStream in = new FileInputStream(file); OutputStream out = cr.openOutputStream(to)) {
+                byte[] part = new byte[65536];
+                for (int n = in.read(part); n > 0; n = in.read(part)) {
+                    out.write(part, 0, n);
+                }
+            } catch (IOException | RuntimeException e) {
+                cr.delete(to, null, null);
+                call.reject("تعذر الحفظ في التنزيلات.", "WRITE", e);
+                return;
+            }
+            v.clear();
+            v.put(MediaStore.Downloads.IS_PENDING, 0);
+            cr.update(to, v, null, null);
+            call.resolve(new JSObject().put("saved", true).put("where", "التنزيلات/مدار"));
+        });
     }
 
     @ActivityCallback

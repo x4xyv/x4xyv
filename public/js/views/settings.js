@@ -1,11 +1,11 @@
-import { S, on, setting, saveSetting } from '../store.js';
+import { S, on, setting, saveSetting, liveAud } from '../store.js';
 import { R, redeemGift, OpError } from '../ops.js';
 import { GRADES, PROVINCES, levelOf } from '../econ.js';
 import { APP } from '../config.js';
 import { auth, authApi as A, db, doc, updateDoc, writeBatch, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, icon, busy, ask, form, toast, stars, share, copy, count, HOUR, hm, choose } from '../ui.js';
 import { avatar, name, handle, handleTag, levelCard } from '../parts.js';
-import { uploadPhoto, removePhoto, pickImage } from '../photo.js';
+import { choosePhoto, removePhoto } from '../photo.js';
 import { SOUNDS, play, pushState, pushRemote, enablePush, dropToken } from '../notify.js';
 import { native, P as phone, APK, newerApk } from '../native.js';
 import { AVATARS } from './auth.js';
@@ -23,16 +23,26 @@ export default async function (root, _a, { off }) {
     const snd = (k, t) => html`<label class="fld"><span>${t}</span><select data-snd="${k}">${Object.entries(SOUNDS).map(([i, s]) => html`<option value="${i}" ${setting(k) === i ? 'selected' : ''}>${s[0]}</option>`)}</select></label>`;
     const ps = pushState();
     put(root, html`${head('حسابي')}<div class="stack lg"><section class="card stack me-card"><div class="row nw"><button class="me-ph" id="ph" aria-label="تغيير الصورة الشخصية">${avatar(p, 'lg', S.uid)}<span class="me-cam">${icon('camera', 'sm')}</span></button><div class="grow"><h2>${name(p)}</h2>${handle(p) ? html`<button class="pf-hdl" id="tag" aria-label="نسخ المعرّف">${handleTag(p)}</button>` : ''}<p class="mut sm">${p.tg ? 'معرّفك في تيليغرام، ويتجدد إن غيّرته هناك' : S.priv?.telegram ? 'ليس لحسابك في تيليغرام معرّف، فيبقى رمزك في مدار' : 'دخول برمز البوت'}</p></div><button class="btn s" id="edit">${icon('edit', 'sm')}تعديل</button></div>
+      <a class="me-sch" href="#/schools">${icon('school', 'sm')}<span class="grow">${p.schoolName || 'لم تنضم إلى مؤسسة'}</span><b>${p.schoolName ? 'تغيير' : 'انضمام'}</b></a>
       <div class="pf-total sm"><b class="n">${hm(p.totalSec || 0)}</b><span>مجموع ساعات دراستك</span></div>${levelCard(p)}<a class="btn s ghost" href="#/u/${S.uid}/view">${icon('eye', 'sm')}كيف يراك الآخرون</a></section>
+      <section class="card stack"><h2>الخصوصية</h2><div class="pv-row"><span>من يرى جلساتي<small>في «يدرسون الآن»: اسمك ومادتك ووقتك</small></span><div class="ss-seg">${[['all', 'الجميع'], ['friends', 'أصدقائي'], ['none', 'لا أحد']].map(([k, t]) => html`<button data-aud="${k}" aria-pressed="${liveAud() === k}">${t}</button>`)}</div></div></section>
       <section class="card">${S.role ? lk('#/admin', 'shield', 'لوحة الإدارة') : ''}${lk('#/link', 'tg', 'تيليغرام والدخول', S.priv?.telegram ? 'مرتبط' : 'بانتظار الربط')}${lk('#/stats', 'star', 'سجل النجوم والإحصائيات')}${lk('#/commit', 'shield', 'الإجازات والإنذارات')}${lk('#/parent', 'users', 'متابعة ولي الأمر')}<button class="li" id="gift">${icon('gift')}<span class="grow">استلام هدية برمز</span></button>${lk('#/support', 'help', 'الدعم والأسئلة الشائعة')}</section>
-      <section class="card stack"><h2>الدراسة</h2><label class="fld"><span>هدفك اليومي: <b id="gl">${hours(setting('goalMin'))}</b></span><input type="range" id="goal" min="30" max="900" step="30" value="${setting('goalMin')}"></label>${tog('pub', 'أظهرني في «يدرسون الآن»', 'يرى الطلاب اسمك ومادتك أثناء الجلسة')}${lk('#/block', 'ban', 'حجب التطبيقات', 'في جلسة التركيز العميق')}</section>
+      <section class="card stack"><h2>الدراسة</h2><label class="fld"><span>هدفك اليومي: <b id="gl">${hours(setting('goalMin'))}</b></span><input type="range" id="goal" min="30" max="900" step="30" value="${setting('goalMin')}"></label>${lk('#/block', 'ban', 'حجب التطبيقات', 'في جلسة التركيز العميق')}</section>
       <section class="card">${lk('#/themes', 'palette', 'الثيمات', `${LOOK[lookOf(S.priv?.settings)].name}. أربعة عشر ثيماً مجانياً`)}${lk('#/shop/theme', 'clock', 'ألوان المؤقت', 'من المتجر')}</section>
       <section class="card stack"><h2>الأصوات والتنبيهات</h2><div class="g2">${snd('sound', 'صوت نهاية الجلسة')}${snd('breakSound', 'صوت الاستراحة')}</div><label class="fld"><span>مستوى الصوت</span><input type="range" id="vol" min="0" max="100" value="${setting('volume')}"></label>${tog('vibrate', 'الاهتزاز', 'مع منبّه نهاية الجلسة')}${tog('remind', 'تذكير الدراسة', 'يرسله البوت مساءً إذا لم تدرس ذلك اليوم')}
         ${ps === 'granted' ? html`<p class="ok">${icon('check', 'sm')} ${pushRemote() ? 'إشعارات الهاتف مفعّلة.' : 'منبّه الجلسات يعمل وإن أغلقت التطبيق. رسائل البوت تجدها في التبليغات.'}</p>` : ps === 'none' ? html`<p class="mut">هذا المتصفح لا يدعم الإشعارات. على iPhone أضف التطبيق إلى الشاشة الرئيسية أولاً.</p>` : ps === 'denied' ? html`<p class="mut">${native ? 'الإشعارات متوقفة من إعدادات الهاتف، فلن يرن منبّه الجلسة والتطبيق مغلق.' : 'الإشعارات محظورة من إعدادات المتصفح. اسمح بها للموقع ثم أعد فتحه.'}</p>` : html`<button class="btn" id="push">${icon('bell', 'sm')}تفعيل إشعارات الهاتف</button>`}${native && ps !== 'default' ? html`<button class="btn s" id="sys">نغمة الإشعارات وإعداداتها في الهاتف</button>` : ''}</section>
-      <section class="card">${apk()}${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب</span></button></section>
+      <section class="card">${apk()}${pwa.install ? html`<button class="li" id="ins">${icon('plus')}<span class="grow">تثبيت التطبيق على الجهاز</span></button>` : ''}<button class="li" id="inv">${icon('share')}<span class="grow">دعوة صديق</span></button><a class="li" href="/policy.html">${icon('file')}<span class="grow">القواعد وسياسة الخصوصية</span></a></section>
+      <section class="card"><button class="li" id="out">${icon('out')}<span class="grow">تسجيل الخروج</span></button><button class="li badc" id="del">${icon('trash')}<span class="grow">حذف الحساب نهائياً<small>يحذف ملفك وكل بياناتك من مدار، ولا يمكن التراجع</small></span></button></section>
       <p class="mut sm" style="text-align:center">${APP.name}، الإصدار ${APP.version}</p></div>`);
     const $r = q => $(q, root);
     $r('#tag')?.addEventListener('click', () => copy(handle(p)));
+    // من يرى جلساتي: يُحفظ للجلسات القادمة، ويُطبَّق على الجلسة الجارية إن وُجدت
+    $$('[data-aud]', root).forEach(b => { b.onclick = () => busy(b, async () => {
+      const a = b.dataset.aud;
+      await saveSetting({ liveAud: a, pub: a === 'all' });
+      if (S.live) await updateDoc(R.live(S.uid), a === 'friends' ? { pub: false, aud: 'friends' } : { pub: a === 'all', aud: 'all' });
+      draw();
+    }, 'حُفظ.'); });
     $r('#ph').onclick = () => photo();
     $$('[data-k]', root).forEach(c => { c.onchange = () => busy(null, () => saveSetting({ [c.dataset.k]: c.checked })); });
     $$('[data-snd]', root).forEach(s => { s.onchange = () => { play(s.value); busy(null, () => saveSetting({ [s.dataset.snd]: s.value })); }; });
@@ -53,8 +63,7 @@ export default async function (root, _a, { off }) {
     const v = S.me.photo ? await choose('الصورة الشخصية', 'تظهر لكل الطلاب مكان رمزك. اختر صورة لائقة، والمشرفون يحذفون المخالف.', [['n', 'صورة جديدة من جهازك', 'pri'], ['x', 'إزالة الصورة', 'danger']]) : 'n';
     if (v === 'x') return busy($('#ph', root), () => removePhoto(S.uid), 'أُزيلت الصورة.');
     if (v !== 'n') return;
-    const f = await pickImage();
-    if (f) busy($('#ph', root), () => uploadPhoto(S.uid, f), 'حُفظت صورتك.');
+    busy($('#ph', root), () => choosePhoto(S.uid)).then(v => v > 0 && toast('حُفظت صورتك.'));
   };
   const edit = () => {
     const p = S.me; let av = p.avatar;

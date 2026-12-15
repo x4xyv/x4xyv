@@ -49,6 +49,12 @@ export async function stash(name, blob) {
 export const openFile = async (name, blob) => P.Madar.open({ uri: await stash(name, blob), type: blob.type });
 /** يعيد false إن أغلق الطالب نافذة «حفظ باسم». */
 export const saveFile = async (name, blob) => (await P.Madar.save({ uri: await stash(name, blob), name, type: blob.type.split(';')[0] })).saved;
+/** يحفظ في «التنزيلات/مدار» مباشرة. يعيد مكان الحفظ، أو '' إن أغلق الطالب نافذة الحفظ (الهواتف الأقدم). */
+export async function saveDownload(name, blob) {
+  if (!P.Madar.download) return (await saveFile(name, blob)) ? 'المكان الذي اخترته' : '';
+  const r = await P.Madar.download({ uri: await stash(name, blob), name, type: blob.type.split(';')[0] || 'application/octet-stream' });
+  return r.saved ? r.where || 'التنزيلات' : '';
+}
 
 /** يطبع النافذة المفتوحة وحدها (الصنف pc). wide للورقة العرضية. */
 export async function printSheet(name, wide = false) {
@@ -70,5 +76,5 @@ export function wire({ home, open }) {
   P.App.addListener('appUrlOpen', e => from(e.url));
   P.LocalNotifications.addListener('localNotificationActionPerformed', e => from(e.notification?.extra?.url || ''));
   // المحاضرة المكبّرة تدور مع الشاشة، من زرنا أو من زر يوتيوب
-  document.addEventListener('fullscreenchange', () => quiet(P.Madar.landscape({ on: !!document.fullscreenElement?.closest('.yt') })));
+  document.addEventListener('fullscreenchange', () => quiet(P.Madar.landscape({ on: !!document.fullscreenElement?.closest('.yt') || document.body.classList.contains('fvland') })));
 }

@@ -3,22 +3,21 @@ import { unblockApp } from '../ops.js';
 import { $, $$, html, put, head, icon, busy, ask, sheet, stars, toast } from '../ui.js';
 import { back } from '../parts.js';
 import { native } from '../native.js';
-import { BLOCK, FREE_MAX, FREE_PRICE, EXTRA_MAX, freeApps, extraApps, guardOn, openGuardSettings, installedApps } from '../focus.js';
+import { BLOCK, FREE_MAX, FREE_PRICE, EXTRA_MAX, freeApps, extraApps, focusState, focusSetup, installedApps } from '../focus.js';
 
 // حجب التطبيقات في التركيز العميق: القائمة الافتراضية، وإخراج تطبيقين منها بالنجوم، وتطبيقات يضيفها الطالب
 let names = null; // أسماء التطبيقات المثبتة، تُقرأ من الهاتف مرة في كل فتح للصفحة
 
 export default async function (root, _a, { off, alive }) {
-  let on1 = false;
+  let on1 = false, left1 = 0;
   const draw = () => {
     const free = freeApps(), extra = extraApps(), left = FREE_MAX - free.length, deep = S.live?.focus === 'deep';
     const label = pkg => names?.get(pkg) || pkg;
     put(root, html`${back('#/me', 'حسابي')}${head('حجب التطبيقات', 'في جلسة التركيز العميق وحدها')}<div class="stack lg">
       <section class="card stack">${native ? (on1
         ? html`<div class="row nw">${icon('check', 'ok')}<div><h2>الحجب يعمل على هذا الهاتف</h2><p class="mut">${deep ? 'جلسة تركيز عميق جارية: التطبيقات أدناه مقفلة في وقت الدراسة، وتُفتح في الاستراحة وبعد نهاية الجلسة.' : 'في جلسة التركيز العميق تُقفل التطبيقات أدناه في وقت الدراسة فلا تعمل بأي طريقة، وتُفتح في الاستراحات وبعد نهاية الجلسة. وتُمنع معها الإعدادات وإزالة التطبيقات.'}</p></div></div>`
-        : html`<div class="row nw">${icon('lock')}<div><h2>فعّل الحجب مرة واحدة</h2><p class="mut">يحتاج مدار إذن «إمكانية الوصول» ليعرف أي تطبيق فُتح فيظهر فوقه. لا يقرأ مدار ما على الشاشة ولا ما تكتبه.</p></div></div>
-          <ol class="steps sm"><li>اضغط الزر وافتح «التطبيقات المثبتة» أو «الخدمات المنزّلة».</li><li>اختر «حجب التطبيقات في مدار» وفعّله.</li><li>ارجع إلى مدار.</li></ol>
-          <button class="btn pri block" id="set">${icon('gear', 'sm')}فتح إعدادات إمكانية الوصول</button>`)
+        : html`<div class="row nw">${icon('lock')}<div><h2>جهّز الحجب مرة واحدة</h2><p class="mut">${left1 ? `بقي ${left1 === 1 ? 'إعداد واحد' : `${left1} إعدادات`} يحتاجها الحجب ليعمل: إمكانية الوصول والبطارية والإشعارات وما تطلبه الشركة المصنعة. ` : ''}لا يبدأ التركيز العميق حتى تكتمل.</p></div></div>
+          <button class="btn pri block" id="set">${icon('gear', 'sm')}فتح شاشة التجهيز</button>`)
         : html`<div class="row nw">${icon('lock')}<div><h2>الحجب في تطبيق أندرويد</h2><p class="mut">المتصفح لا يستطيع إغلاق تطبيقات الهاتف. ثبّت تطبيق مدار لأندرويد ليعمل الحجب، وتنتقل قوائمك معك.</p></div></div>`}</section>
 
       <section class="card stack"><div class="row sb"><h2>المحجوبة افتراضياً</h2><span class="mut sm">${left > 0 ? `تستطيع إخراج ${left === 2 ? 'تطبيقين' : 'تطبيق واحد'}` : 'أخرجت الحد الأعلى'}</span></div>
@@ -30,7 +29,7 @@ export default async function (root, _a, { off, alive }) {
           : html`<p class="mut">لم تضف تطبيقات. أضف ما يشغلك عن الدراسة، كالألعاب أو يوتيوب.</p>`}
         ${native ? html`<button class="btn" id="add" ${extra.length >= EXTRA_MAX ? 'disabled' : ''}>${icon('plus', 'sm')}إضافة تطبيقات</button>` : html`<p class="note b">تختار التطبيقات من تطبيق أندرويد، لأن المتصفح لا يرى تطبيقات الهاتف.</p>`}</section></div>`);
 
-    $('#set', root)?.addEventListener('click', () => openGuardSettings());
+    $('#set', root)?.addEventListener('click', () => focusSetup({ go: 'تم' }).then(status));
     $$('[data-free]', root).forEach(b => { b.onclick = async () => {
       const a = BLOCK.find(x => x.k === b.dataset.free);
       if ((S.me?.stars || 0) < FREE_PRICE) return toast(`تحتاج ${stars(FREE_PRICE)} ورصيدك ${stars(S.me?.stars || 0)}.`, true);
@@ -59,7 +58,7 @@ export default async function (root, _a, { off, alive }) {
     $('#ok', d).onclick = e => busy(e.currentTarget, async () => { await saveSetting({ blockExtra: sel().slice(0, EXTRA_MAX) }); d.close(); draw(); }, 'حُفظت قائمة الحجب.');
   }
 
-  const status = async () => { const v = await guardOn(); if (v !== on1 && alive()) { on1 = v; draw(); } };
+  const status = async () => { const st = await focusState(), n = st.items.filter(i => !i.ok).length; if ((st.ready !== on1 || n !== left1) && alive()) { on1 = st.ready; left1 = n; draw(); } };
   draw();
   if (native) {
     status();

@@ -45,3 +45,36 @@ export async function dropFolder(f) {
   await saveSetting({ folders: folders().filter(x => x.id !== f.id) });
   return true;
 }
+
+// ---- «احفظ في…»: نافذة واحدة في كل مكان يُحفظ فيه شيء من الملاحظات أو الملفات (2.6) ----
+const LAST = 'madar.lastFolder';
+export const lastFolder = () => { const v = localStorage.getItem(LAST); return v === '' || folderOf(v) ? v ?? null : null; };
+const remember = id => localStorage.setItem(LAST, id);
+
+/**
+ * يعيد معرّف المجلد المختار، أو '' لـ«بدون مجلد»، أو null إن أُغلقت النافذة.
+ * آخر مجلد استعمله الطالب يظهر أولاً، ومعها زر «مجلد جديد».
+ */
+export async function saveTo({ title = 'احفظ في…', current = null, go = 'حفظ' } = {}) {
+  const { sheet, $, $$, put, icon } = await import('./ui.js');
+  return new Promise(res => {
+    let out = null;
+    const d = sheet(title, html`<div class="stack sv-to"></div>`);
+    const draw = () => {
+      const last = lastFolder(), fs = folders(), first = fs.filter(f => f.id === last), rest = fs.filter(f => f.id !== last);
+      const row = (id, name, tint, hint) => html`<button type="button" class="li sv-f ${id === current ? 'cur' : ''}" data-f="${id}"><span class="sv-ic ${tint ? `t-${tint}` : ''}">${icon('folder', 'sm')}</span><span class="grow">${name}${hint ? html`<small>${hint}</small>` : ''}</span>${id === current ? html`<span class="tag">هنا الآن</span>` : ''}</button>`;
+      put($('.sv-to', d), html`<div class="card sv-list">${first.map(f => row(f.id, f.name, f.tint, 'آخر ما استعملته'))}${rest.map(f => row(f.id, f.name, f.tint))}${row('', 'بدون مجلد', '', last === '' ? 'آخر ما استعملته' : '')}</div>
+        <button type="button" class="btn block" id="sv-new">${icon('plus', 'sm')}مجلد جديد</button>`);
+      $$('[data-f]', d).forEach(b => { b.onclick = () => { out = b.dataset.f; remember(out); d.close(); }; });
+      $('#sv-new', d).onclick = async () => { const f = await editFolder(); if (f) { out = f.id; remember(out); d.close(); } };
+    };
+    void go;
+    d.addEventListener('close', () => res(out));
+    draw();
+  });
+}
+
+/** ينقل ملاحظات إلى مجلد (أو '' بلا مجلد). */
+export async function moveNotes(ids, folder) {
+  await Promise.all(ids.map(id => updateDoc(R.sub(S.uid, 'notes', id), { folder, at: serverTimestamp() })));
+}
