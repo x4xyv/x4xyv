@@ -1420,3 +1420,72 @@ body.lbl-edit :is(button, a, h1, h2, h3, label, .tag, .chip):not(#lbl-fab, #lbl-
 .fd-head.none .fd-ic { background: var(--s2); color: var(--mut); }
 .seg .sc { font-size: .75rem; opacity: .7; }
 .zp { text-align: center; } .zp-bar .bar { block-size: 10px; } .zp-t { font: 700 1.4rem/1 var(--disp); margin: 0; }
+
+/* ---- 2.6: قناة تيليغرام في التطبيق ---- */
+.tg-open .tgc-av, .tgl + .tgc-av { flex: none; }
+.tgl { padding: 4px; } .tgl-i { inline-size: 100%; text-align: start; }
+.tgl-ic { inline-size: 34px; block-size: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 14%, var(--s2)); color: var(--acct); }
+
+/* ---- الدراسة 2.6 ---- */
+/* «صورتي»: صورة الطالب خلف وضع التركيز مع تعتيم يختاره */
+.fv > .fv-ph { position: absolute; inset: 0; z-index: 0; background: #0d1217; overflow: hidden; }
+.fv-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-ph::after { content: ""; position: absolute; inset: 0; background: rgba(8, 12, 16, var(--dim, .45)); }
+.sc-photo { background: linear-gradient(135deg, #2b3a48, #121a22) center / cover no-repeat; }
+.fv-myph { display: grid; gap: 10px; margin-top: 10px; }
+.fv-phb { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 14px; background: var(--s2); text-align: start; border: 2px solid transparent; }
+.fv-phb[aria-pressed=true] { border-color: var(--acct); }
+.fv-phb i { width: 72px; height: 48px; border-radius: 10px; flex: none; background-size: cover; background-position: center; }
+.fv-phb b { display: block; font-size: .86rem; } .fv-phb small { font-size: .72rem; color: var(--mut); }
+/* الملاحظة السريعة: أيقونة في الشريط العلوي وعدد الملاحظات */
+.fv-qn { position: relative; } .fv-qn b { position: absolute; top: -2px; inset-inline-end: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--acct); color: var(--on-acc, #10140f); font-size: .66rem; line-height: 17px; }
+.qn-l .li { gap: 8px; }
+/* غرفة الدراسة: صور الأصدقاء تحت الحلقة */
+.fv-room { display: flex; justify-content: center; gap: 10px; margin-top: -4px; }
+.fr-m { display: grid; justify-items: center; gap: 2px; font-size: .68rem; color: var(--mut); transition: opacity .3s; }
+.fr-m .av { box-shadow: 0 0 0 2px var(--acct); } .fr-m.out { opacity: .4; } .fr-m.out .av { box-shadow: 0 0 0 2px var(--line); }
+.ss-room { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; color: var(--mut); font-size: .84rem; text-align: start; }
+.ss-room.on { background: color-mix(in srgb, var(--acc) 12%, var(--s1)); color: var(--ink); }
+.ss-room .ic { width: 16px; height: 16px; flex: none; }
+.rm-code { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--s2); }
+.rm-code span { font-size: .78rem; color: var(--mut); } .rm-code b { flex: 1; font-size: 1.3rem; letter-spacing: 3px; }
+.rm-inv summary { cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px 0; font-weight: 600; font-size: .88rem; }
+/* هدف الجلسة */
+.ss-goal { display: flex; align-items: center; gap: 8px; padding: 0 14px; min-height: 48px; border-radius: var(--r); background: var(--card-bg, var(--s1)); border: var(--card-bd, 1px solid var(--line)); }
+.ss-goal .ic { width: 16px; height: 16px; color: var(--mut); flex: none; }
+.ss-goal input { flex: 1; min-width: 0; border: 0; background: none; padding: 10px 0; font: inherit; font-size: .9rem; color: var(--ink); box-shadow: none; }
+/* بعد الحفظ */
+.fin-bonus, .fin-est, .fin-cl, .fin-brk p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .86rem; }
+.fin-bonus { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--gold, #e6b422) 16%, var(--s1)); font-weight: 700; }
+.fin-bonus .ic, .fin-est .ic, .fin-cl .ic, .fin-brk .ic { width: 16px; height: 16px; flex: none; color: var(--acct); }
+.fin-q { display: grid; gap: 8px; } .fin-q > span { font-size: .88rem; font-weight: 600; }
+.fin-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fin-seg button { min-height: 40px; border-radius: 12px; background: var(--s2); color: var(--ink); font-size: .86rem; font-weight: 600; }
+.fin-seg button[aria-pressed=true] { background: var(--acc); color: var(--on-acc); }
+.fin-qn h3 { font-size: .9rem; margin: 0 0 6px; } .fin-qn .li { gap: 8px; padding: 8px 0; border-top: 1px dashed var(--line); font-size: .86rem; }
+.fin-brk .btn { font-size: .86rem; }
+/* المهام 2.6: الأهم اليوم، والنقل من الأيام السابقة */
+.tk-top { display: inline-block; margin-inline-end: 6px; padding: 0 7px; border-radius: 99px; background: var(--acc); color: var(--on-acc); font-size: .66rem; line-height: 18px; vertical-align: 2px; }
+.tk-old .ib { width: 30px; height: 30px; flex: none; } .tk-old .tk-plus { flex: none; }
+.tk-pick { display: grid; gap: 2px; padding: 6px 12px; max-height: 50vh; overflow: auto; } .tk-pick small { font-size: .74rem; }
+/* الرئيسية 2.6: الامتحان القادم وأفضل وقت */
+.hx-s:empty { display: none; } .hx-s { gap: 8px; }
+.hx { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r); background: var(--card-bg, var(--s1)); border: var(--card-bd, 1px solid var(--line)); box-shadow: var(--card-sh, none); color: var(--ink); text-decoration: none; }
+.hx-i { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--s2); color: var(--acct); flex: none; } .hx-i .ic { width: 20px; height: 20px; }
+.hx b { display: block; font-size: .92rem; } .hx small { display: block; font-size: .74rem; color: var(--mut); }
+.hx-go { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--acc); color: var(--on-acc); flex: none; }
+/* الإحصائيات 2.6 */
+.wk-cmp { display: flex; align-items: center; gap: 10px; font-size: .86rem; } .wk-cmp .btn { flex: none; }
+.wk-p { font-size: .8rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; white-space: nowrap; }
+.wk-p.up { color: var(--acct); background: color-mix(in srgb, var(--acc) 14%, transparent); } .wk-p.down { color: var(--mut); background: var(--s2); font-weight: 500; }
+.pv-on { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+.hm24 { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 2px; align-items: center; direction: ltr; }
+.hm24 .hm-d { font-size: .66rem; color: var(--mut); direction: rtl; text-align: start; }
+.hm24 i { aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb, var(--acct) calc(var(--a) * 100%), var(--s2)); }
+.hm24 small { font-size: .62rem; color: var(--mut); }
+/* التشجيع في «يدرسون الآن» */
+.lv-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); } .lv-row:first-child { border-top: 0; }
+.lv-row > .li { flex: 1; border-top: 0; }
+.lv-clap { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--s2); color: var(--mut); flex: none; transition: transform .15s, background .2s, color .2s; }
+.lv-clap[aria-pressed=true] { background: color-mix(in srgb, var(--acc) 18%, var(--s1)); color: var(--acct); }
+.lv-clap:active { transform: scale(.9); }

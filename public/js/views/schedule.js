@@ -4,6 +4,8 @@ import { SUBJECTS } from '../econ.js';
 import { onSnapshot, setDoc, serverTimestamp } from '../fb.js';
 import { $, $$, html, put, head, empty, icon, form, WD, toast, ask, count, sheet, bar, DAY } from '../ui.js';
 import { ORD, SHORT, SESSION, MAX_ITEMS, PALETTE, mins, t12, dur, len, openMaker, openPoster, openExamPoster, numDate } from './schedule-maker.js';
+import { shareSchedule, receiveSchedule } from '../share.js';
+import { forgetExams } from '../study.js';
 
 // الجدول الدراسي: حصص أسبوعية تتكرر، وامتحانات بعدّ تنازلي، ومنشئ يبني الأسبوع كله مع صورة للمشاركة.
 // البيانات كما هي منذ الإصدار الأول (schedule/main: items وexams)، فلا يتأثر من حفظ جدوله قبل التحديث.
@@ -166,7 +168,7 @@ export default async function (root, _a, { off }) {
   };
 
   const weekView = now => {
-    if (!D.items.length) return empty('cal', 'الجدول فارغ', 'اختر أيامك وموادك، ودع المنشئ يوزّعها على الأسبوع في أقل من دقيقة.', html`<button class="btn pri" data-mk>${icon('grid', 'sm')}أنشئ جدولك</button>`);
+    if (!D.items.length) return empty('cal', 'الجدول فارغ', 'اختر أيامك وموادك، ودع المنشئ يوزّعها على الأسبوع في أقل من دقيقة.', html`<div class="row"><button class="btn pri" data-mk>${icon('grid', 'sm')}أنشئ جدولك</button><button class="btn" data-rcv>${icon('download', 'sm')}استلام جدول برمز</button></div>`);
     const per = ORD.map(d => [d, byDay(d).reduce((a, x) => a + len(x), 0)]), busy = per.reduce((a, b) => (b[1] > a[1] ? b : a));
     const subj = new Map(); D.items.forEach(x => { const s = subj.get(x.subj) || { m: 0, c: x.c }; s.m += len(x); subj.set(x.subj, s); });
     const tot = weekMin(), list = [...subj].sort((a, b) => b[1].m - a[1].m);
@@ -176,8 +178,8 @@ export default async function (root, _a, { off }) {
       ${gantt(now)}
       <section class="card stack"><h2>توزيع المواد</h2><div class="sc-mix" role="img" aria-label="توزيع الساعات على المواد">${list.map(([, s]) => html`<i style="--c:${s.c};flex:${s.m}"></i>`)}</div>
         <div class="sc-legend">${list.map(([n, s]) => html`<span><i style="--c:${s.c}"></i>${n}<b class="n">${dur(s.m)}</b></span>`)}</div></section>
-      <div class="sc-out"><button class="btn pri" data-pv>${icon('image', 'sm')}صورة الجدول</button><button class="btn" data-mk>${icon('edit', 'sm')}تعديل في المنشئ</button></div>
-      <button class="btn s ghost danger" id="clr">${icon('trash', 'sm')}حذف الجدول</button></div>`;
+      <div class="sc-out"><button class="btn pri" data-pv>${icon('image', 'sm')}صورة الجدول</button><button class="btn" data-mk>${icon('edit', 'sm')}تعديل في المنشئ</button><button class="btn" data-sh>${icon('share', 'sm')}مشاركة برمز</button></div>
+      <div class="row sb"><button class="lnk sm" data-rcv>${icon('download', 'sm')}استلام جدول برمز</button><button class="btn s ghost danger" id="clr">${icon('trash', 'sm')}حذف الجدول</button></div></div>`;
   };
 
   let moreEx = false, moreDays = false;
@@ -232,9 +234,19 @@ export default async function (root, _a, { off }) {
     $('#clr', root)?.addEventListener('click', async () => { if (await ask('حذف الجدول كله؟', 'ستُحذف كل المواعيد الأسبوعية. الامتحانات تبقى.', 'حذف', true)) { D.items = []; save(); } });
     $$('[data-mk]', root).forEach(b => { b.onclick = () => maker(); });
     $$('[data-pv]', root).forEach(b => { b.onclick = () => maker(2); });
+    $$('[data-sh]', root).forEach(b => { b.onclick = () => shareSchedule(D.items); });
+    $$('[data-rcv]', root).forEach(b => { b.onclick = () => receive(''); });
   };
+  // استلام جدول مشارك: برمز أو من رابط /schedule/share/الرمز
+  const receive = code => receiveSchedule(code, () => D.items, async list => { D.items = list; tab = 'week'; await save(); }, MAX_ITEMS);
+  let shareCode = _a[0] === 'share' && _a[1] ? _a[1] : '';
+  if (shareCode) history.replaceState(null, '', '#/schedule');
   $('#add', root).onclick = () => edit(-1);
   $('#mk', root).onclick = () => maker();
   const tick = setInterval(() => { if (tab !== 'week') draw(); }, 60_000); off(() => clearInterval(tick));
-  off(onSnapshot(R.sub(S.uid, 'schedule', 'main'), s => { const d = s.data(); D = { items: d?.items || [], exams: d?.exams || [] }; ready = true; draw(); }));
+  off(onSnapshot(R.sub(S.uid, 'schedule', 'main'), s => {
+    const d = s.data(); D = { items: d?.items || [], exams: d?.exams || [] }; ready = true; draw();
+    forgetExams(); import('../widget.js').then(m => m.syncWidget()).catch(() => {});
+    if (shareCode) { receive(shareCode); shareCode = ''; }
+  }));
 }

@@ -25,6 +25,20 @@
     { "collectionGroup": "stories", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
     { "collectionGroup": "rx", "queryScope": "COLLECTION_GROUP", "fields": [
+      { "fieldPath": "u", "order": "ASCENDING" }, { "fieldPath": "p", "order": "ASCENDING" } ] },
+    { "collectionGroup": "posts", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "hid", "order": "ASCENDING" }, { "fieldPath": "kind", "order": "ASCENDING" }, { "fieldPath": "subject", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "posts", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "hid", "order": "ASCENDING" }, { "fieldPath": "subject", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "posts", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "hid", "order": "ASCENDING" }, { "fieldPath": "kind", "order": "ASCENDING" }, { "fieldPath": "nc", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "stories", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "aud", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "stories", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "fr", "arrayConfig": "CONTAINS" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "votes", "queryScope": "COLLECTION_GROUP", "fields": [
+      { "fieldPath": "u", "order": "ASCENDING" }, { "fieldPath": "p", "order": "ASCENDING" } ] },
+    { "collectionGroup": "crx", "queryScope": "COLLECTION_GROUP", "fields": [
       { "fieldPath": "u", "order": "ASCENDING" }, { "fieldPath": "p", "order": "ASCENDING" } ] }
   ],
   "fieldOverrides": [
@@ -34,6 +48,13 @@
     { "collectionGroup": "groups", "fieldPath": "img", "indexes": [] },
     { "collectionGroup": "ledger", "fieldPath": "at", "indexes": [
       { "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" },
-      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] }
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] },
+    { "collectionGroup": "comments", "fieldPath": "at", "indexes": [
+      { "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" },
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] },
+    { "collectionGroup": "messages", "fieldPath": "at", "indexes": [
+      { "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" },
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] },
+    { "collectionGroup": "messages", "fieldPath": "img", "indexes": [] }
   ]
 }

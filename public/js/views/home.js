@@ -9,6 +9,7 @@ import { myBotChallenge } from '../guard.js';
 import { helpBtn } from '../help.js';
 import { APK, newerApk } from '../native.js';
 import { HUBS } from '../hubs.js';
+import { recentSessions, bestTime, upcomingExams, daysTo, whenText, subjectSec, numDate } from '../study.js';
 
 // 00:00:00 لوقت الجلسة الجارية
 const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String(x).padStart(2, '0'); return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
@@ -17,7 +18,7 @@ const clockOf = sec => { const s = Math.max(0, Math.floor(sec)), p = x => String
 const TILES = [HUBS.home];
 
 export default async function (root, _a, { off, alive }) {
-  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card st-today" id="ses"></div><div class="card" id="tasks"></div></section><section class="card" id="news"></section>
+  put(root, html`<div class="stack lg"><section class="hero" id="hero"></section><section class="stack" id="nt"></section><section class="stack hx-s" id="xs"></section><section id="bot"></section>${featureOn('live') ? html`<section class="now" id="now"></section>` : ''}<section class="g2"><div class="card st-today" id="ses"></div><div class="card" id="tasks"></div></section><section class="card" id="news"></section>
     ${TILES.map(([t, k, items]) => [t, k, items.filter(i => featureOn(i[0]))]).filter(x => x[2].length).map(([t, k, items]) => html`<section class="stack"><div class="row sb"><h2>${t}</h2>${helpBtn(k)}</div><div class="tiles ${items[0][3] ? '' : 'x3'} c${TILES.findIndex(x => x[0] === t) + 1}">${items.map(([h, i, l, m]) => html`<a class="tile" href="#/${h}">${icon(i)}<span><b>${l}</b>${m ? html`<small>${m}</small>` : ''}</span></a>`)}</div></section>`)}</div>`);
 
   // ---- البطاقة الأولى: هدف اليوم، وجلستك الجارية أو اقتراحات تبدأ بها بلمسة ----
@@ -31,8 +32,9 @@ export default async function (root, _a, { off, alive }) {
     const out = [], wd = dayToDate(today()).getUTCDay(), now = minsNow(), ls = lastS();
     const cls = sched.filter(x => x.d === wd && mm(x.e) > now && mm(x.s) - now <= 120).sort((a, b) => a.s.localeCompare(b.s))[0];
     if (cls) out.push({ k: 'sch', ic: 'cal', t: mm(cls.s) <= now ? `حصة الآن: ${cls.subj}` : `${cls.subj} ${t12(cls.s)}`, o: { subject: cls.subj, plan: Math.min(4, Math.max(1, Math.round((mm(cls.e) - mm(cls.s)) / 60))) * 3600, task: '', taskText: '' } });
-    const tk = openTasks.find(t => t.subject !== 'شخصية');
-    if (tk) out.push({ k: 'task', ic: 'list', t: tk.text, o: { ...(tk.subject ? { subject: tk.subject } : {}), ...(tk.plan ? { plan: tk.plan } : {}), ...(tk.cyc ? { cyc: tk.cyc } : {}), kind: tk.kind || '', task: tk.id, taskText: tk.text } });
+    // «الأهم اليوم» يُقترح قبل غيره
+    const tk = openTasks.find(t => t.top && t.subject !== 'شخصية') || openTasks.find(t => t.subject !== 'شخصية');
+    if (tk) out.push({ k: 'task', ic: tk.top ? 'flag' : 'list', t: tk.top ? `الأهم: ${tk.text}` : tk.text, o: { ...(tk.subject ? { subject: tk.subject } : {}), ...(tk.plan ? { plan: tk.plan } : {}), ...(tk.cyc ? { cyc: tk.cyc } : {}), kind: tk.kind || '', task: tk.id, taskText: tk.text } });
     if (ls.subject && !out.some(x => x.o.subject === ls.subject)) out.push({ k: 'last', ic: 'refresh', t: `تابع ${ls.subject}`, o: { task: '', taskText: '' } });
     return out.slice(0, 3);
   };
@@ -59,7 +61,9 @@ export default async function (root, _a, { off, alive }) {
       <p class="hz-goal">${left > 0 ? html`بقي <b>${hm(left)}</b> على هدف اليوم` : html`${icon('check', 'sm')} أكملت هدف اليوم`}${st && p.lastDay !== d ? html` · ${icon('flame', 'sm gold')} ادرس اليوم لتحافظ على أيامك` : ''}</p>
       ${live || html`<a class="btn pri big" href="#/timer">${icon('play')}ابدأ جلسة دراسة</a>`}
       ${sug.length ? html`<div class="st-sug"><span>أو ابدأ بـ</span>${sug.map((x, i) => html`<button class="chip" data-q="${i}">${icon(x.ic, 'sm')}<span>${x.t}</span></button>`)}</div>` : ''}`);
-    $('#goal', root).onclick = goalSheet;
+    const gb = $('#goal', root);
+    if (!gb) return; // غادر الطالب الصفحة قبل اكتمال الرسم
+    gb.onclick = goalSheet;
     $$('[data-q]', root).forEach(b => { b.onclick = () => { const x = sug[Number(b.dataset.q)]; try { localStorage.setItem('lastSession', JSON.stringify({ ...lastS(), ...x.o, sid: '', pend: false })); } catch { /* */ } location.hash = '#/timer'; }; });
   };
   // الوقت المتبقي في بطاقة الجلسة الجارية يتقدم كل ثانية دون إعادة رسم البطاقة
@@ -93,6 +97,23 @@ export default async function (root, _a, { off, alive }) {
     $('#cl', box).textContent = mmss(c.endAtUnix - now);
     put($('#cb', box), bar(1 - (c.endAtUnix - now) / c.durationSeconds, 't'));
   };
+  // 2.6: الامتحان القادم (5.9) وأفضل وقت لك بعد 10 جلسات (5.8)
+  const extras = async () => {
+    const [ex, list] = await Promise.all([upcomingExams(), recentSessions()]).catch(() => [[], []]);
+    const box = $('#xs', root);
+    if (!alive() || !box) return;
+    const e = ex[0], bt = bestTime(list), n = e ? daysTo(e.date) : 0, done = e ? subjectSec(list, e.subj) : 0;
+    // 5.21: بعد 3 أيام دون دراسة، رسالة لطيفة بلا لوم وجلسة قصيرة
+    const away = S.me?.lastDay && !S.live ? today() - S.me.lastDay : 0;
+    put(box, html`${away >= 3 ? html`<a class="hx back" href="#/timer/short"><span class="hx-i">${icon('sprout')}</span>
+        <span class="grow"><small>اشتقنا لك</small><b>لا بأس بالانقطاع، المهم أن تعود</b><small>جلسة قصيرة: 25 دقيقة ثم 5 دقائق راحة</small></span><span class="hx-go">${icon('play', 'sm')}</span></a>` : ''}
+      ${e ? html`<a class="hx" href="#/timer/subj/${encodeURIComponent(e.subj)}" aria-label="ابدأ جلسة ${e.subj}"><span class="hx-i">${icon('exam')}</span>
+        <span class="grow"><small>الامتحان القادم</small><b>${e.subj} · <bdi class="n">${numDate(e.date)}</bdi> · ${whenText(n)}</b><small>${done ? `درست لها ${hm(done)} في آخر 5 أسابيع` : 'لم تدرس لها بعد. ابدأ الآن'}</small></span>
+        <span class="hx-go">${icon('play', 'sm')}</span></a>` : ''}
+      ${bt ? html`<div class="hx"><span class="hx-i">${icon('clock')}</span><span class="grow"><small>أفضل وقت لك</small><b>${bt.text}</b><small>من آخر ${num(bt.n)} جلسة${bt.rated ? ' وتقييمك لتركيزك' : ''}</small></span></div>` : ''}`);
+  };
+  extras();
+  off(on('live', () => { if (!S.live) setTimeout(extras, 1500); }));
   hero(); note(); bot();
   off(on('me live priv config', hero)); off(on('config role bot', note)); off(on('challenge bot tick', bot)); off(on('tick', tickLive));
   off(onSnapshot(doc(db, 'users', S.uid, 'schedule', 'main'), q => { sched = q.data()?.items || []; hero(); }, () => {}));
@@ -138,6 +159,7 @@ export default async function (root, _a, { off, alive }) {
     put($('#ses', root), html`<div class="row sb"><h2>جلسات اليوم</h2><button class="btn s" id="sl">السجل</button></div>
       ${ss.length ? html`<div class="st-sum"><span><b class="n">${num(ss.length)}</b><small>${ss.length === 1 ? 'جلسة' : ss.length === 2 ? 'جلستان' : 'جلسات'}</small></span><span><b class="n">${hm(tot)}</b><small>دراسة</small></span><span><b class="n gold">+${num(stars2)}</b><small>نجمة</small></span></div>`
         : html`<p class="mut">لم تحفظ جلسة اليوم بعد. أول جلسة تبدأ سلسلة يومك.</p>`}`);
+    if (!$('#sl', root)) return;
     $('#sl', root).onclick = () => {
       const d = sheet('جلسات اليوم', html`<div class="stack">${ss.length ? html`<p class="mut sm">${count(ss.length, ['جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'])} · ${hm(tot)} · <span class="gold">+${num(stars2)}</span></p>
           <ol class="st-ses">${ss.map(x => html`<li><i></i><span class="grow"><b>${x.subject}</b><small>${tm(x.startedAt)} – ${tm(x.endedAt)}${x.note ? ` · ${x.note}` : ''}</small></span><b class="n">${hm(x.sec)}</b></li>`)}</ol>`
@@ -152,7 +174,7 @@ export default async function (root, _a, { off, alive }) {
   ]);
   if (!alive()) return;
   const all = t?.docs.map(d => ({ id: d.id, ...d.data() })) || [], done = all.filter(x => x.state === 'done').length;
-  openTasks = all.filter(x => x.state !== 'done').sort((a, b) => (a.ord ?? 99) - (b.ord ?? 99)); hero();
+  openTasks = all.filter(x => x.state !== 'done').sort((a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0) || (a.ord ?? 99) - (b.ord ?? 99)); hero();
   put($('#tasks', root), html`<div class="row sb"><h2>دفتر اليوم</h2><a class="btn s" href="#/tasks">${all.length ? 'فتح' : 'اكتب مهامك'}</a></div>
     ${all.length ? html`<p class="mut">شطبت ${num(done)} من ${num(all.length)}</p>${bar(done / all.length)}${openTasks.slice(0, 3).map(x => html`<div class="li"><span class="grow">${x.text}</span></div>`)}` : html`<p class="mut">اكتب مهامك واشطبها واحدة واحدة. كل ${num(TASK_MIN)} مهام تشطبها تمنحك ${num(TASK_REWARD)} نجوم.</p>`}`);
   put($('#news', root), html`<div class="row sb"><h2>آخر التبليغات</h2><a class="btn s" href="#/news">الكل</a></div>${n?.size ? n.docs.map(d => html`<a class="li" href="#/news"><span class="grow"><b>${d.data().title}</b><small>${d.data().body.slice(0, 80)}</small></span></a>`) : html`<p class="mut">لا توجد تبليغات بعد.</p>`}`);

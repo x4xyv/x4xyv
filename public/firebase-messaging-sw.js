@@ -1,5 +1,5 @@
 /* عامل الخدمة الوحيد: تخزين الواجهة للعمل دون اتصال + إشعارات الخلفية. */
-const CACHE = 'madar-2.5.0';
+const CACHE = 'madar-2.6.0';
 const SHELL = ['/', '/css/app.css', '/css/themes.css', '/js/theme.js', '/js/looks.js', '/js/app.js', '/js/fb.js', '/js/config.js', '/js/native.js', '/js/econ.js', '/js/ops.js', '/js/store.js', '/js/features.js', '/js/guard.js', '/js/ui.js', '/js/parts.js', '/js/notify.js', '/js/hubs.js', '/js/photo.js', '/js/focus.js', '/js/help.js', '/js/views/home.js', '/js/views/timer.js', '/js/views/tasks.js', '/js/views/auth.js', '/icons/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -28,7 +28,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { const p = e.data.json(); d = { ...(p.notification || {}), ...(p.data || {}) }; } catch { /* حمولة غير متوقعة */ }
   const ring = d.type === 'challenge_completed';
-  e.waitUntil(self.registration.showNotification(d.title || 'مدار للدراسة', {
+  e.waitUntil(self.registration.showNotification(d.title || 'مدار', {
     body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', dir: 'rtl', lang: 'ar',
     tag: d.tag || d.type || 'madar', renotify: true, requireInteraction: ring,
     vibrate: ring ? [500, 150, 500, 150, 800] : [200], data: { url: d.url || '/#/' },

@@ -4,6 +4,7 @@ import { weekNumOf, PROVINCES, GRADES, SEASON_DEFAULT, RANK_DAY_CAP, rankOf } fr
 import { db, collection, query, where, orderBy, limit, getDocs, getDoc, doc } from '../fb.js';
 import { $, html, put, head, empty, hm, num, dots, icon, ago } from '../ui.js';
 import { avatar, name, crest } from '../parts.js';
+import { rankInfo } from '../compinfo.js';
 
 // بالساعات وبالنجوم الفروع نفسها، والمقارنة هنا بالساعات فقط وهناك بالنجوم فقط
 const MODES = [['hours', 'بالساعات', 'clock'], ['stars', 'بالنجوم', 'star']];
@@ -18,11 +19,12 @@ export default async function (root, [a = '', b = '', c = ''], { alive }) {
   const mode = a === 'stars' ? 'stars' : 'hours', x = a === 'hours' || a === 'stars' ? b : OLD[a] ? a : '', tab = TABS.some(t => t[0] === x) ? x : 'day';
   const grouped = !!GROUPED[tab], per = grouped ? (PER.some(p => p[0] === c) ? c : 'week') : tab, stars = mode === 'stars';
   const d = today(), wk = weekNumOf(d), season = S.config?.seasonId || SEASON_DEFAULT, base = `#/top/${mode}`;
-  put(root, html`${head('المتصدرين', stars ? 'الترتيب بالنجوم المكتسبة من الدراسة.' : 'الترتيب بساعات الدراسة. يُحسب في اليوم 15 ساعة كحد أعلى.')}
+  put(root, html`${head('المتصدرين', stars ? 'الترتيب بالنجوم المكتسبة من الدراسة.' : 'الترتيب بساعات الدراسة. يُحسب في اليوم 15 ساعة كحد أعلى.', html`<button class="btn s ghost" id="linf">${icon('help', 'sm')}كيف يُحسب؟</button>`)}
     <div class="lb-mode" role="tablist">${MODES.map(([k, t, i]) => html`<a href="#/top/${k}/${tab}${grouped ? '/' + per : ''}" role="tab" ${k === mode ? 'aria-current="page"' : ''}>${icon(i)}${t}</a>`)}</div>
     <div class="seg">${TABS.map(([k, t]) => html`<a href="${base}/${k}" ${k === tab ? 'aria-current' : ''}>${t}</a>`)}</div>
     ${grouped ? html`<div class="chips lb-per">${PER.map(([k, t]) => html`<a class="chip" href="${base}/${tab}/${k}" aria-pressed="${k === per}">${t}</a>`)}</div>` : ''}
     <div id="f"></div><div id="c"><div class="sk"></div></div>`);
+  $('#linf', root).onclick = rankInfo;
 
   // الطلاب بالساعات وترتيب المؤسسات الأسبوعي من الملفات مباشرة. البقية يحسبها البوت كل بضع دقائق في boards
   const P = collection(db, 'profiles'), live = !stars && (!grouped || (tab === 'schools' && per === 'week'));
@@ -78,7 +80,7 @@ export default async function (root, [a = '', b = '', c = ''], { alive }) {
       <span class="lb-v n ${stars ? 'gold' : ''}">${val(x)}${unit}</span>
       <span class="lb-base"></span>`) : html`<span class="lb-p empty"></span>`))}</section>`;
 
-  const note = at ? html`<p class="mut sm lb-at">${icon('refresh', 'sm')} يُحدَّث كل بضع دقائق. آخر تحديث ${ago(at)}.</p>` : '';
+  const note = at ? html`<p class="mut sm lb-at">${icon('refresh', 'sm')} يتجدد كل 10 دقائق. آخر تحديث ${ago(at)}.</p>` : '';
   const draw = () => {
     const v = rows.filter(x => (!q || String(x.name || '').includes(q)) && (!pv || x.province === pv) && (!gr || x.grade === gr));
     const filtered = q || pv || gr, top = filtered ? [] : v.slice(0, 3), rest = filtered ? v : v.slice(3), me = rows.find(mine);

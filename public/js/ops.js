@@ -1,7 +1,7 @@
 // كل العمليات التي تغيّر النجوم أو الساعات. كل دالة معاملة واحدة ذرّية،
 // وfirestore.rules يعيد حساب النتيجة نفسها ويرفض أي اختلاف.
 import {
-  db, doc, collection, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, getDoc,
+  db, doc, collection, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, getDoc, deleteField,
   writeBatch, increment, arrayUnion, arrayRemove,
 } from './fb.js';
 import * as E from './econ.js';
@@ -155,6 +155,8 @@ export async function startSession(uid, o) {
       planSec: open ? E.OPEN_CAP : o.planSec, workMin: o.workMin || 0, breakMin: o.breakMin || 0,
       ...(o.wallSec && !open ? { wallSec: o.wallSec } : {}), // المدة الكلية مع الاستراحات
       startedAt: serverTimestamp(), sid: newId(), pub: o.pub !== false, ...(o.aud === 'friends' ? { aud: 'friends' } : {}), pausedAt: null, pausedMs: 0,
+      // 2.6: «ادرس حتى…» لمكافأة الإكمال، وغرفة الدراسة، ومن أوقف التصفيق
+      ...(o.myst && !open ? { myst: true } : {}), ...(o.room ? { room: o.room } : {}), ...(o.noClap ? { noClap: true } : {}),
     });
   });
 }
@@ -205,7 +207,11 @@ export function sessionState(l, now = clock.now()) {
   return { focus: Math.floor(focus), total: l.planSec, phase: done ? 'done' : phase, left: Math.max(0, left), round, done, expired, paused: !!l.pausedAt, elapsed: (now - start) / 1000 };
 }
 
-export async function finishSession(uid, note = '') {
+/** مكافأة إكمال «ادرس حتى…» (2.6): 10% من نجوم الجلسة ونجمتان على الأقل */
+export const mystBonus = stars => (stars < 20 ? 2 : Math.floor(stars / 10));
+
+/** x (2.6): goal هدف الجلسة، qn ملاحظاتها السريعة */
+export async function finishSession(uid, note = '', x = {}) {
   return run(async tx => {
     const p = await profileIn(tx, uid);
     const ls = await tx.get(R.live(uid));
@@ -219,12 +225,15 @@ export async function finishSession(uid, note = '') {
     if (l.focus !== 'normal' && sec < l.planSec) fail('هذا النمط لا يُنهى قبل اكتمال المدة.');
     const day = today(), season = await seasonId(tx), writeTime = await timeDocs(tx, uid, p, day);
     const streak = E.nextStreak(p, day), stars = E.starsFor(sec, l.focus), bonus = E.dayBonus(p, day, streak);
+    const mb = l.myst === true && sec === l.planSec ? mystBonus(stars) : 0;
+    const goal = String(x.goal || '').trim().slice(0, 120), qn = (x.qn || []).map(t => String(t).slice(0, 190)).filter(Boolean);
     tx.set(R.sub(uid, 'sessions', l.sid), {
       subject: l.subject, focus: l.focus, mode: l.mode, planSec: l.planSec, startedAt: l.startedAt,
       endedAt: serverTimestamp(), sec, stars, dayNum: day, note: note.slice(0, 200),
+      ...(mb ? { bonus: mb } : {}), ...(goal ? { goal } : {}), ...(qn.length ? { qn } : {}), ...(l.room ? { room: l.room } : {}),
     });
     commit(tx, uid, p, {
-      id: l.sid, t: 'session', ref: l.sid, stars: p.stars + stars + bonus, sec,
+      id: l.sid, t: 'session', ref: l.sid, stars: p.stars + stars + bonus + mb, sec,
       patch: {
         ...timePatch(p, sec, season, day), streak, lastDay: day,
         bestStreak: Math.max(streak, p.bestStreak), sessions: p.sessions + 1,
@@ -232,7 +241,7 @@ export async function finishSession(uid, note = '') {
     });
     writeTime(sec, true);
     tx.delete(R.live(uid));
-    return { sec, stars, bonus, streak, subject: l.subject, focus: l.focus };
+    return { sec, stars, bonus, mb, streak, subject: l.subject, focus: l.focus, sid: l.sid, goal, room: l.room || '' };
   });
 }
 
@@ -465,22 +474,29 @@ export async function requestFriend(me, meName, uid, name) {
   });
 }
 
-export async function sendDM(me, meName, friendship, text) {
+/** رسالة خاصة بين صديقين: نص، أو صورة (extra.img)، أو رد على قصة (extra.story) */
+export async function sendDM(me, meName, friendship, text, extra = {}) {
   const id = pairId(...friendship.users), ref = doc(db, 'chats', id), b = writeBatch(db), to = friendship.users.find(u => u !== me);
-  const head = { last: text.slice(0, 80), lastAt: serverTimestamp(), lastBy: me };
-  // غير المقروء يزيد عند الطرف الآخر، وأنا قرأت كل شيء بما أني أرسلت
-  if ((await getDoc(ref)).exists()) b.update(ref, { ...head, [`un.${to}`]: increment(1), [`un.${me}`]: 0, [`seen.${me}`]: serverTimestamp() });
-  else b.set(ref, { users: friendship.users, names: friendship.names, ...head, un: { [to]: 1 }, seen: { [me]: serverTimestamp() } });
-  b.set(doc(collection(ref, 'messages')), { by: me, name: meName, text, at: serverTimestamp(), react: {} });
+  const head = { last: (text || (extra.img ? '📷 صورة' : '')).slice(0, 80), lastAt: serverTimestamp(), lastBy: me };
+  // غير المقروء يزيد عند الطرف الآخر، وأنا قرأت كل شيء بما أني أرسلت. ومن أخفى علامة القراءة لا يكتب وقت قراءته
+  const seen = extra.noSeen ? {} : { [`seen.${me}`]: serverTimestamp() };
+  if ((await getDoc(ref)).exists()) b.update(ref, { ...head, [`un.${to}`]: increment(1), [`un.${me}`]: 0, ...seen });
+  else b.set(ref, { users: friendship.users, names: friendship.names, ...head, un: { [to]: 1 }, ...(extra.noSeen ? {} : { seen: { [me]: serverTimestamp() } }) });
+  const m = doc(collection(ref, 'messages'));
+  b.set(m, { by: me, name: meName, text: text || '', at: serverTimestamp(), react: {}, ...(extra.img ? { img: extra.img } : {}), ...(extra.story ? { story: extra.story } : {}) });
   await b.commit();
+  return m.id;
 }
 
 export async function sendGroup(me, meName, gid, text) {
-  const ref = doc(db, 'groups', gid), b = writeBatch(db);
-  b.set(doc(collection(ref, 'messages')), { by: me, name: meName, text, at: serverTimestamp(), react: {} });
+  const ref = doc(db, 'groups', gid), b = writeBatch(db), m = doc(collection(ref, 'messages'));
+  b.set(m, { by: me, name: meName, text, at: serverTimestamp(), react: {} });
   b.update(ref, { last: text.slice(0, 80), lastAt: serverTimestamp(), lastBy: meName });
   await b.commit();
+  return m.id;
 }
+/** حذف الرسالة للجميع: يبقى مكانها «حُذفت هذه الرسالة» */
+export const unsendMsg = ref => updateDoc(ref, { text: '', img: deleteField(), story: deleteField(), del: true });
 
 export async function createGroup(uid, g) {
   const id = randCode(8), b = writeBatch(db), ref = doc(db, 'groups', id);

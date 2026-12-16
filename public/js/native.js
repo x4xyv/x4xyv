@@ -63,6 +63,8 @@ export async function printSheet(name, wide = false) {
 }
 
 // ---- الرجوع والروابط ----
+/** دوال تغلق ما فوق الصفحة عند زر الرجوع، وتعيد true إن أغلقت شيئاً */
+export const backHooks = [];
 /** home: هل نحن في الرئيسية؟ open(hash): رابط من البوت أو من إشعار. */
 export function wire({ home, open }) {
   if (!native) return;
@@ -70,6 +72,7 @@ export function wire({ home, open }) {
     if (document.fullscreenElement) { document.exitFullscreen(); return; }
     const d = [...document.querySelectorAll('dialog[open]')].at(-1);
     if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true })) && d.open) d.close(); return; }
+    if (backHooks.some(f => f())) return; // نوافذ المجتمع فوق الصفحة
     if (home()) P.App.minimizeApp(); else if (canGoBack) history.back(); else location.hash = '#/';
   });
   const from = u => { try { const x = new URL(u, location.origin); if (x.origin === location.origin && x.hash.startsWith('#/')) open(x.hash); } catch { /* رابط غير صالح */ } };

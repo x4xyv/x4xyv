@@ -51,7 +51,7 @@ await admin('profiles/' + uid, { stars: 8000 }, true);
 
 
 for (let i = 0; i < 6; i++) {
-  await visit('#/notes'); await click('#new'); await submit($('dialog form'), { title: 'ملاحظة ' + i }); await until(() => $('textarea[name=body]')); $('textarea[name=body]').value = 'V=IR ' + i; $('#view form').dispatchEvent(new w.Event('input'));
+  await visit('#/notes'); await click('#new'); await submit($('dialog form'), { title: 'ملاحظة ' + i }, 500); await click('dialog[open] [data-f=""]', 1500); await until(() => $('textarea[name=body]')); $('textarea[name=body]').value = 'V=IR ' + i; $('#view form').dispatchEvent(new w.Event('input'));
   const t = Date.now(), ok = await until(() => $('#st').textContent === 'محفوظة', 100); const r = await nodeFetch(`${H}/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}/notes/${location.hash.split('/')[2]}`, { headers: { Authorization: 'Bearer owner' } }).then(x => x.json()); console.log(i, ok, Date.now() - t + 'ms', r.fields?.body?.stringValue);
 }
 console.log('errors', errs.length); process.exit(0);

@@ -271,6 +271,19 @@ on('me', () => {
   import('./compete.js').then(m => m.syncSeasons(S.uid)).catch(() => {});
 });
 setInterval(() => { if (S.me) { tick(); emit('tick'); } }, 1000);
+// 2.6: ودجت الشاشة الرئيسية، وتذكيرات الدراسة، وغرفة الدراسة مع الأصدقاء. تبدأ مرة بعد الدخول
+let study = false;
+on('me', () => {
+  if (!S.me || study) return;
+  study = true;
+  import('./widget.js').then(m => m.watchWidget()).catch(() => {});
+  import('./habits.js').then(m => { m.watchHabits(); setInterval(m.checkBreak, 5000); }).catch(() => {});
+  import('./rooms.js').then(m => m.watchRoom()).catch(() => {});
+});
+// آخر ظهور في المجتمع: نبضة كل 4 دقائق والتطبيق ظاهر (تحترم إخفاء الحالة)، ومن أخفى حالته يكتب ذلك وحده
+const beat = () => { if (S.me && !document.hidden) import('./social.js').then(X => X.presenceBeat()).catch(() => {}); };
+setInterval(beat, 4 * 60_000);
+document.addEventListener('visibilitychange', beat);
 
 // رابط /#/link/CODE يعمل قبل الدخول: نحفظ الرمز ونكمل بعده
 const keepCode = h => { const m = h.match(/^#\/link\/([A-Z0-9]{8})$/i); if (m) sessionStorage.setItem('linkCode', m[1].toUpperCase()); return !!m; };

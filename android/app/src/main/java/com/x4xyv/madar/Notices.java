@@ -24,6 +24,7 @@ final class Notices {
     static final String PHASE = "phase";
     static final String QUIET = "quiet";
     static final String NEWS = "news";
+    static final String HABIT = "habit";
     /** رقم إشعار نهاية التحدي في الهاتف وفي رسالة البوت، فيحل أحدهما محل الآخر. */
     private static final int CHALLENGE = 2;
     private static final String HOME = "https://x4xyv-b2abb.web.app";
@@ -48,7 +49,9 @@ final class Notices {
         NotificationChannel news = new NotificationChannel(NEWS, "رسائل البوت والتبليغات", NotificationManager.IMPORTANCE_HIGH);
         // إضافة الإشعارات المحلية تنشئ قناة اسمها Default ولا نستعملها. نعرّب اسمها فقط
         NotificationChannel other = new NotificationChannel("default", "أخرى", NotificationManager.IMPORTANCE_DEFAULT);
-        c.getSystemService(NotificationManager.class).createNotificationChannels(Arrays.asList(alarm, phase, quiet, news, other));
+        // تذكير الدراسة (2.6): بعد الاستراحة، وقبل الوقت المعتاد، والعودة بعد انقطاع
+        NotificationChannel habit = new NotificationChannel(HABIT, "تذكير الدراسة", NotificationManager.IMPORTANCE_HIGH);
+        c.getSystemService(NotificationManager.class).createNotificationChannels(Arrays.asList(alarm, phase, quiet, news, habit, other));
     }
 
     /** أوقف النظام خدمة الحجب أثناء جلسة تركيز عميق: تنبيه فوري يفتح صفحة الجلسة. */

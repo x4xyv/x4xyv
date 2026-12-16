@@ -48,7 +48,7 @@ export default async function (root, _a, { off }) {
     $$('[data-k]', root).forEach(b => { b.onclick = () => detail(b.dataset.k); });
     $('#sh', root).onclick = e => busy(e.currentTarget, async () => {
       const img = await shareImage(p, got, cur), file = `إنجازاتي في مدار.png`;
-      if (!await shareFile(file, img, `${n} من ${TOTAL} إنجازاً في مدار للدراسة`)) { download(file, img); toast('جهازك لا يشارك الصور من هنا، فحفظناها لك.'); }
+      if (!await shareFile(file, img, `${n} من ${TOTAL} إنجازاً في مدار`)) { download(file, img); toast('جهازك لا يشارك الصور من هنا، فحفظناها لك.'); }
     });
   };
   function detail(k) {
@@ -106,7 +106,7 @@ export async function shareImage(p, got, cur = BASE) {
   }
   // التذييل
   g.fillStyle = acc; g.fillRect(0, H - 120, W, 6);
-  g.fillStyle = ink; g.font = F(400, 26); g.textAlign = 'right'; g.globalAlpha = .8; g.fillText('مدار للدراسة', W - 80, H - 55);
+  g.fillStyle = ink; g.font = F(400, 26); g.textAlign = 'right'; g.globalAlpha = .8; g.fillText('مدار', W - 80, H - 55);
   g.textAlign = 'left'; g.fillText(dateStr(Date.now()), 80, H - 55); g.globalAlpha = 1;
   return new Promise(r => c.toBlob(r, 'image/png'));
 }

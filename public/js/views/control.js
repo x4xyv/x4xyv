@@ -9,7 +9,7 @@ import { shrink } from '../local.js';
 import { channel, testKey } from '../yt.js';
 import { parseChannel } from './tube.js';
 
-const BASE = { off: [], soon: [], maint: false, maintMsg: '', closed: false, ytKey: '', ytSafe: 'strict', ytEdu: false, ytChannels: [] };
+const BASE = { off: [], soon: [], maint: false, maintMsg: '', closed: false, ytKey: '', ytSafe: 'strict', ytEdu: false, ytChannels: [], tgView: 'page' };
 const FT = { on: 'ظاهر', off: 'مخفي', soon: 'يضاف لاحقاً' };
 const sw = (id, label, on, hint = '') => html`<label class="li"><span class="grow">${label}${hint ? html`<small>${hint}</small>` : ''}</span><input type="checkbox" role="switch" data-sw="${id}" ${on ? 'checked' : ''}></label>`;
 /** يحفظ المفتاح فور تبديله، ويعيده كما كان إن رُفض. */
@@ -25,6 +25,9 @@ export async function appPanel(c, log) {
     put(c, html`<div class="stack lg"><section class="card"><h2>تشغيل التطبيق</h2>${sw('maint', 'وضع الصيانة', x.maint, 'يغلق الأقسام أمام الطلاب. الجلسات الجارية تُحفظ، وفريق الإدارة يدخل.')}${sw('closed', 'إيقاف التسجيل الجديد', x.closed, 'من لديه حساب يدخل كالمعتاد.')}
         <div class="li"><span class="grow">رسالة الصيانة<small>${x.maintMsg || 'الرسالة الافتراضية'}</small></span><button class="btn s" id="mm">تعديل</button></div></section>
       <section class="card"><h2>أزرار التطبيق</h2><p class="mut sm">لكل زر ثلاث حالات: ظاهر ويعمل، أو مخفي من كل مكان، أو ظاهر يعرض «يضاف لاحقاً بالتحديثات القادمة» عند الضغط. يتغير عند الطلاب فوراً، وفريق الإدارة يرى كل الأقسام.</p><div class="swg">${Object.entries(FEATURES).map(([k, t]) => html`<label class="li"><span class="grow">${t}</span><select data-ft="${k}" style="width:auto">${Object.entries(FT).map(([v, l]) => html`<option value="${v}" ${featureState(k) === v ? 'selected' : ''}>${l}</option>`)}</select></label>`)}</div></section>
+      <section class="card stack"><h2>قناة تيليغرام في التطبيق</h2>
+        <label class="li"><span class="grow">طريقة العرض<small>${x.tgView === 'list' ? 'قائمة مختصرة: تاريخ كل منشور ونوعه، وكل منشور يُفتح في تيليغرام.' : 'صفحة القناة كاملة داخل التطبيق (المعاينة العامة t.me/s).'}</small></span><select id="tv" style="width:auto"><option value="page" ${x.tgView !== 'list' ? 'selected' : ''}>صفحة القناة</option><option value="list" ${x.tgView === 'list' ? 'selected' : ''}>قائمة مختصرة</option></select></label>
+        <details><summary>الاختبار المطلوب قبل الاعتماد</summary><ol><li>في تطبيق أندرويد افتح «التبليغات» ثم «قناة التليجرام».</li><li>اختر منشوراً قديماً لا يشاهده أحد الآن، واكتب عدد مشاهداته من تيليغرام.</li><li>مرّر إليه في صفحة القناة داخل مدار وانتظر ثوانيَ، ثم أعد فتحه في تيليغرام من حساب آخر وقارن العدد.</li><li>إن زاد العداد أبقِ «صفحة القناة». وإن لم يزد اختر «قائمة مختصرة».</li></ol><p class="mut sm">تيليغرام لا يضمن رسمياً احتساب مشاهدات صفحة المعاينة، لذلك يُختبر على هاتف حقيقي.</p></details></section>
       <section class="card"><h2>يوتيوب</h2><div class="li"><span class="grow">مفتاح البحث<small>${x.ytKey ? html`مضاف، ينتهي بـ <bdi>${x.ytKey.slice(-4)}</bdi>` : 'غير مضاف. البحث متوقف.'}</small></span><button class="btn s ${x.ytKey ? '' : 'pri'}" id="yk">${x.ytKey ? 'تغيير' : 'إضافة'}</button></div>
         <details><summary>كيف أحصل على المفتاح؟</summary><ol><li>افتح <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com?project=x4xyv-b2abb" target="_blank" rel="noopener">صفحة YouTube Data API v3</a> في مشروع التطبيق واضغط Enable.</li><li>من <a href="https://console.cloud.google.com/apis/credentials?project=x4xyv-b2abb" target="_blank" rel="noopener">Credentials</a> اختر Create credentials ثم API key.</li><li>في قيود المفتاح: Websites، وأضف <span class="ltr">${location.origin}/*</span>، وفي API restrictions اختر YouTube Data API v3 وحدها.</li><li>انسخ المفتاح إلى هنا.</li></ol><p class="mut sm">الحصة المجانية نحو 100 بحث يومياً للتطبيق كله. فتح القنوات والقوائم لا يكاد يستهلك منها.</p></details>
         <div class="li"><span class="grow">فئة التعليم فقط<small>بحث الفيديوهات في يوتيوب مدار محصور دائماً في فئة «التعليم».</small></span>${icon('lock', 'sm')}</div>
@@ -50,6 +53,7 @@ export async function appPanel(c, log) {
       await save({ ytKey: v.key }, 'مفتاح يوتيوب', v.key ? 'تغيير' : 'إزالة'); toast(v.key ? 'المفتاح يعمل. البحث متاح الآن.' : 'أُوقف البحث.'); draw();
     });
     $('#ys', c).onchange = e => busy(null, () => save({ ytSafe: e.target.value }, 'البحث الآمن', e.target.value), 'حُفظ.');
+    $('#tv', c).onchange = e => busy(null, () => save({ tgView: e.target.value }, 'عرض قناة تيليغرام', e.target.value === 'list' ? 'قائمة مختصرة' : 'صفحة القناة'), 'حُفظ.').then(draw);
     $('#yc', c).onclick = () => form('إضافة قناة', [{ k: 'u', label: 'رابط القناة أو معرّفها', ltr: true, ph: '@name', max: 200 }], 'إضافة', async v => {
       let ref = parseChannel(v.u);
       if (x.ytKey) { const ch = await channel(ref); if (!ch) throw new OpError('لم أجد هذه القناة.'); ref = ch.id; }

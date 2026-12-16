@@ -21,7 +21,7 @@ const IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgH
 
 const owner = await user('مالك'); await admin(`admins/${owner.uid}`, { role: 'owner', name: 'مالك', at: new Date() });
 const a = await user('أحمد'), b = await user('بلال'), c = await user('جنى');
-const raw = (u, o = {}) => ({ uid: u.uid, name: u.name, avatar: '🙂', color: 'default', kind: 'note', text: 'نص', img: '', desc: '', tags: [], words: [], qid: '', gold: false, hid: false, why: '', rx: { f: 0, c: 0, s: 0 }, nc: 0, lc: '', at: serverTimestamp(), ed: null, log: '', ...o });
+const raw = (u, o = {}) => ({ uid: u.uid, name: u.name, avatar: '🙂', color: 'default', kind: 'note', text: 'نص', img: '', desc: '', tags: [], words: [], qid: '', gold: false, hid: false, why: '', rx: { c: 0, h: 0, f: 0, m: 0, s: 0 }, nc: 0, lc: '', at: serverTimestamp(), ed: null, log: '', ...o });
 
 // ---- المنشورات ----
 await me(a); S.me.avatar = (await P(a.uid)).avatar;
@@ -31,13 +31,13 @@ await ok('post', () => X.createPost(p1, { kind: 'note', text: 'ملخص الفص
 const d1 = await post(p1);
 eq('tags as written', d1.tags, ['مراجعة', 'فيزياء']);
 eq('tag keys for search', d1.words.slice(0, 2), ['#مراجعه', '#فيزياء']);
-eq('post counters', [d1.rx, d1.nc, d1.gold, d1.hid], [{ f: 0, c: 0, s: 0 }, 0, false, false]);
+eq('post counters', [d1.rx, d1.nc, d1.gold, d1.hid], [{ c: 0, h: 0, f: 0, m: 0, s: 0 }, 0, false, false]);
 await ok('same id twice is one post', () => X.createPost(p1, { kind: 'note', text: 'مكرر' }));
 eq('first text kept', (await post(p1)).text, 'ملخص الفصل الأول #فيزياء');
 await ok('post with picture', () => X.createPost(X.newId(), { kind: 'meme', text: '', img: IMG, desc: 'صورة' }));
 await no('empty post', () => X.createPost(X.newId(), { kind: 'note', text: '  ' }));
 await no('forged name', () => setDoc(X.P(X.newId()), rawA({ name: 'إدارة مدار' })));
-await no('forged counters', () => setDoc(X.P(X.newId()), rawA({ rx: { f: 90, c: 0, s: 0 } })));
+await no('forged counters', () => setDoc(X.P(X.newId()), rawA({ rx: { c: 0, h: 0, f: 90, m: 0, s: 0 } })));
 await no('post for another student', () => setDoc(X.P(X.newId()), raw(b, { avatar: avA })));
 await no('kind outside the four', () => setDoc(X.P(X.newId()), rawA({ kind: 'ad' })));
 await no('script as picture', () => setDoc(X.P(X.newId()), rawA({ img: 'javascript:alert(1)' })));
@@ -92,16 +92,17 @@ eq('comment counted once', (await post(p1)).nc, 1);
 await me(c);
 await ok('reply', () => X.addComment(p1, r1, 'وأنا استفدت', c1));
 eq('two comments', (await post(p1)).nc, 2);
-await no('reply to a reply', () => X.addComment(p1, X.newId(), 'عمق ثالث', r1));
+await ok('reply to a reply (depth 2)', () => X.addComment(p1, X.newId(), 'عمق ثانٍ', { id: r1, d: 1, re: c1 }));
+await no('forged depth 3', async () => { const d2 = (await getDocs(query(collection(db, 'posts', p1, 'comments'), where('d', '==', 2)))).docs[0].id; const w = writeBatch(db), id = X.newId(); w.set(C(p1, id), { uid: c.uid, name: c.name, avatar: S.me.avatar, re: d2, d: 3, text: 'عمق ثالث', at: serverTimestamp(), ed: null }); w.update(X.P(p1), { nc: increment(1), lc: id }); return w.commit(); });
 await no('comment without the counter', () => setDoc(C(p1, X.newId()), { uid: c.uid, name: c.name, avatar: S.me.avatar, re: '', text: 'x', at: serverTimestamp(), ed: null }));
 await no('counter without a comment', () => updateDoc(X.P(p1), { nc: increment(1), lc: X.newId() }));
 await no('edit someone else comment', () => X.editComment(p1, c1, 'تعديل'));
 await ok('edit own reply', () => X.editComment(p1, r1, 'وأنا استفدت كثيراً'));
 const cm = await ok('read comments', () => X.comments(p1));
-eq('comments order', cm?.v.map(x => x.id), [c1, r1]);
+eq('comments order', cm?.map(x => x.id).slice(0, 2), [c1, r1]);
 await me(a);
 await ok('post owner removes a reply', () => X.deleteComment(p1, r1));
-eq('count after delete', (await post(p1)).nc, 1);
+eq('count after delete', (await post(p1)).nc, 2);
 
 // ---- الحظر: لا تفاعل ولا تعليق ممن حظرتُه ----
 await ok('block', () => setDoc(O.R.sub(a.uid, 'blocks', c.uid), { name: c.name, at: serverTimestamp() }));
@@ -179,7 +180,7 @@ await ok('unhide the biggest post', () => logged(big, (w, lid) => w.update(X.P(b
 await ok('unhide', () => logged(p1, (w, lid) => w.update(X.P(p1), { hid: false, why: '', log: lid })));
 await no('mod deletes a comment with no log', () => { const w = writeBatch(db); w.delete(C(p1, c1)); w.update(X.P(p1), { nc: increment(-1), lc: c1 }); return w.commit(); });
 await ok('mod deletes a comment with a log line', () => logged(c1, (w) => { w.delete(C(p1, c1)); w.update(X.P(p1), { nc: increment(-1), lc: c1 }); }, 'x' + c1));
-eq('count after mod delete', (await post(p1)).nc, 0);
+eq('count after mod delete', (await post(p1)).nc, 1); // يبقى رد العمق الثاني
 await ok('mod deletes a story', () => logged(s1, w => w.delete(doc(db, 'stories', s1)), 'x' + s1));
 const week = () => Timestamp.fromMillis(Date.now() + 7 * 864e5);
 await no('restrict without a log line', () => setDoc(doc(db, 'restrict', c.uid), { until: week(), why: 'نشر مزعج', by: owner.uid, at: serverTimestamp(), log: 'abcdefgh12' }));

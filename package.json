@@ -2,7 +2,7 @@
   "name": "madar",
   "private": true,
   "version": "0.0.0",
-  "description": "مدار للدراسة: تطبيق أندرويد يحزم الموقع الموجود في public",
+  "description": "مدار: تطبيق أندرويد يحزم الموقع الموجود في public",
   "type": "module",
   "engines": {
     "node": ">=24"

@@ -200,7 +200,7 @@ service cloud.firestore {
         let s = getAfter(priv(uid, 'sessions', op().id)).data;
         return s.endedAt == request.time && op().ref == op().id && s.get('cut', false) == false
           && addTime(s.sec) && streakOk()
-          && op().d == s.stars + firstBonus()
+          && op().d == s.stars + s.get('bonus', 0) + firstBonus()
           && inc().sessions == resource.data.sessions + 1
           && changed(['stars', 'totalSec', 'daySec', 'dayNum', 'weekSec', 'weekNum', 'seasonSec', 'seasonId', 'overSec',
                       'streak', 'bestStreak', 'lastDay', 'sessions', 'lastOp']);
@@ -453,7 +453,16 @@ service cloud.firestore {
         || (authed() && resource.data.get('aud', '') == 'friends' && areFriends(me(), uid));
       allow create: if isMe(uid) && active() && open('timer')
         && only(['uid', 'name', 'avatar', 'subject', 'mode', 'focus', 'planSec', 'workMin', 'breakMin',
-                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'].concat('wallSec' in inc() ? ['wallSec'] : []).concat('aud' in inc() ? ['aud'] : []))
+                 'startedAt', 'sid', 'pub', 'pausedAt', 'pausedMs'].concat('wallSec' in inc() ? ['wallSec'] : []).concat('aud' in inc() ? ['aud'] : [])
+                 .concat('myst' in inc() ? ['myst'] : []).concat('room' in inc() ? ['room'] : []).concat('noClap' in inc() ? ['noClap'] : []))
+        // «ادرس حتى…» (2.6): مؤقت عادي متواصل، ومكافأة إكماله تُتحقق في الجلسة المحفوظة
+        && (!('myst' in inc()) || (inc().myst == true && inc().mode == 'timer' && inc().focus == 'normal'
+            && inc().workMin == 0 && inc().breakMin == 0 && inc().get('wallSec', 0) == inc().planSec))
+        && (!('noClap' in inc()) || inc().noClap == true)
+        // غرفة الدراسة (2.6): عضو في غرفة بدأت
+        && (!('room' in inc()) || (inc().room is string && inc().room.matches('^[A-Z0-9]{6}$')
+            && me() in get(/databases/$(database)/documents/rooms/$(inc().room)).data.members
+            && get(/databases/$(database)/documents/rooms/$(inc().room)).data.state == 'run'))
         && (!('aud' in inc()) || (inc().aud == 'friends' && inc().pub == false))
         // wallSec اختياري: المدة الكلية التي اختارها الطالب مع الاستراحات، وplanSec الدراسة الصافية منها
         && (!('wallSec' in inc()) || (inc().mode == 'timer' && inc().wallSec is int
@@ -504,18 +513,23 @@ service cloud.firestore {
     // ---------- بيانات المستخدم الخاصة ----------
     match /users/{uid} {
       allow read: if isMe(uid);
-      allow create: if isMe(uid) && inc().keys().hasOnly(['settings', 'fcmTokens', 'seen'])
+      allow create: if isMe(uid) && inc().keys().hasOnly(['settings', 'fcmTokens', 'seen', 'pinnedChats'])
         && validPriv();
-      allow update: if isMe(uid) && changed(['settings', 'fcmTokens', 'seen']) && validPriv();
+      allow update: if isMe(uid) && changed(['settings', 'fcmTokens', 'seen', 'pinnedChats']) && validPriv();
       function validPriv() {
         return inc().settings is map && inc().settings.size() <= 40
           && inc().settings.get('blockExtra', []) is list && inc().settings.get('blockExtra', []).size() <= 30
           // دفتر اليوم (2.8): المهام المتكررة وملخص نهاية اليوم
           && inc().settings.get('repeat', []) is list && inc().settings.get('repeat', []).size() <= 10
           && inc().settings.get('daySum', false) is bool
+          // st (2.6): إعدادات الدراسة الجديدة (الهدف، التصفيق، المخطط مقابل المنجز، التذكير، الصورة)
+          && inc().settings.get('st', {}) is map && inc().settings.get('st', {}).size() <= 16
           && inc().fcmTokens is list && inc().fcmTokens.size() <= 10
           && inc().fcmTokens.toSet().size() == inc().fcmTokens.size()
-          && (inc().fcmTokens.size() == 0 || inc().fcmTokens.join('').size() <= 4000);
+          && (inc().fcmTokens.size() == 0 || inc().fcmTokens.join('').size() <= 4000)
+          // المحادثات المثبتة (2.6): حتى 5، الأحدث تثبيتاً أولاً
+          && inc().get('pinnedChats', []) is list && inc().get('pinnedChats', []).size() <= 5
+          && (inc().get('pinnedChats', []).size() == 0 || inc().get('pinnedChats', []).join(' ').size() <= 400);
       }
       allow delete: if isMe(uid);
 
@@ -534,14 +548,24 @@ service cloud.firestore {
             && (l.focus == 'normal' || d.sec == l.planSec || cut == true)
             && (d.stars == starsFor(d.sec, cut ? 'normal' : l.focus)
                 || (l.focus == 'deep' && cut == false && d.stars == int(int(d.sec / 300) * 14 / 10)))
+            // مكافأة «ادرس حتى…» (2.6): لمن أكمل المشهد حتى نهايته فقط، 10% من نجوم الجلسة ونجمتان على الأقل
+            && (('bonus' in d) == (l.get('myst', false) == true && d.sec == l.planSec))
+            && (!('bonus' in d) || d.bonus == (d.stars < 20 ? 2 : int(d.stars / 10)))
             && d.dayNum == today()
             && !existsAfter(liveDoc(uid));
         }
         allow read: if isMe(uid) || guardianOf(uid) || isMod();
         allow create: if isMe(uid)
-          && inc().keys().hasOnly(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note', 'cut'])
+          && inc().keys().hasOnly(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note', 'cut', 'bonus', 'goal', 'qn', 'room'])
           && inc().keys().hasAll(['subject', 'focus', 'mode', 'planSec', 'startedAt', 'endedAt', 'sec', 'stars', 'dayNum', 'note'])
-          && str(inc().note, 0, 200) && ok();
+          && str(inc().note, 0, 200) && str(inc().get('goal', ''), 0, 120) && str(inc().get('room', ''), 0, 12)
+          && inc().get('qn', []) is list && inc().get('qn', []).size() <= 10
+          && (inc().get('qn', []).size() == 0 || inc().get('qn', []).join(' ').size() <= 2000)
+          && ok();
+        // بعد الحفظ (2.6): تقييم التركيز (1 ضعيف، 2 جيد، 3 ممتاز)، وهل أنجز هدف الجلسة إن كتبه
+        allow update: if isMe(uid) && changed(['rate', 'got'])
+          && (!('rate' in inc()) || inc().rate in [1, 2, 3])
+          && (!('got' in inc()) || (inc().got in ['yes', 'part', 'no'] && resource.data.get('goal', '') != ''));
       }
       match /ledger/{id} {
         allow read: if isMe(uid) || isMod();
@@ -627,7 +651,11 @@ service cloud.firestore {
         function ok() {
           // kind وplan وcyc اختيارية (2.7): نوع الدراسة ومدة الجلسة وطريقتها
           // rep وord وsub اختيارية (2.8): معرّف التكرار، والترتيب بالسحب، وخطوات المهمة
-          return inc().keys().hasOnly(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at', 'kind', 'plan', 'cyc', 'rep', 'ord', 'sub'])
+          // est وtop وtook اختيارية (2.6): الوقت المتوقع بالدقائق، «الأهم اليوم»، والوقت الفعلي من الجلسات المربوطة
+          return inc().keys().hasOnly(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at', 'kind', 'plan', 'cyc', 'rep', 'ord', 'sub', 'est', 'top', 'took'])
+            && inc().get('est', 0) is int && inc().get('est', 0) >= 0 && inc().get('est', 0) <= 600
+            && inc().get('took', 0) is int && inc().get('took', 0) >= 0 && inc().get('took', 0) <= 86400
+            && inc().get('top', false) is bool
             && str(inc().get('rep', ''), 0, 20) && inc().get('ord', 0) is int && inc().get('ord', 0) >= 0 && inc().get('ord', 0) <= 99
             && inc().get('sub', []) is list && inc().get('sub', []).size() <= 8
             && inc().keys().hasAll(['text', 'subject', 'prio', 'state', 'dayNum', 'note', 'at'])
@@ -700,6 +728,21 @@ service cloud.firestore {
       match /hidden/{pid} {
         allow read, delete: if isMe(uid);
         allow create: if isMe(uid) && only(['at']) && inc().at == request.time;
+      }
+      // المكتومون: لا تظهر منشوراتهم وقصصهم، ولا يعرفون
+      match /lists/{k} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && k == 'mute' && only(['u', 'names', 'at'])
+          && inc().u is list && inc().u.size() <= 500 && inc().names is map && inc().names.size() <= 500
+          && inc().at == request.time;
+      }
+      // عدّاد اليوم للحساب الجديد: منشور أو تعليق واحد في كل كتابة
+      match /quota/{day} {
+        allow read: if isMe(uid);
+        allow create, update: if isMe(uid) && day == string(today()) && only(['p', 'c'])
+          && inc().p is int && inc().c is int
+          && inc().p >= (resource == null ? 0 : resource.data.p) && inc().c >= (resource == null ? 0 : resource.data.c)
+          && inc().p + inc().c == (resource == null ? 0 : resource.data.p + resource.data.c) + 1;
       }
       match /team/{day} {
         allow read: if isMe(uid);
@@ -791,10 +834,21 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/friendships/$(pairId(a, b)))
         && get(/databases/$(database)/documents/friendships/$(pairId(a, b))).data.status == 'accepted';
     }
-    function validMsg() {
-      return only(['by', 'name', 'text', 'at', 'react']) && inc().by == me()
-        && inc().name == get(prof(me())).data.name && str(inc().text, 1, 1000)
-        && inc().at == request.time && inc().react == {};
+    // الرسالة (2.6): نص أو صورة (المحادثات الخاصة فقط)، ومرجع قصة عند الرد عليها
+    function validMsg(dm) {
+      return inc().keys().hasAll(['by', 'name', 'text', 'at', 'react'])
+        && inc().keys().hasOnly(['by', 'name', 'text', 'at', 'react', 'img', 'story'])
+        && inc().by == me() && inc().name == get(prof(me())).data.name && str(inc().text, 0, 1000)
+        && inc().at == request.time && inc().react == {}
+        && imgOk(inc().get('img', ''), dm ? 450000 : 0) && noImgIfNew(inc().get('img', ''))
+        && (inc().text.size() > 0 || inc().get('img', '') != '')
+        && (!('story' in inc()) || (dm && inc().story is map && inc().story.keys().hasOnly(['id', 'text'])
+          && str(inc().story.id, 12, 32) && str(inc().story.text, 0, 80)));
+    }
+    // حذف الرسالة للجميع: يبقى مكانها «حُذفت هذه الرسالة»
+    function unsent() {
+      return changed(['text', 'img', 'story', 'del']) && inc().del == true && inc().text == ''
+        && !inc().keys().hasAny(['img', 'story']);
     }
     // كل عضو يضيف تفاعله هو فقط
     function reacting() {
@@ -838,9 +892,10 @@ service cloud.firestore {
         allow read: if authed() && me() in get(/databases/$(database)/documents/chats/$(id)).data.users;
         // الرسالة تُكتب مع ترويسة المحادثة، والترويسة هي التي تتحقق من الصداقة والحظر
         allow create: if active() && me() in chat().users && chat().lastAt == request.time
-          && chat().lastBy == me() && validMsg();
-        allow update: if authed() && me() in chat().users && reacting();
-        allow delete: if authed() && resource.data.by == me();
+          && chat().lastBy == me() && validMsg(true);
+        allow update: if (authed() && me() in chat().users && (reacting() || (resource.data.by == me() && unsent())))
+          || (isMod() && changed(['hid']) && inc().hid is bool);
+        allow delete: if authed() && (resource.data.by == me() || isMod());
       }
     }
 
@@ -852,8 +907,10 @@ service cloud.firestore {
       function meta() {
         return str(inc().name, 2, 60) && str(inc().desc, 0, 300) && str(inc().subject, 0, 40)
           && str(inc().grade, 0, 30) && inc().pub is bool
-          && imgOk(inc().get('img', ''), 60000) && inc().get('ask', false) is bool && inc().get('rot', false) is bool;
+          && imgOk(inc().get('img', ''), 160000) && inc().get('ask', false) is bool && inc().get('rot', false) is bool
+          && str(inc().get('emoji', ''), 0, 8) && str(inc().get('tint', ''), 0, 9);
       }
+      function mods() { return G().get('mods', []); }
       function gdoc(c, u) { return /databases/$(database)/documents/groups/$(id)/$(c)/$(u); }
       // يدخل بنفسه: العامة دون طلبات انضمام، أو الخاصة بمعرفها ما لم يتغير رمزها، أو برمزها الحالي
       function selfJoin() {
@@ -866,9 +923,9 @@ service cloud.firestore {
       // get بالرمز مسموح للانضمام؛ القائمة للعامة والأعضاء فقط
       allow get: if authed();
       allow list: if authed() && (resource.data.pub == true || me() in resource.data.members);
-      allow create: if active() && open('people') && id.matches('^[A-Z0-9]{8}$') && meta()
+      allow create: if active() && open('people') && !isNew() && id.matches('^[A-Z0-9]{8}$') && meta()
         && inc().keys().hasAll(['name', 'desc', 'subject', 'grade', 'pub', 'owner', 'members', 'bot', 'last', 'lastAt', 'lastBy', 'at'])
-        && inc().keys().hasOnly(['name', 'desc', 'subject', 'grade', 'pub', 'owner', 'members', 'bot', 'last', 'lastAt', 'lastBy', 'at', 'mods', 'img', 'ask', 'rot'])
+        && inc().keys().hasOnly(['name', 'desc', 'subject', 'grade', 'pub', 'owner', 'members', 'bot', 'last', 'lastAt', 'lastBy', 'at', 'mods', 'img', 'ask', 'rot', 'emoji', 'tint'])
         && inc().owner == me() && inc().members == [me()] && inc().bot == false && inc().get('mods', []) == []
         && inc().last == '' && inc().lastAt == request.time && inc().lastBy == '' && inc().at == request.time;
       allow update: if active() && (
@@ -887,10 +944,21 @@ service cloud.firestore {
         || (changed(['members']) && lead() && inc().members.size() <= 50 && inc().members.size() == G().members.size() + 1
           && inc().members == G().members.concat([added()])
           && exists(gdoc('requests', added())) && !existsAfter(gdoc('requests', added())))
-        || (changed(['name', 'desc', 'subject', 'grade', 'pub', 'img', 'ask', 'rot']) && lead() && meta()
+        || (changed(['name', 'desc', 'subject', 'grade', 'pub', 'img', 'ask', 'rot', 'emoji', 'tint']) && lead() && meta()
           && (inc().get('rot', false) == G().get('rot', false) || inc().get('rot', false) == true))
         || (changed(['mods']) && G().owner == me() && inc().mods is list && inc().mods.size() <= 5
           && G().members.hasAll(inc().mods) && !(me() in inc().mods))
+        // المشرف يرفع عضواً إلى مشرف، ولا يُلغي إشراف غيره (المنشئ وحده يفعل)
+        || (changed(['mods']) && me() in mods() && inc().mods is list && inc().mods.size() <= 5
+          && G().members.hasAll(inc().mods) && inc().mods.hasAll(mods()) && !(G().owner in inc().mods))
+        // الرسالة المثبتة والهدف الأسبوعي (2.6)
+        || (changed(['pin']) && lead() && str(inc().pin, 0, 40))
+        || (changed(['goal']) && lead() && inc().goal is int && (inc().goal == 0 || (inc().goal >= 10 && inc().goal <= 5000)))
+        // الكتم في المحادثة: لا يُكتم المنشئ، والمشرف لا يكتم مشرفاً
+        || (changed(['muted']) && lead() && inc().muted is list && inc().muted.size() <= 50
+          && G().members.hasAll(inc().muted) && !(G().owner in inc().muted)
+          && (G().owner == me() || inc().muted.toSet().intersection(mods().toSet()).size() == 0))
+        || (changed(['hid']) && isMod() && inc().hid is bool)
         || (changed(['last', 'lastAt', 'lastBy']) && isMember() && str(inc().last, 0, 80)
           && inc().lastAt == request.time && str(inc().lastBy, 1, 40)));
       allow delete: if authed() && (resource.data.owner == me() || isMod());
@@ -920,10 +988,12 @@ service cloud.firestore {
       match /messages/{mid} {
         function inGroup() { return me() in get(/databases/$(database)/documents/groups/$(id)).data.members; }
         allow read: if authed() && inGroup();
-        allow create: if active() && open('people') && inGroup() && validMsg();
-        allow update: if authed() && inGroup() && reacting();
-        allow delete: if authed() && (resource.data.by == me()
-          || get(/databases/$(database)/documents/groups/$(id)).data.owner == me() || isMod());
+        function g() { return get(/databases/$(database)/documents/groups/$(id)).data; }
+        function leads() { return g().owner == me() || me() in g().get('mods', []); }
+        allow create: if active() && open('people') && inGroup() && validMsg(false) && !(me() in g().get('muted', []));
+        allow update: if (authed() && inGroup() && (reacting() || ((resource.data.by == me() || leads()) && unsent())))
+          || (isMod() && changed(['hid']) && inc().hid is bool);
+        allow delete: if authed() && (resource.data.by == me() || leads() || isMod());
       }
     }
 
@@ -1236,16 +1306,43 @@ service cloud.firestore {
     function listOk(v, n, hi) { return v is list && v.size() <= n && (v.size() == 0 || v.join(' ').size() <= hi); }
     function postDoc(p) { return /databases/$(database)/documents/posts/$(p); }
     function ownId(x) { return x.matches('^[A-Za-z0-9]{12,32}$'); }
+    // إعدادات المجتمع (2.6) من لوحة المالك، وقيمها الافتراضية إن لم تُحفظ بعد
+    function ccDoc() { return /databases/$(database)/documents/communityCfg/settings; }
+    function ccfg(k, d) { return exists(ccDoc()) ? get(ccDoc()).data.get(k, d) : d; }
+    // الحساب الجديد: أول newHours ساعة من إنشائه
+    function isNew() {
+      return request.time < get(prof(me())).data.get('createdAt', timestamp.value(0)) + duration.value(ccfg('newHours', 0), 'h');
+    }
+    function noImgIfNew(v) { return v == '' || !isNew(); }
+    function quotaDoc() { return priv(me(), 'quota', string(today())); }
+    // الحد اليومي للحساب الجديد: p للمنشورات و c للتعليقات، يزيد في الدفعة نفسها
+    function quotaOk(k, lim) {
+      return !isNew() || (existsAfter(quotaDoc())
+        && getAfter(quotaDoc()).data[k] == (exists(quotaDoc()) ? get(quotaDoc()).data[k] : 0) + 1
+        && getAfter(quotaDoc()).data[k] <= lim);
+    }
+    // التفاعلات الخمسة: إعجاب، رضا، حب، مضحك، حزين
+    function rxKeys() { return ['c', 'h', 'f', 'm', 's']; }
 
     match /posts/{pid} {
       function P() { return resource.data; }
       function rxDoc(u) { return /databases/$(database)/documents/posts/$(pid)/rx/$(u); }
       function cDoc(c) { return /databases/$(database)/documents/posts/$(pid)/comments/$(c); }
+      function vDoc(u) { return /databases/$(database)/documents/posts/$(pid)/votes/$(u); }
       function body() {
-        return inc().kind in ['note', 'vent', 'meme', 'win'] && str(inc().text, 0, 3000)
-          && imgOk(inc().img, 240000) && str(inc().desc, 0, 200)
+        return inc().kind in ['note', 'vent', 'meme', 'win', 'help', 'poll'] && str(inc().text, 0, 3000)
+          && imgOk(inc().img, 240000) && str(inc().desc, 0, 200) && str(inc().get('subject', ''), 0, 40)
           && listOk(inc().tags, 5, 130) && listOk(inc().words, 60, 1500)
           && (inc().text.size() > 0 || inc().img != '' || inc().qid != '');
+      }
+      // الاستفتاء: من خيارين إلى 12، ومدته يوم أو 3 أيام أو أسبوع، وينتهي في endsAt
+      function pollOk() {
+        let d = inc();
+        return d.opts is list && d.opts.size() >= 2 && d.opts.size() <= 12 && d.opts.join('|').size() <= 800
+          && d.pv == {} && d.days in [1, 3, 7] && d.endsAt is timestamp
+          && d.endsAt > request.time + duration.value(d.days * 1440 - 10, 'm')
+          && d.endsAt < request.time + duration.value(d.days * 1440 + 10, 'm')
+          && d.text.size() > 0;
       }
       // القسيمة تُستعمل في عملية gold على الملف نفسها، وتُسحب من المشتريات
       function goldUse() {
@@ -1258,45 +1355,87 @@ service cloud.firestore {
         let n = existsAfter(rxDoc(me())) ? getAfter(rxDoc(me())).data.r : '';
         let a = inc().rx;
         let b = P().rx;
-        return changed(['rx']) && o != n && a.keys().hasOnly(['f', 'c', 's'])
-          && a.f == b.f + (n == 'f' ? 1 : 0) - (o == 'f' ? 1 : 0)
-          && a.c == b.c + (n == 'c' ? 1 : 0) - (o == 'c' ? 1 : 0)
-          && a.s == b.s + (n == 's' ? 1 : 0) - (o == 's' ? 1 : 0);
+        return o != n && a.keys().hasOnly(rxKeys())
+          && a.diff(b).affectedKeys().hasOnly([o, n])
+          && (n == '' || a[n] == b.get(n, 0) + 1)
+          && (o == '' || a[o] == b.get(o, 0) - 1);
       }
-      // عداد التعليقات يتبع تعليقاً أُنشئ أو حُذف في الدفعة نفسها
+      // صوتي في الاستفتاء: يُضاف أو يُغيَّر أو يُسحب قبل نهايته
+      function pvDelta() {
+        let o = exists(vDoc(me())) ? get(vDoc(me())).data.o : -1;
+        let n = existsAfter(vDoc(me())) ? getAfter(vDoc(me())).data.o : -1;
+        let a = inc().pv;
+        let b = P().pv;
+        return o != n && a.diff(b).affectedKeys().hasOnly([string(o), string(n)])
+          && (n == -1 || a[string(n)] == b.get(string(n), 0) + 1)
+          && (o == -1 || a[string(o)] == b.get(string(o), 0) - 1);
+      }
+      // عداد التعليقات (commentCount) يتبع تعليقاً أُنشئ أو حُذف في الدفعة نفسها، وحذف المثبّت يلغي تثبيته
       function ncDelta() {
         let c = inc().lc;
-        return changed(['nc', 'lc']) && str(c, 12, 32)
-          && ((inc().nc == P().nc + 1 && !exists(cDoc(c)) && existsAfter(cDoc(c)))
-              || (inc().nc == P().nc - 1 && exists(cDoc(c)) && !existsAfter(cDoc(c))));
+        return str(c, 12, 32)
+          && ((inc().nc == P().nc + 1 && !exists(cDoc(c)) && existsAfter(cDoc(c))
+               && inc().get('pins', []) == P().get('pins', []))
+            || (inc().nc == P().nc - 1 && exists(cDoc(c)) && !existsAfter(cDoc(c))
+               && inc().get('pins', []) == P().get('pins', []).removeAll([c])));
+      }
+      // تثبيت تعليق في الأعلى أو إلغاؤه: حتى 3، وترتيبها في القائمة هو ترتيب تثبيتها
+      function pinsOk() {
+        let a = inc().pins;
+        let b = P().get('pins', []);
+        return a is list && a.size() <= 3
+          && ((a.size() == b.size() + 1 && a == b.concat([a[a.size() - 1]]) && !(a[a.size() - 1] in b)
+               && exists(cDoc(a[a.size() - 1])) && get(cDoc(a[a.size() - 1])).data.re == '')
+            || (a.size() == b.size() - 1 && b.hasAll(a)));
       }
       allow read: if authed() && (resource.data.hid == false || resource.data.uid == me() || isMod());
       allow create: if canPost() && ownId(pid)
-        && only(['uid', 'name', 'avatar', 'color', 'kind', 'text', 'img', 'desc', 'tags', 'words', 'qid', 'gold', 'hid', 'why', 'rx', 'nc', 'lc', 'at', 'ed', 'log'])
+        && inc().keys().hasAll(['uid', 'name', 'avatar', 'color', 'kind', 'text', 'img', 'desc', 'tags', 'words', 'qid', 'gold', 'hid', 'why', 'rx', 'nc', 'lc', 'at', 'ed', 'log'])
+        && inc().keys().hasOnly(['uid', 'name', 'avatar', 'color', 'kind', 'text', 'img', 'desc', 'tags', 'words', 'qid', 'gold', 'hid', 'why', 'rx', 'nc', 'lc', 'at', 'ed', 'log', 'subject', 'opts', 'pv', 'days', 'endsAt'])
         && inc().uid == me() && inc().name == get(prof(me())).data.name && inc().avatar == get(prof(me())).data.avatar
         && inc().color == get(prof(me())).data.color && body()
+        && (inc().kind == 'poll' ? pollOk() : !inc().keys().hasAny(['opts', 'pv', 'days', 'endsAt']))
         && (inc().qid == '' || (ownId(inc().qid) && inc().qid != pid && get(postDoc(inc().qid)).data.hid == false))
-        && inc().hid == false && inc().why == '' && inc().rx == {'f': 0, 'c': 0, 's': 0} && inc().nc == 0 && inc().lc == ''
+        && inc().hid == false && inc().why == '' && inc().rx == {'c': 0, 'h': 0, 'f': 0, 'm': 0, 's': 0} && inc().nc == 0 && inc().lc == ''
         && inc().at == request.time && inc().ed == null && inc().log == ''
+        && noImgIfNew(inc().img) && quotaOk('p', ccfg('newPosts', 3))
         && (inc().gold == false || (inc().gold == true && goldUse()));
-      allow update: if authed() && (
-        (changed(['kind', 'text', 'img', 'desc', 'tags', 'words', 'ed']) && P().uid == me() && canPost()
-          && body() && inc().ed == request.time)
-        || (changed(['gold']) && P().uid == me() && active() && P().gold == false && inc().gold == true && goldUse())
-        || (changed(['rx']) && active() && P().hid == false && !exists(priv(P().uid, 'blocks', me())) && rxDelta())
-        || (changed(['nc', 'lc']) && active() && ncDelta())
-        // إخفاء منشور مخالف أو إظهاره: مشرف، بسبب، وسطر في السجل
-        || (changed(['hid', 'why', 'log']) && isMod() && inc().hid is bool
-          && str(inc().why, inc().hid ? 3 : 0, 300) && logged(inc().log, pid)));
+      // الفرق يُحسب مرة واحدة: حد القواعد 1000 تعبير لكل طلب
+      function upd(k) {
+        return (k.hasOnly(['rx']) && active() && P().hid == false && !exists(priv(P().uid, 'blocks', me())) && rxDelta())
+          || (k.hasOnly(['nc', 'lc', 'pins']) && active() && ncDelta())
+          || (k.hasOnly(['pv']) && active() && P().kind == 'poll' && P().hid == false && request.time < P().endsAt
+            && !exists(priv(P().uid, 'blocks', me())) && pvDelta())
+          || (k.hasOnly(['pins']) && P().uid == me() && active() && pinsOk())
+          // التعديل لصاحبه: النص والمادة والصورة، وفي الاستفتاء السؤال فقط. النوع والخيارات والأصوات والكاتب ثابتة
+          || (k.hasOnly(['text', 'img', 'desc', 'tags', 'words', 'ed', 'subject']) && P().uid == me() && canPost()
+            && body() && inc().ed == request.time && (inc().img == P().img || noImgIfNew(inc().img))
+            && (P().kind != 'poll' || (inc().img == P().img && inc().text.size() > 0)))
+          || (k.hasOnly(['gold']) && P().uid == me() && active() && P().gold == false && inc().gold == true && goldUse())
+          // إخفاء منشور مخالف أو إظهاره: مشرف، بسبب، وسطر في السجل
+          || (k.hasOnly(['hid', 'why', 'log']) && isMod() && inc().hid is bool
+            && str(inc().why, inc().hid ? 3 : 0, 300) && logged(inc().log, pid));
+      }
+      allow update: if authed() && upd(inc().diff(resource.data).affectedKeys());
       allow delete: if authed() && (P().uid == me() || (isMod() && logged('x' + pid, pid)));
 
       match /rx/{u} {
         function moved() { return getAfter(postDoc(pid)).data.rx != get(postDoc(pid)).data.rx; }
         allow read: if authed();
-        allow create, update: if isMe(u) && active() && only(['r', 'name', 'u', 'p', 'at']) && inc().r in ['f', 'c', 's']
+        allow create, update: if isMe(u) && active() && only(['r', 'name', 'u', 'p', 'at']) && inc().r in rxKeys()
           && inc().u == u && inc().p == pid
           && inc().name == get(prof(u)).data.name && inc().at == request.time && moved();
         allow delete: if isMe(u) && (!exists(postDoc(pid)) || moved());
+      }
+      // صوت كل طالب في الاستفتاء: يراه صاحبه وحده، ويتغير مع عداد الخيار في الدفعة نفسها
+      match /votes/{u} {
+        function post() { return get(postDoc(pid)).data; }
+        function moved() { return getAfter(postDoc(pid)).data.pv != get(postDoc(pid)).data.pv; }
+        allow read: if isMe(u);
+        allow create, update: if isMe(u) && active() && only(['o', 'u', 'p', 'at']) && inc().u == u && inc().p == pid
+          && inc().o is int && inc().o >= 0 && inc().o < post().opts.size()
+          && inc().at == request.time && request.time < post().endsAt && moved();
+        allow delete: if isMe(u) && (!exists(postDoc(pid)) || (request.time < post().endsAt && moved()));
       }
       match /comments/{cid} {
         function C() { return resource.data; }
@@ -1304,36 +1443,84 @@ service cloud.firestore {
         function counted(d) {
           return getAfter(postDoc(pid)).data.nc == post().nc + d && getAfter(postDoc(pid)).data.lc == cid;
         }
+        function parentD() { return get(cDoc(inc().re)).data.get('d', 0); }
+        function crxDoc(u) { return /databases/$(database)/documents/posts/$(pid)/comments/$(cid)/crx/$(u); }
+        // تفاعلات التعليق: مثل تفاعلات المنشور
+        function crxDelta() {
+          let o = exists(crxDoc(me())) ? get(crxDoc(me())).data.r : '';
+          let n = existsAfter(crxDoc(me())) ? getAfter(crxDoc(me())).data.r : '';
+          let a = inc().rx;
+          let b = C().get('rx', {});
+          return o != n && a.keys().hasOnly(rxKeys()) && a.diff(b).affectedKeys().hasOnly([o, n])
+            && (n == '' || a[n] == b.get(n, 0) + 1)
+            && (o == '' || a[o] == b.get(o, 0) - 1);
+        }
         allow read: if authed() && (post().hid == false || post().uid == me() || isMod());
-        allow create: if canPost() && ownId(cid) && only(['uid', 'name', 'avatar', 're', 'text', 'at', 'ed'])
+        // الرد حتى عمق 2: الرد على رد في العمق الثاني يُكتب في المستوى نفسه
+        allow create: if canPost() && ownId(cid)
+          && inc().keys().hasAll(['uid', 'name', 'avatar', 're', 'text', 'at', 'ed'])
+          && inc().keys().hasOnly(['uid', 'name', 'avatar', 're', 'text', 'at', 'ed', 'd', 'rx'])
           && inc().uid == me() && inc().name == get(prof(me())).data.name && inc().avatar == get(prof(me())).data.avatar
-          && str(inc().text, 1, 1000) && inc().at == request.time && inc().ed == null
-          && (inc().re == '' || get(/databases/$(database)/documents/posts/$(pid)/comments/$(inc().re)).data.re == '')
-          && post().hid == false && !exists(priv(post().uid, 'blocks', me())) && counted(1);
-        allow update: if authed() && changed(['text', 'ed']) && C().uid == me() && canPost()
-          && str(inc().text, 1, 1000) && inc().ed == request.time;
+          && str(inc().text, 1, 1000) && inc().at == request.time && inc().ed == null && inc().get('rx', {}) == {}
+          && (inc().re == '' ? inc().get('d', 0) == 0 : (parentD() < 2 && inc().get('d', 0) == parentD() + 1))
+          && post().hid == false && !exists(priv(post().uid, 'blocks', me())) && counted(1)
+          && quotaOk('c', ccfg('newComments', 10));
+        function cupd(k) {
+          return (k.hasOnly(['rx']) && active() && post().hid == false && crxDelta())
+            || (k.hasOnly(['text', 'ed']) && C().uid == me() && canPost() && str(inc().text, 1, 1000) && inc().ed == request.time)
+            // تعليق له ردود يُحذف نصه ويبقى مكانه، فلا تضيع الردود
+            || (k.hasOnly(['text', 'del']) && (C().uid == me() || post().uid == me()) && inc().del == true && inc().text == '')
+            || (k.hasOnly(['hid']) && isMod() && inc().hid is bool);
+        }
+        allow update: if authed() && cupd(inc().diff(resource.data).affectedKeys());
         // يحذفه كاتبه أو صاحب المنشور، أو مشرف بسطر في السجل
         allow delete: if authed() && (C().uid == me() || post().uid == me() || (isMod() && logged('x' + cid, cid)))
           && (!exists(postDoc(pid)) || counted(-1));
+        match /crx/{u} {
+          function cdoc() { return /databases/$(database)/documents/posts/$(pid)/comments/$(cid); }
+          function moved() { return getAfter(cdoc()).data.get('rx', {}) != get(cdoc()).data.get('rx', {}); }
+          allow read: if authed();
+          allow create, update: if isMe(u) && active() && only(['r', 'name', 'u', 'p', 'c', 'at']) && inc().r in rxKeys()
+            && inc().u == u && inc().p == pid && inc().c == cid
+            && inc().name == get(prof(u)).data.name && inc().at == request.time && moved();
+          allow delete: if isMe(u) && (!exists(cdoc()) || moved());
+        }
       }
     }
 
-    // تفاعلاتي على صفحة من المنشورات باستعلام واحد (u: صاحب التفاعل)
+    // تفاعلاتي وأصواتي على صفحة من المنشورات باستعلام واحد (u: صاحبها)
     match /{path=**}/rx/{u} { allow read: if authed(); }
+    match /{path=**}/crx/{u} { allow read: if authed(); }
+    match /{path=**}/votes/{u} { allow read: if authed() && resource.data.u == me(); }
 
     match /stories/{sid} {
-      allow read: if authed();
-      allow create: if canPost() && ownId(sid) && only(['uid', 'name', 'avatar', 'kind', 'text', 'img', 'bg', 'at'])
+      // قصة «للأصدقاء فقط» يراها أصدقاء صاحبها لحظة نشرها (fr)، ولا تُحسب لغيرهم مشاهدة
+      function seeStory(d) { return d.get('aud', 'all') == 'all' || d.uid == me() || me() in d.get('fr', []); }
+      allow read: if authed() && (seeStory(resource.data) || isMod());
+      allow create: if canPost() && ownId(sid)
+        && inc().keys().hasAll(['uid', 'name', 'avatar', 'kind', 'text', 'img', 'bg', 'at'])
+        && inc().keys().hasOnly(['uid', 'name', 'avatar', 'kind', 'text', 'img', 'bg', 'at', 'L', 'ach', 'aud', 'fr'])
         && inc().uid == me() && inc().name == get(prof(me())).data.name && inc().avatar == get(prof(me())).data.avatar
-        && inc().kind in ['win', 'pic', 'text', 'exp', 'done', 'me'] && str(inc().text, 0, 500) && imgOk(inc().img, 240000)
-        && (inc().text.size() > 0 || inc().img != '') && inc().bg in ['a', 'b', 'c', 'd', 'e'] && inc().at == request.time;
+        && inc().kind in ['win', 'pic', 'text', 'exp', 'done', 'me', 'v2'] && str(inc().text, 0, 500)
+        && imgOk(inc().img, 240000) && noImgIfNew(inc().img)
+        && (inc().kind == 'v2'
+          ? (inc().bg in [0, 1, 2, 3] && inc().L is list && inc().L.size() >= 1 && inc().L.size() <= 12)
+          : (inc().bg in ['a', 'b', 'c', 'd', 'e'] && (inc().text.size() > 0 || inc().img != '')))
+        && inc().get('ach', {}) is map && inc().get('ach', {}).keys().hasOnly(['h', 'g', 'd'])
+        && inc().get('aud', 'all') in ['all', 'friends']
+        && inc().get('fr', []) is list && inc().get('fr', []).size() <= 500
+        && (inc().get('aud', 'all') == 'friends' || inc().get('fr', []).size() == 0)
+        && inc().at == request.time;
+      allow update: if isMod() && changed(['hid']) && inc().hid is bool;
       allow delete: if authed() && (resource.data.uid == me() || (isMod() && logged('x' + sid, sid)));
-      // من شاهد القصة: يراه صاحبها وحده
+      // من شاهد القصة وتفاعله: يراه صاحبها وحده
       match /views/{u} {
         function st() { return get(/databases/$(database)/documents/stories/$(sid)).data; }
-        allow read: if authed() && st().uid == me();
-        allow create: if isMe(u) && only(['name', 'at']) && inc().name == get(prof(u)).data.name
-          && inc().at == request.time && st().uid != u;
+        allow read: if isMe(u) || (authed() && st().uid == me());
+        allow create: if isMe(u) && inc().keys().hasAll(['name', 'at']) && inc().keys().hasOnly(['name', 'at', 'r'])
+          && inc().name == get(prof(u)).data.name && inc().at == request.time && st().uid != u && seeStory(st())
+          && inc().get('r', '👏') in ['👏', '🔥', '😍', '💪', '😢'];
+        allow update: if isMe(u) && changed(['r']) && (!('r' in inc()) || inc().r in ['👏', '🔥', '😍', '💪', '😢']);
       }
     }
 
@@ -1344,6 +1531,97 @@ service cloud.firestore {
         && inc().until >= request.time && inc().until <= request.time + duration.value(31, 'd')
         && str(inc().why, 3, 300) && inc().by == me() && inc().at == request.time && logged(inc().log, uid)
         && !exists(/databases/$(database)/documents/admins/$(uid));
+    }
+
+    // ---------- إعدادات المجتمع (2.6): الحدود والكلمات المسيئة، والرائج يكتبه البوت ----------
+    match /communityCfg/{id} {
+      allow read: if authed();
+      allow create, update: if isAdmin() && id == 'settings'
+        && only(['storyHours', 'newHours', 'newPosts', 'newComments', 'autoHide', 'by', 'at'])
+        && inc().storyHours in [6, 12, 24, 48, 72]
+        && inc().newHours is int && inc().newHours >= 0 && inc().newHours <= 168
+        && inc().newPosts is int && inc().newPosts >= 0 && inc().newPosts <= 50
+        && inc().newComments is int && inc().newComments >= 0 && inc().newComments <= 200
+        && inc().autoHide is int && inc().autoHide >= 0 && inc().autoHide <= 50
+        && inc().by == me() && inc().at == request.time;
+      allow create, update: if isAdmin() && id == 'badWords' && only(['words', 'by', 'at'])
+        && inc().words is list && inc().words.size() <= 500 && inc().by == me() && inc().at == request.time;
+    }
+    // آخر ظهور: يراه الأصدقاء، ومن أخفاه لا يراه عند غيره
+    match /presence/{uid} {
+      function mine() { return /databases/$(database)/documents/presence/$(me()); }
+      allow get: if isMe(uid) || (authed() && areFriends(me(), uid) && resource.data.get('hide', false) == false
+        && (!exists(mine()) || get(mine()).data.get('hide', false) == false));
+      allow create, update: if isMe(uid) && only(['at', 'hide', 'hideRead']) && inc().at == request.time
+        && inc().hide is bool && inc().hideRead is bool;
+    }
+
+    // ---------- الدراسة 2.6 ----------
+    // غرفة دراسة: 2 إلى 4 أصدقاء يبدؤون معاً بمؤقت واحد، ولكل عضو جلسته ومستند live الخاص به
+    match /rooms/{code} {
+      function rm() { return resource.data; }
+      function plan(x) {
+        return str(x.subject, 1, 40) && x.planSec is int && x.planSec >= 300 && x.planSec <= 21600
+          && nat(x.workMin, 240) && nat(x.breakMin, 60);
+      }
+      allow get: if authed();
+      allow list: if authed() && me() in resource.data.members;
+      allow create: if active() && open('timer') && code.matches('^[A-Z0-9]{6}$')
+        && only(['host', 'members', 'names', 'subject', 'planSec', 'workMin', 'breakMin', 'state', 'left', 'startAt', 'at'])
+        && inc().host == me() && inc().members == [me()] && inc().names is map && inc().names.keys().hasOnly([me()])
+        && str(inc().names[me()], 1, 40) && plan(inc())
+        && inc().state == 'wait' && inc().left == [] && inc().startAt == null && inc().at == request.time;
+      allow update: if active() && (
+        // صديق للمضيف ينضم قبل البدء
+        (rm().state == 'wait' && !(me() in rm().members) && rm().members.size() < 4 && areFriends(me(), rm().host)
+          && changed(['members', 'names']) && inc().members == rm().members.concat([me()])
+          && inc().names.diff(rm().names).affectedKeys().hasOnly([me()]) && str(inc().names[me()], 1, 40))
+        // عضو يغادر قبل البدء
+        || (rm().state == 'wait' && me() in rm().members && me() != rm().host
+          && changed(['members', 'names']) && inc().members == rm().members.removeAll([me()])
+          && inc().names.diff(rm().names).affectedKeys().hasOnly([me()]) && !(me() in inc().names))
+        // المضيف يغيّر المادة والمدة قبل البدء
+        || (rm().state == 'wait' && me() == rm().host && changed(['subject', 'planSec', 'workMin', 'breakMin']) && plan(inc()))
+        // البدء: المضيف، ومعه صديق على الأقل
+        || (rm().state == 'wait' && me() == rm().host && rm().members.size() >= 2
+          && changed(['state', 'startAt']) && inc().state == 'run' && inc().startAt == request.time)
+        // من يخرج من الجلسة يظهر للبقية
+        || (rm().state == 'run' && me() in rm().members && !(me() in rm().left)
+          && changed(['left']) && inc().left == rm().left.concat([me()])));
+      allow delete: if authed() && resource.data.host == me();
+    }
+
+    // تشجيع بلمسة في «يدرسون الآن»: دون نص، مرة لكل طالب في الجلسة الواحدة، و20 في اليوم للمرسل
+    match /claps/{id} {
+      function cnt() { return /databases/$(database)/documents/clapDay/$(me() + '_' + string(today())); }
+      allow read: if authed() && (resource.data.to == me() || resource.data.from == me());
+      allow create: if active() && only(['to', 'from', 'sid', 'day', 'at'])
+        && inc().from == me() && inc().to is string && inc().to != me() && inc().sid is string
+        && id == inc().sid + '_' + me() && inc().day == today() && inc().at == request.time
+        && get(liveDoc(inc().to)).data.sid == inc().sid
+        && get(liveDoc(inc().to)).data.get('noClap', false) == false
+        && (get(liveDoc(inc().to)).data.pub == true
+            || (get(liveDoc(inc().to)).data.get('aud', '') == 'friends' && areFriends(me(), inc().to)))
+        && getAfter(cnt()).data.n == (exists(cnt()) ? get(cnt()).data.n + 1 : 1);
+    }
+    match /clapDay/{id} {
+      allow read: if authed() && id == me() + '_' + string(today());
+      allow create: if authed() && id == me() + '_' + string(today()) && only(['n']) && inc().n == 1;
+      allow update: if authed() && id == me() + '_' + string(today()) && changed(['n'])
+        && inc().n == resource.data.n + 1 && inc().n <= 20;
+    }
+
+    // مشاركة الجدول: نسخة للقراءة برمز، تنتهي خلال 7 أيام، ولا يعدّلها أو يحذفها إلا صاحبها
+    match /shares/{code} {
+      function shareOk() {
+        return inc().by == me() && str(inc().name, 1, 40) && inc().items is list && inc().items.size() <= 120
+          && inc().at == request.time && inc().exp is timestamp && inc().exp > request.time
+          && inc().exp <= request.time + duration.value(7, 'd');
+      }
+      allow get: if authed() && resource.data.exp > request.time;
+      allow create: if active() && code.matches('^[A-Z0-9]{8}$') && only(['by', 'name', 'items', 'at', 'exp']) && shareOk();
+      allow update: if authed() && resource.data.by == me() && only(['by', 'name', 'items', 'at', 'exp']) && shareOk();
+      allow delete: if authed() && resource.data.by == me();
     }
 
     // ---------- ولي الأمر ----------
@@ -1390,12 +1668,16 @@ service cloud.firestore {
       // ref: المحتوى المبلّغ عنه (منشور أو تعليق أو قصة)، فارغ للحساب
       allow create: if active()
         && inc().keys().hasAll(['by', 'target', 'targetName', 'kind', 'text', 'status', 'at', 'notified'])
-        && inc().keys().hasOnly(['by', 'target', 'targetName', 'kind', 'text', 'status', 'at', 'notified', 'ref'])
+        && inc().keys().hasOnly(['by', 'target', 'targetName', 'kind', 'text', 'status', 'at', 'notified', 'ref', 'type', 'content', 'note'])
+        && inc().get('type', 'user') in ['post', 'comment', 'story', 'message', 'photo', 'group', 'user', 'chat']
+        && str(inc().get('content', ''), 0, 1200) && str(inc().get('note', ''), 0, 800)
         && inc().by == me() && str(inc().target, 1, 128) && str(inc().targetName, 0, 60)
         && str(inc().get('ref', ''), 0, 120)
         && inc().kind in ['إساءة', 'تحرش', 'انتحال', 'رسائل مزعجة', 'غش', 'محتوى تعليمي خاطئ', 'محتوى غير مناسب', 'أخرى']
         && str(inc().text, 0, 1200) && inc().status == 'new' && inc().at == request.time && inc().notified == false;
-      allow update: if isMod() && changed(['status']) && inc().status in ['new', 'done', 'dismissed'];
+      // القرار ونتيجته، ويصل المُبلِّغ إشعار بها دون كشف هويته
+      allow update: if isMod() && changed(['status', 'result', 'doneBy', 'doneAt']) && inc().status in ['new', 'done', 'dismissed']
+        && str(inc().get('result', ''), 0, 300);
     }
     match /leaves/{id} {
       allow read: if authed() && (resource.data.uid == me() || isMod());
@@ -1462,7 +1744,8 @@ service cloud.firestore {
       allow create, update: if hasRole(['owner']) && id == 'labels' && only(['map', 'by', 'at'])
         && inc().map is map && inc().map.size() <= 400 && inc().by == me() && inc().at == request.time;
       allow create, update: if isAdmin() && id == 'ctl'
-        && inc().keys().hasOnly(['off', 'soon', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
+        && inc().keys().hasOnly(['off', 'soon', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels', 'tgView'])
+        && inc().get('tgView', 'page') in ['page', 'list']
         && inc().keys().hasAll(['off', 'maint', 'maintMsg', 'closed', 'ytKey', 'ytSafe', 'ytEdu', 'ytChannels'])
         && inc().off is list && inc().off.size() <= 40 && inc().get('soon', []) is list && inc().get('soon', []).size() <= 40 && inc().maint is bool && str(inc().maintMsg, 0, 300)
         && inc().closed is bool && inc().ytKey.matches('^[A-Za-z0-9_-]{0,80}$')

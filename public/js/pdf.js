@@ -58,7 +58,7 @@ function frame(g, logo, { first, page, pages, kind, date, by }) {
   // التذييل
   g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(M, H - 108); g.lineTo(W - M, H - 108); g.stroke();
   g.font = F.small; g.fillStyle = C.mut;
-  g.textAlign = 'right'; g.fillText(by ? `${by} · مدار للدراسة` : 'مدار للدراسة', W - M, H - 62);
+  g.textAlign = 'right'; g.fillText(by ? `${by} · مدار` : 'مدار', W - M, H - 62);
   g.textAlign = 'left'; g.fillText(`صفحة ${page} من ${pages}`, M, H - 62);
   return band + 7;
 }
@@ -121,7 +121,7 @@ export function build(pages, title = '') {
     obj(id + 1, () => put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
     obj(id + 2, () => { put(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.data.length} >>\nstream\n`); put(pg.data); put('\nendstream'); });
   });
-  obj(info, () => put(`<< /Title ${hex16(title || 'مدار')} /Producer (Madar) /Creator ${hex16('مدار للدراسة')} >>`));
+  obj(info, () => put(`<< /Title ${hex16(title || 'مدار')} /Producer (Madar) /Creator ${hex16('مدار')} >>`));
   const x = len;
   put(`xref\n0 ${size}\n0000000000 65535 f \n`);
   for (let id = 1; id < size; id++) put(`${String(off[id]).padStart(10, '0')} 00000 n \n`);

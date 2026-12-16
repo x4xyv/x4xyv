@@ -84,7 +84,7 @@ jobs:
           "$tools/apksigner" verify --print-certs madar.apk
           version=$("$tools/aapt2" dump badging madar.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "مدار للدراسة $version، الحجم $(du -h madar.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "مدار $version، الحجم $(du -h madar.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -111,6 +111,6 @@ jobs:
         run: |
           gh release create "v$VERSION-$GITHUB_RUN_NUMBER" madar.apk \
             --target "$GITHUB_SHA" \
-            --title "مدار للدراسة $VERSION (بناء $GITHUB_RUN_NUMBER)" \
+            --title "مدار $VERSION (بناء $GITHUB_RUN_NUMBER)" \
             --notes "نزّل madar.apk وافتحه على هاتف أندرويد 8 أو أحدث. يُثبَّت فوق النسخة السابقة دون أن تفقد بياناتك." \
             --latest

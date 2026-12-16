@@ -144,7 +144,8 @@ export const mmss = sec => {
 };
 export const WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const toDate = t => t?.toDate ? t.toDate() : new Date(t);
-export const dateStr = t => t ? toDate(t).toLocaleDateString('ar-IQ-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+// التاريخ الكامل بصيغة 2026/12/15 (2.6)
+export const dateStr = t => { if (!t) return ''; const d = toDate(t); return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
 export const dateUTC = d => d.toLocaleDateString('ar-IQ-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const timeStr = t => t ? toDate(t).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '';
 export function ago(t) {

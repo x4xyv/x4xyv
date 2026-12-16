@@ -15,7 +15,7 @@ w.Element.prototype.scrollIntoView = () => {};
 w.IntersectionObserver = globalThis.IntersectionObserver = class { constructor(f) { this.f = f; } observe(e) { setTimeout(() => this.f([{ target: e, isIntersecting: true }]), 0); } disconnect() {} };
 w.ResizeObserver = globalThis.ResizeObserver = class { observe() {} disconnect() {} }; globalThis.screen = w.screen; w.open = globalThis.open = () => { throw new Error('window.open on native'); };
 w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { if (this.hasAttribute('open')) { this.removeAttribute('open'); this.dispatchEvent(new w.Event('close')); } };
-w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ width: 10 })), set: (t, k, v) => (t[k] = v, true) }); w.HTMLCanvasElement.prototype.toBlob = function (f) { f(new Blob(['x'], { type: 'image/png' })); };
+w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => new Proxy({ width: 10 }, { get: (o, j) => (j in o ? o[j] : () => {}) })), set: (t, k, v) => (t[k] = v, true) }); w.HTMLCanvasElement.prototype.toBlob = function (f) { f(new Blob(['x'], { type: 'image/png' })); };
 globalThis.fetch = (u, o) => (typeof u === 'string' && u.startsWith('/') ? Promise.resolve(new Response(readFileSync(PUB + u))) : nodeFetch(u, o));
 let sounds = 0; w.AudioContext = class { state = 'running'; currentTime = 0; resume() {} createOscillator() { sounds++; return { frequency: {}, connect: x => x, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: x => x }; } };
 
@@ -82,9 +82,9 @@ t('الشاشة تبقى مضاءة', did('Madar.awake').at(-1)?.[1].on === true
 await until(() => st.S.priv?.fcmTokens?.includes('android-token'), 40);
 t('رمز الجهاز وصل إلى الخادم فيراسله البوت', st.S.priv?.fcmTokens?.includes('android-token'), st.S.priv?.fcmTokens);
 await sleep(500);
-const start = st.S.live.startedAt.toMillis() - ops.clock.offset, mins = () => [...pending.values()].filter(n => n.schedule).map(n => [n.id, Math.round((Date.parse(n.schedule.at) - start) / 6000) / 10, n.channelId]).sort((a, b) => a[1] - b[1]);
+const start = st.S.live.startedAt.toMillis() - ops.clock.offset, mins = () => [...pending.values()].filter(n => n.schedule && n.id < 2000).map(n => [n.id, Math.round((Date.parse(n.schedule.at) - start) / 6000) / 10, n.channelId]).sort((a, b) => a[1] - b[1]);
 t('ساعة بنمط 25/5 فيها 50 دقيقة صافية: استراحة 25، عودة 30، نهاية 55', st.S.live.planSec === 3000 && st.S.live.wallSec === 3600 && JSON.stringify(mins().map(x => [Math.round(x[1]), x[2]])) === JSON.stringify([[25, 'phase'], [30, 'phase'], [55, 'alarm']]), mins());
-t('كل منبّه يوقظ الهاتف ويفتح صفحة الجلسة', [...pending.values()].filter(n => n.schedule).every(n => n.schedule.allowWhileIdle && n.extra.url === '/#/timer'));
+t('كل منبّه يوقظ الهاتف ويفتح صفحة الجلسة', [...pending.values()].filter(n => n.schedule && n.id < 2000).every(n => n.schedule.allowWhileIdle && n.extra.url === '/#/timer'));
 // الأوقات نفسها كما تحسبها الواجهة ثانية بثانية
 {
   const l = { ...st.S.live }, want = []; let prev = null;
@@ -117,7 +117,7 @@ t('ويزول إشعار الجلسة من الشريط وحده', !shown.has(1)
 await visit('#/timer'); await click('#view [data-f]', 2000); t('حُفظت الجلسة بالوقت الصافي', !st.S.live && st.S.me.totalSec >= 3000, st.S.me.totalSec);
 const dlg = $('dialog.sheet'); await click('#sh', 200); t('المشاركة بنافذة أندرويد', did('Share.share').length === 1 && did('Share.share')[0][1].text.includes('الفيزياء'));
 await fire('App', 'backButton', { canGoBack: true }); t('زر الرجوع يغلق النافذة ولا يغادر الصفحة', dlg && !$('dialog.sheet') && location.hash === '#/timer');
-t('لا منبّهات بعد الحفظ', !mins().length); t('الشاشة تعود إلى إعدادها عند مغادرة المؤقت', (await visit('#/'), did('Madar.awake').at(-1)[1].on === false));
+t('لا منبّهات بعد الحفظ', !mins().length, mins()); t('تذكيرات الدراسة (2.6) في قناتها وحدها', [...pending.values()].filter(n => n.id >= 2000 && n.id < 2100).every(n => n.channelId === 'habit')); t('الشاشة تعود إلى إعدادها عند مغادرة المؤقت', (await visit('#/'), did('Madar.awake').at(-1)[1].on === false));
 
 // ---- حجب التطبيقات في التركيز العميق ----
 const FIVE = ['com.facebook.katana', 'com.facebook.orca', 'com.instagram.android', 'com.zhiliaoapp.musically', 'com.snapchat.android'];

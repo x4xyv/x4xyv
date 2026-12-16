@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">مدار للدراسة</string>
-    <string name="title_activity_main">مدار للدراسة</string>
+    <string name="app_name">مدار</string>
+    <string name="title_activity_main">مدار</string>
     <string name="package_name">com.x4xyv.madar</string>
     <string name="custom_url_scheme">com.x4xyv.madar</string>
     <string name="guard_name">مدار: حجب التطبيقات في التركيز العميق</string>
     <string name="guard_desc">أثناء جلسة التركيز العميق فقط: إن فتحت تطبيقاً حجبته، مثل فيسبوك أو تيك توك، يعيدك مدار إلى جلستك حتى تنهيها أو تلغيها. تعرف الخدمة اسم التطبيق المفتوح فقط، ولا تقرأ محتوى الشاشة ولا ما تكتبه، ولا ترسل شيئاً إلى أي مكان.</string>
+    <!-- الودجت (2.6) -->
+    <string name="widget_open">افتح مدار مرة ليظهر تقدمك هنا</string>
+    <string name="widget_desc_small">صغير: أول عنصرين تختارهما</string>
+    <string name="widget_desc_medium">متوسط: أول ثلاثة عناصر</string>
+    <string name="widget_desc_large">كبير: كل العناصر التي تختارها</string>
+    <string name="widget_small">مدار · صغير</string>
+    <string name="widget_medium">مدار · متوسط</string>
+    <string name="widget_large">مدار · كبير</string>
 </resources>

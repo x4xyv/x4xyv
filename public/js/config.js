@@ -10,9 +10,9 @@ export const FIREBASE = {
 };
 
 export const APP = {
-  name: 'مدار للدراسة',
+  name: 'مدار',
   tagline: 'كل دقيقة دراسة تدفع كوكبك إلى الأمام',
-  version: '2.5.0',
+  version: '2.6.0',
   bot: 'Heksjsjs_bot',
   channel: 'Manhajak_Darasy',
   // اختياري: مفتاح Web Push خاص بالمشروع (Console ← Cloud Messaging). فارغ = المفتاح الافتراضي لـ Firebase.

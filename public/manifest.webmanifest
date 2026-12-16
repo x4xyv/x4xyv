@@ -1,5 +1,5 @@
 {
-  "id": "/", "name": "مدار للدراسة", "short_name": "مدار", "lang": "ar", "dir": "rtl",
+  "id": "/", "name": "مدار", "short_name": "مدار", "lang": "ar", "dir": "rtl",
   "description": "منصة دراسة ومنافسة مرتبطة ببوت التحديات",
   "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any",
   "background_color": "#202833", "theme_color": "#202833", "categories": ["education", "productivity"],

@@ -60,6 +60,16 @@ public class MadarPlugin extends Plugin {
     private Integer background;
 
     /** push = false إذا بُني التطبيق دون google-services.json، وعندها طلب رمز الإشعارات يوقف التطبيق. */
+    /** ودجت الشاشة الرئيسية (2.6): التطبيق يكتب ما يعرضه الودجت، فيُرسم من جديد. يعيد عدد الودجت على الشاشة. */
+    @PluginMethod
+    public void widgetData(PluginCall call) {
+        String d = call.getString("data", "");
+        Context c = getContext();
+        Widgets.prefs(c).edit().putString(Widgets.DATA, d == null ? "" : d).apply();
+        int n = Widgets.refresh(c);
+        call.resolve(new JSObject().put("count", n));
+    }
+
     @PluginMethod
     public void info(PluginCall call) {
         call.resolve(new JSObject().put("push", !FirebaseApp.getApps(getContext()).isEmpty()));
@@ -362,6 +372,71 @@ public class MadarPlugin extends Plugin {
                 out.put(row);
             }
             call.resolve(new JSObject().put("apps", out));
+        });
+    }
+
+    // ---- قناة تيليغرام (2.6) ----
+
+    /** صفحة المعاينة العامة للقناة داخل مدار. colors: bg,card,ink,mut,acc,line */
+    @PluginMethod
+    public void channelOpen(PluginCall call) {
+        String name = call.getString("name", "");
+        if (!name.matches("[A-Za-z0-9_]{4,64}")) {
+            call.reject("اسم القناة غير صحيح.");
+            return;
+        }
+        Intent i = new Intent(getContext(), ChannelActivity.class)
+            .putExtra(ChannelActivity.EXTRA_NAME, name)
+            .putExtra(ChannelActivity.EXTRA_TITLE, call.getString("title", ""))
+            .putExtra(ChannelActivity.EXTRA_COLORS, call.getString("colors", ""));
+        getActivity().startActivity(i);
+        call.resolve();
+    }
+
+    /** يفتح تطبيق تيليغرام على المنشور نفسه، أو يطلب تثبيته. */
+    @PluginMethod
+    public void tgOpen(PluginCall call) {
+        String domain = call.getString("domain", "");
+        if (!domain.matches("[A-Za-z0-9_]{4,64}")) {
+            call.reject("اسم القناة غير صحيح.");
+            return;
+        }
+        ChannelActivity.openTelegram(getActivity(), domain, call.getDouble("post", 0.0).longValue());
+        call.resolve(new JSObject().put("app", ChannelActivity.hasTelegram(getContext())));
+    }
+
+    /** نص صفحة المعاينة t.me/s/القناة (للقائمة المختصرة). before: رقم أقدم منشور معروض. */
+    @PluginMethod
+    public void tgPage(PluginCall call) {
+        String name = call.getString("name", "");
+        long before = call.getDouble("before", 0.0).longValue();
+        if (!name.matches("[A-Za-z0-9_]{4,64}")) {
+            call.reject("اسم القناة غير صحيح.");
+            return;
+        }
+        execute(() -> {
+            java.net.HttpURLConnection con = null;
+            try {
+                java.net.URL u = new java.net.URL("https://t.me/s/" + name + (before > 0 ? "?before=" + before : ""));
+                con = (java.net.HttpURLConnection) u.openConnection();
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(20000);
+                con.setRequestProperty("Accept-Language", "ar");
+                try (InputStream in = con.getInputStream()) {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] part = new byte[16384];
+                    for (int n = in.read(part); n > 0 && out.size() < 3_000_000; n = in.read(part)) {
+                        out.write(part, 0, n);
+                    }
+                    call.resolve(new JSObject().put("html", out.toString("UTF-8")));
+                }
+            } catch (IOException | RuntimeException e) {
+                call.reject("تعذر الوصول إلى تيليغرام. تحقق من الاتصال.", "NET", e);
+            } finally {
+                if (con != null) {
+                    con.disconnect();
+                }
+            }
         });
     }
 

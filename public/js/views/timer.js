@@ -8,11 +8,19 @@ import { SCENES, sceneOf, playScene, hasWho, MYST } from '../scene.js';
 import { today, clock } from '../ops.js';
 import { askBotChallenge, myBotChallenge } from '../guard.js';
 import { askNotify } from '../notify.js';
+import { featureOn } from '../features.js';
 import { native, keepAwake, P } from '../native.js';
 import { AMBIENT, canPlay, playAmbient, stopAmbient, ambientNow, ambientVolume, mySounds, addSound, delSound, soundName, isMine } from '../ambient.js';
 import { openAt, BLOCK, freeApps, extraApps, installedApps, focusState, ensureFocusReady } from '../focus.js';
-// قبل بدء الجلسة تُثبَّت بداية الموسم الرسمي إن لم تُثبت بعد، دون انتظار
-const startNow = o => { syncSeasons(S.uid); return startSession(S.uid, o); };
+import { st as studyPrefs } from '../habits.js';
+import { quickNote, notesOf, dropNotes, savedParts, wireSaved } from '../sessionx.js';
+import { roomSheet, roomRing, roomEnded, myRoomCode, joinRoom } from '../rooms.js';
+import { photoUrl, setPhoto, dropPhoto } from '../myphoto.js';
+import { syncWidget } from '../widget.js';
+// قبل بدء الجلسة تُثبَّت بداية الموسم الرسمي إن لم تُثبت بعد، دون انتظار. ومن أوقف التصفيق تبدأ جلسته دونه
+const startNow = o => { syncSeasons(S.uid); return startSession(S.uid, { ...o, ...(studyPrefs().clap ? {} : { noClap: true }) }); };
+// روابط تفتح المؤقت بطلب: /timer/subj/المادة، /timer/short (جلسة قصيرة للعائد)، /timer/room/الرمز
+let ROUTE = [];
 
 const DUR = [[3600, 'ساعة'], [7200, 'ساعتان'], [10800, '3 ساعات'], [14400, '4 ساعات'], [18000, '5 ساعات']];
 const focusOf = f => FOCUS[f] || FOCUS_OLD[f] || FOCUS.normal;
@@ -36,7 +44,7 @@ const clockAt = t => new Date(t - clock.offset).toLocaleTimeString('ar-IQ-u-nu-l
 // التطبيقات المحجوبة في الجلسة: رمادية مقفلة في وقت الدراسة، وعادية في الاستراحة
 // ---- وضع التركيز: المشهد وحجم المؤقت وما يظهر حوله (تفضيلات الجهاز) ----
 const VKEY = 'madar.focusView';
-const view = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(VKEY) || '{}'); } catch { /* */ } return { scene: sceneOf(v.scene)[0], size: ['s', 'm', 'l'].includes(v.size) ? v.size : 'm', quote: v.quote !== false, crowd: v.crowd !== false, who: v.who === 'girl' ? 'girl' : 'boy', turn: v.turn === true }; };
+const view = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(VKEY) || '{}'); } catch { /* */ } return { scene: v.scene === 'photo' ? 'photo' : sceneOf(v.scene)[0], dim: typeof v.dim === 'number' ? Math.min(.8, Math.max(0, v.dim)) : .45, size: ['s', 'm', 'l'].includes(v.size) ? v.size : 'm', quote: v.quote !== false, crowd: v.crowd !== false, who: v.who === 'girl' ? 'girl' : 'boy', turn: v.turn === true }; };
 const keepView = p => { try { localStorage.setItem(VKEY, JSON.stringify({ ...view(), ...p })); } catch { /* */ } };
 const ORB = { s: 250, m: 310, l: 370 };
 /** اختيار شخصية المشهد: ولد أو بنت. */
@@ -119,16 +127,23 @@ const few = (arr, n, on, all) => { if (all || arr.length <= n + 1) return arr; c
 const lockedNames = () => [...BLOCK.filter(a => !freeApps().includes(a.k)).map(a => a.name), ...extraApps().map(p => appNames?.get(p) || p.split('.').at(-1))];
 
 export default async function (root, _a, { off }) {
-  let mode = '', resting = false, stopScene = null, crowd = -1, calm = false;
+  ROUTE = _a || [];
+  let mode = '', resting = false, stopScene = null, crowd = -1, calm = false, roomStop = null, lastSt = null, liveRoom = '';
+  off(() => roomStop?.());
+  // جلسة الغرفة انتهت: من خرج قبل نهاية المدة يظهر للبقية
+  off(on('live', () => {
+    if (S.live) { liveRoom = S.live.room || ''; return; }
+    if (liveRoom) { roomEnded(liveRoom, !lastSt?.done); liveRoom = ''; }
+  }));
   let pct0 = 0, my = null, myV = 0, myD = false;
   off(() => { root.__stop?.(); document.body.classList.remove('lockfs', 'fvon'); wake?.release?.(); wake = null; stopScene?.(); if (document.body.classList.contains('fvland')) turnOn(false); });
   // الشكل يتبع وضع الشاشة: أفقي حين تكون الشاشة بالعرض، أو حين يختار الطالب ذلك
   const shape = () => {
     const f = $('#fv', root);
     if (!f) return;
-    const tv = view().turn, portrait = innerHeight > innerWidth;
+    const tv = view().turn, portrait = window.innerHeight > window.innerWidth;
     f.classList.toggle('turn', tv && portrait);
-    f.classList.toggle('land', tv || (!portrait && innerHeight <= 600));
+    f.classList.toggle('land', tv || (!portrait && window.innerHeight <= 600));
   };
   window.addEventListener('resize', shape); off(() => window.removeEventListener('resize', shape));
   // موضع حلقة الوقت ومكان الأزرار داخل وضع التركيز، للمشاهد التي تتفاعل معهما
@@ -159,23 +174,26 @@ export default async function (root, _a, { off }) {
 
   // وضع التركيز: مشهد بملء الشاشة، والمؤقت في المنتصف، وشريط سفلي للمهام والأصوات والمشهد والعرض
   function running() {
-    const l = S.live, f = l.focus, v = view(), my0 = (() => { if (last().pend) keepLast({ sid: l.sid, pend: false }); return mystOf(l); })(), sc = my0 ? [my0.k, my0.M.name, '', true] : sceneOf(v.scene);
+    const l = S.live, f = l.focus, v = view(), my0 = (() => { if (last().pend) keepLast({ sid: l.sid, pend: false }); return mystOf(l); })(), sc = my0 ? [my0.k, my0.M.name, '', true] : v.scene === 'photo' ? ['photo', 'صورتي', '', true] : sceneOf(v.scene);
     my = my0;
     if (last().pend) keepLast({ sid: l.sid, pend: false }); // جلسة بدأت للتو: تُربط بها المهمة ونوع الدراسة
     const lk = last();
     const task = lk.task && lk.taskText && lk.sid === l.sid ? lk.taskText : '';
+    const goal = lk.goal && lk.sid === l.sid ? lk.goal : '', nq = notesOf(l.sid).length;
     document.body.classList.toggle('lockfs', f !== 'normal');
     document.body.classList.add('fvon');
     (native ? keepAwake() : navigator.wakeLock?.request('screen'))?.then(w => { wake = w; }).catch(() => {});
     stopScene?.();
     const sub = my ? `${my.M.title} · ${my.M.tiers[my.tier][0]}` : [lk.sid === l.sid ? kindName(lk.kind) : '', f !== 'normal' ? focusOf(f).name : '', l.void ? 'لا تُحسب' : l.workMin ? `${l.workMin} تركيز · ${l.breakMin} راحة` : l.mode === 'open' ? 'مؤقت مفتوح' : 'متواصل'].filter(Boolean).join(' · ');
-    put(root, html`<div class="fv sc-${sc[0]} ${my ? 'myst' : sc[0] === 'desk' ? 'art' : ''} ${sc[3] ? 'dark' : sc[0] === 'plain' ? '' : 'light'} sz-${v.size} ${calm ? 'calm' : ''}" id="fv"><canvas class="fv-bg" aria-hidden="true"></canvas>
+    put(root, html`<div class="fv sc-${sc[0]} ${my ? 'myst' : sc[0] === 'desk' ? 'art' : ''} ${sc[3] ? 'dark' : sc[0] === 'plain' ? '' : 'light'} sz-${v.size} ${calm ? 'calm' : ''}" id="fv">${sc[0] === 'photo' ? html`<div class="fv-ph" style="--dim:${v.dim}" aria-hidden="true"><img alt="" id="fvph"></div>` : ''}<canvas class="fv-bg" aria-hidden="true"></canvas>
       <header class="fv-top"><a class="fv-ib" href="#/" aria-label="تصغير الجلسة، تستمر في الخلفية">${icon('down')}</a>
         ${v.crowd ? html`<span class="fv-crowd" id="crowd"></span>` : html`<span></span>`}
-        <span class="fv-tr"><button class="fv-ib" id="turn" aria-pressed="${v.turn}" aria-label="${v.turn ? 'الجلسة بالطول' : 'الجلسة بالعرض'}" title="${v.turn ? 'بالطول' : 'بالعرض'}">${icon('turn')}</button><button class="fv-ib" id="calm" aria-pressed="${calm}" aria-label="${calm ? 'إظهار التفاصيل' : 'وضع الهدوء: المؤقت وحده'}">${icon(calm ? 'eye' : 'hide')}</button></span></header>
+        <span class="fv-tr"><button class="fv-ib fv-qn" id="qn" aria-label="ملاحظة سريعة${nq ? ` (${nq})` : ''}" title="ملاحظة سريعة">${icon('note')}${nq ? html`<b class="n">${nq}</b>` : ''}</button><button class="fv-ib" id="turn" aria-pressed="${v.turn}" aria-label="${v.turn ? 'الجلسة بالطول' : 'الجلسة بالعرض'}" title="${v.turn ? 'بالطول' : 'بالعرض'}">${icon('turn')}</button><button class="fv-ib" id="calm" aria-pressed="${calm}" aria-label="${calm ? 'إظهار التفاصيل' : 'وضع الهدوء: المؤقت وحده'}">${icon(calm ? 'eye' : 'hide')}</button></span></header>
       <div class="fv-mid"><div class="fv-hd"><h1>${l.subject}</h1><p>${sub}</p></div>
         ${my ? '' : html`<div id="orb"></div>`}
+        ${l.room ? html`<div class="fv-room" id="frm" aria-label="أصدقاء الغرفة"></div>` : ''}
         ${task ? html`<p class="fv-task">${icon('check', 'sm')}<span>${task}</span></p>` : ''}
+        ${goal && !task ? html`<p class="fv-task">${icon('flag', 'sm')}<span>${goal}</span></p>` : ''}
         ${v.quote ? html`<p class="fv-q" id="q">${lineNow()}</p>` : ''}</div>
       ${my ? html`<div class="fv-art" id="art" aria-hidden="true"></div><div class="my-t" id="myt"></div>` : sc[0] === 'desk' ? html`<div class="fv-art" id="art" aria-hidden="true"></div>` : ''}
       <div class="acts fv-acts" id="acts"></div>
@@ -184,7 +202,10 @@ export default async function (root, _a, { off }) {
         ${my ? '' : html`<button id="dk-s">${icon('image')}<span>المشهد</span></button>`}<button id="dk-v">${icon('sliders')}<span>العرض</span></button></nav></div>`);
     shape();
     if (v.turn) turnOn(true);
-    stopScene = playScene($('.fv-bg', root), sc[0], { tier: my?.tier ?? 0, seed: l.sid, vis: () => myV, done: () => myD, rest: () => S.live && sessionState(S.live).phase === 'break', prog: () => pct0, who: v.who, layout: geo,
+    roomStop?.(); roomStop = l.room ? roomRing($('#frm', root), l.room) : null;
+    $('#qn', root).onclick = () => quickNote(l.sid, rerun);
+    if (sc[0] === 'photo') photoUrl().then(u => { const i = $('#fvph', root); if (i && u) i.src = u; }).catch(() => {});
+    stopScene = sc[0] === 'photo' ? null : playScene($('.fv-bg', root), sc[0], { tier: my?.tier ?? 0, seed: l.sid, vis: () => myV, done: () => myD, rest: () => S.live && sessionState(S.live).phase === 'break', prog: () => pct0, who: v.who, layout: geo,
       walking: () => { const s2 = S.live && sessionState(S.live); return !!s2 && !s2.paused && !s2.done && s2.phase === 'work'; } });
     $('#calm', root).onclick = () => { calm = !calm; running(); paint(); };
     $('#turn', root).onclick = () => { const on2 = !view().turn; keepView({ turn: on2 }); turnOn(on2); rerun(); };
@@ -219,10 +240,11 @@ export default async function (root, _a, { off }) {
     const draw2 = () => {
       const cur = view().scene;
       put($('.fv-sc', d), html`<div class="fv-scs">${few(SCENES, 3, x => x[0] === cur, all).map(([k, n, dsc]) => html`<button data-sc="${k}" aria-pressed="${k === cur}"><i class="sc-${k}"></i><b>${n}</b><small>${dsc}</small></button>`)}</div>
-        ${!all && SCENES.length > 4 ? html`<button class="tk-plus" id="sca">الكل (${SCENES.length})</button>` : ''}${whoRow(view())}`);
+        ${!all && SCENES.length > 4 ? html`<button class="tk-plus" id="sca">الكل (${SCENES.length})</button>` : ''}${photoRow(view())}${whoRow(view())}`);
       $$('[data-sc]', d).forEach(b => { b.onclick = () => { keepView({ scene: b.dataset.sc }); draw2(); rerun(); }; });
       $$('[data-who]', d).forEach(b => { b.onclick = () => { keepView({ who: b.dataset.who }); draw2(); rerun(); }; });
       $('#sca', d)?.addEventListener('click', () => { all = true; draw2(); });
+      wirePhoto(d, () => { draw2(); rerun(); });
     };
     draw2();
   }
@@ -263,6 +285,7 @@ export default async function (root, _a, { off }) {
   const rb = (k, ic, label, cls = '') => html`<button class="fv-rb ${cls}" data-${k} aria-label="${label}" title="${label}">${icon(ic)}</button>`;
   function paint() {
     const l = S.live, st = sessionState(l), open = l.mode === 'open';
+    lastSt = st;
     if (st.void) return paintVoid(l, st);
     const inner = html`<span class="big n">${st.done ? hm(st.focus) : open ? mmss(st.focus) : mmss(st.left)}</span><span class="mut">${st.expired ? 'انتهت صلاحيتها' : st.done ? 'اكتملت المدة' : st.paused ? 'متوقف مؤقتاً' : st.phase === 'break' ? 'استراحة' : l.workMin ? html`الجولة ${st.round}، أنجزت ${hm(st.focus)} من ${hm(st.total)}` : open ? 'مؤقت مفتوح' : html`حتى الآن ${stars(starsFor(st.focus, l.focus))}`}</span>`;
     const pct = open ? (st.focus % 3600) / 3600 : st.phase === 'break' ? 1 - st.left / (l.breakMin * 60) : st.focus / st.total;
@@ -390,21 +413,31 @@ export default async function (root, _a, { off }) {
 
   async function finish(btn) {
     const lk = last(), mine = lk.sid === S.live?.sid, m2 = mystOf(S.live), fin = m2 && sessionState(S.live).done, note = mine ? [m2 ? m2.M.name : '', kindName(lk.kind), lk.taskText].filter(Boolean).join(' · ') : '';
-    const r = await busy(btn, () => finishSession(S.uid, note));
+    const qn = mine ? notesOf(lk.sid) : [];
+    const r = await busy(btn, () => finishSession(S.uid, note, { goal: mine ? lk.goal : '', qn }));
     if (!r) return;
+    dropNotes(); syncWidget(true);
     exitFs();
     const open = (await getDocs(query(collection(db, 'users', S.uid, 'tasks'), where('dayNum', '==', today()))).catch(() => ({ docs: [] }))).docs.filter(d => d.data().state !== 'done');
     // المهمة المربوطة بالجلسة تُشطب وحدها، ويستطيع الطالب إرجاعها من النافذة
     const linked = mine && lk.task ? open.find(x => x.id === lk.task) : null;
-    if (linked) updateDoc(linked.ref, { state: 'done' }).catch(() => {});
-    keepLast({ task: '', taskText: '', sid: '' });
-    const d = sheet('حُفظت الجلسة', html`<div class="stack"><div class="stats"><div class="stat"><b class="n">${hm(r.sec)}</b><span>${r.subject}</span></div><div class="stat"><b class="n gold">+${r.stars + r.bonus}</b><span>نجوم${r.bonus ? `، منها ${r.bonus} لأول جلسة اليوم` : ''}</span></div><div class="stat"><b class="n">${r.streak}</b><span>أيام متتالية</span></div></div>
+    // الوقت الفعلي للمهمة المربوطة يُجمع من جلساتها، ويُقارن بما توقعه الطالب
+    const took = linked ? Math.min(86400, (linked.data().took || 0) + r.sec) : 0;
+    if (linked) updateDoc(linked.ref, { state: 'done', took }).catch(() => {});
+    const extra = { goal: r.goal, notes: qn, short: mine && lk.short, task: linked ? { ...linked.data(), took } : null };
+    keepLast({ task: '', taskText: '', sid: '', goal: '', short: false });
+    const d = sheet('حُفظت الجلسة', html`<div class="stack"><div class="stats"><div class="stat"><b class="n">${hm(r.sec)}</b><span>${r.subject}</span></div><div class="stat"><b class="n gold">+${r.stars + r.bonus + r.mb}</b><span>نجوم${r.bonus ? `، منها ${r.bonus} لأول جلسة اليوم` : ''}</span></div><div class="stat"><b class="n">${r.streak}</b><span>أيام متتالية</span></div></div>
       ${open.length ? html`<div><h3>هل أنجزت مهمة في هذه الجلسة؟</h3>${open.map(t => html`<label class="chk"><input type="checkbox" data-t="${t.id}" ${t === linked ? 'checked' : ''}><span>${t.data().text}${t === linked ? ' (شُطبت لأنها مربوطة بالجلسة)' : ''}</span></label>`)}</div>` : ''}
       ${fin ? html`<p class="my-fin">${icon('check', 'sm')}${m2.M.done} بعد ${hm(r.sec)} من الدراسة.</p>` : m2 ? html`<p class="mut sm">أنهيتها قبل أن ${m2.k === 'candle' ? 'تنطفئ الشمعة' : m2.k === 'seed' ? 'تُزهر البذرة' : m2.k === 'cloud' ? 'تمطر الغيمة' : m2.k === 'rocket' ? 'يصل الصاروخ' : 'يُفتح القفل، فأُغلق من جديد'}.</p>` : ''}
       ${goalLine(r.sec)}
+      ${savedParts(r, extra)}
       <p class="mut sm">أُضيفت الساعات إلى إحصائياتك وتحدياتك ومزرعتك والمدار.</p>
+      ${featureOn('people') ? html`<button class="btn block" id="story">${icon('image', 'sm')}شارك إنجازك كقصة</button>` : ''}
       <div class="row end"><button class="btn" id="sh">${icon('share', 'sm')}مشاركة</button><button class="btn" id="again">${icon('play', 'sm')}جلسة أخرى</button><button class="btn pri" data-close>تم</button></div></div>`);
     $('#again', d).onclick = () => d.close();
+    wireSaved(d, r, extra);
+    // قالب «إنجازي» في محرر القصة بأرقام اليوم: الساعات، نسبة الهدف، الأيام المتتالية
+    $('#story', d)?.addEventListener('click', () => { d.close(); sessionStorage.setItem('cmStoryTpl', '1'); location.hash = '#/people'; });
     $$('[data-t]', d).forEach(c => { c.onchange = () => updateDoc(open.find(x => x.id === c.dataset.t).ref, { state: c.checked ? 'done' : 'todo' }); });
     $('#sh', d).onclick = () => share(`أنهيت ${hm(r.sec)} في ${r.subject}، وأنا مستمر منذ ${count(r.streak, DAY)}.`);
   }
@@ -435,7 +468,10 @@ function setup(root) {
   const lk = last();
   // اختيارات محفوظة من إصدار سابق (نصف ساعة، مدة مخصصة، تركيز خفيف) ترجع إلى الافتراضي
   const o = { subject: lk.subject || SUBJECTS[0], plan: DUR.some(d => d[0] === lk.plan) ? lk.plan : 3600, cyc: lk.cyc || '50/10', focus: FOCUS[lk.focus] ? lk.focus : 'normal', mode: lk.mode === 'myst' ? 'myst' : 'timer', myst: MYST[lk.myst] ? lk.myst : 'candle', tier: [0, 1, 2].includes(lk.tier) ? lk.tier : 1,
-    kind: KINDS.some(k => k[0] === lk.kind) ? lk.kind : '', task: lk.pend || !lk.sid ? lk.task || '' : '', taskText: lk.pend || !lk.sid ? lk.taskText || '' : '', amb: lk.amb || '' };
+    kind: KINDS.some(k => k[0] === lk.kind) ? lk.kind : '', task: lk.pend || !lk.sid ? lk.task || '' : '', taskText: lk.pend || !lk.sid ? lk.taskText || '' : '', amb: lk.amb || '', goal: '' };
+  const rt = ROUTE; ROUTE = [];
+  if (rt.length) history.replaceState(null, '', '#/timer');
+  if (rt[0] === 'subj' && rt[1]) { o.subject = rt[1].slice(0, 40); if (o.mode === 'myst') o.mode = 'timer'; }
   const own = setting('subjects') || [];
   let tasks = [];
   getDocs(query(collection(db, 'users', S.uid, 'tasks'), where('dayNum', '==', today()))).then(q => {
@@ -458,7 +494,8 @@ function setup(root) {
   const draw = () => {
     thumbs.forEach(f => f()); thumbs = [];
     const myT = o.mode === 'myst', M = MYST[o.myst], tr = M.tiers[o.tier];
-    const openT = o.mode === 'open', fixed = openT || myT, amb = soundName(o.amb), sc = myT ? [o.myst, M.name] : sceneOf(view().scene);
+    const openT = o.mode === 'open', fixed = openT || myT, amb = soundName(o.amb), sc = myT ? [o.myst, M.name] : view().scene === 'photo' ? ['photo', 'صورتي'] : sceneOf(view().scene);
+    const rc = myRoomCode(), canRoom = o.mode === 'timer' && o.focus === 'normal' && featureOn('people');
     const [cw, cr] = cycle();
     // ملخص الجلسة في سطر واحد: المدة، ووقت الانتهاء، وشريط الجولات والاستراحات. وفي «ادرس حتى…» مشهدها ومداها
     put(root, html`<div class="ss">${myT ? html`<div class="ss-sum my"><canvas class="ss-myc" aria-hidden="true"></canvas><div class="ss-sum-t"><b>${M.title}</b><span>${tr[0]}: تنتهي في لحظة لا تعرفها بين ${span(tr[1], tr[2])}، والوقت يعد صعوداً. متى توقفت يُحفظ ما درسته.</span></div></div>`
@@ -474,7 +511,10 @@ function setup(root) {
         <button class="ss-row" id="mood"><span>الأجواء</span><b>${amb || 'دون صوت'} · مشهد ${sc[1]}</b>${icon('go', 'sm')}</button>
       </div>
       ${!fixed && o.focus !== 'normal' ? html`<p class="note sm ss-note" id="gd">${FOCUS[o.focus].desc}</p>` : ''}
-      <button class="btn pri big block" id="start">${icon('play')}${myT ? M.go : `ابدأ ${openT ? 'المؤقت المفتوح' : hm(o.plan)}`}</button></div>`);
+      ${studyPrefs().goal ? html`<label class="ss-goal">${icon('flag', 'sm')}<input id="goal" maxlength="120" placeholder="ماذا ستنجز في هذه الجلسة؟ (اختياري)" value="${o.goal}" autocomplete="off"></label>` : ''}
+      <button class="btn pri big block" id="start">${icon('play')}${myT ? M.go : `ابدأ ${openT ? 'المؤقت المفتوح' : hm(o.plan)}`}</button>
+      ${rc ? html`<button class="ss-room on" id="room">${icon('users', 'sm')}<span class="grow">أنت في غرفة <b class="n ltr">${rc}</b>، وتبدأ جلستك حين يبدأ صاحبها</span>${icon('go', 'sm')}</button>`
+        : canRoom ? html`<button class="ss-room" id="room">${icon('users', 'sm')}<span class="grow">ادرس مع أصدقائك في غرفة (2 إلى 4)</span>${icon('go', 'sm')}</button>` : ''}</div>`);
     const mc = $('.ss-myc', root);
     if (mc) thumbs.push(playScene(mc, o.myst, { tier: o.tier, vis: () => .55, seed: 'preview' }));
     $('#my', root).onclick = mystSheet;
@@ -493,6 +533,19 @@ function setup(root) {
     $('#mood', root).onclick = moodSheet;
     $('#op', root).onclick = () => { if (owns('open_timer')) { o.mode = 'open'; draw(); } else location.hash = '#/shop/tool'; };
     $('#start', root).onclick = start;
+    $('#goal', root)?.addEventListener('input', e => { o.goal = e.target.value; });
+    $('#room', root)?.addEventListener('click', () => roomSheet(roomOpts(), draw));
+  };
+  const roomOpts = () => { const [w, r] = cycle(); return { subject: o.subject, planSec: net(), workMin: w, breakMin: r }; };
+  // جلسة قصيرة للعائد بعد انقطاع: 25 دقيقة ثم استراحة 5 دقائق ورسالة «هل رجعت لمود الدراسة؟»
+  const shortSheet = () => {
+    const d = sheet('جلسة قصيرة', html`<div class="stack"><p class="lead">25 دقيقة دراسة ثم 5 دقائق راحة. بداية خفيفة للعودة.</p>
+      <div class="row end"><button class="btn" data-close>لاحقاً</button><button class="btn pri" id="sgo">${icon('play', 'sm')}ابدأ ${o.subject}</button></div></div>`);
+    $('#sgo', d).onclick = async e => {
+      localStorage.setItem('lastSession', JSON.stringify({ ...o, mode: 'timer', goal: '', pend: true, sid: '', short: true }));
+      askNotify();
+      if (await busy(e.currentTarget, () => startNow({ subject: o.subject, mode: 'timer', focus: 'normal', planSec: 1500, wallSec: 1500, workMin: 0, breakMin: 0, ...liveVis() }))) d.close();
+    };
   };
   /** «ادرس حتى…»: خمس جلسات تنتهي في لحظة لا يعرفها الطالب، لكل واحدة مشهد ثابت. */
   const mystSheet = () => {
@@ -612,15 +665,15 @@ function setup(root) {
     }
     if (o.mode === 'myst') { // اللحظة تُختار عشوائياً ضمن المدى، ولا تظهر للطالب
       const [, lo, hi] = MYST[o.myst].tiers[o.tier], plan = Math.round((lo + Math.random() * (hi - lo)) / 60) * 60;
-      localStorage.setItem('lastSession', JSON.stringify({ ...o, pend: true, sid: '' }));
+      localStorage.setItem('lastSession', JSON.stringify({ ...o, goal: o.goal.trim(), pend: true, sid: '', short: false }));
       askNotify();
-      const ok = await busy(btn, () => startNow({ subject: o.subject, mode: 'timer', focus: 'normal', planSec: plan, wallSec: plan, workMin: 0, breakMin: 0, ...liveVis() }));
+      const ok = await busy(btn, () => startNow({ subject: o.subject, mode: 'timer', focus: 'normal', planSec: plan, wallSec: plan, workMin: 0, breakMin: 0, myst: true, ...liveVis() }));
       if (ok && o.amb && !ambientNow()) playAmbient(o.amb);
       return;
     }
     if (o.mode === 'timer' && o.focus === 'deep' && native && !(await ensureFocusReady(`ابدأ ${hm(o.plan)}`))) return;
     if (o.mode === 'timer' && o.focus !== 'normal' && !(await ask(FOCUS[o.focus].name, `${FOCUS[o.focus].desc} لا يمكن إنهاء الجلسة قبل أن تكمل ${hm(net())} دراسة صافية.`, 'أوافق وأبدأ'))) return;
-    localStorage.setItem('lastSession', JSON.stringify({ ...o, pend: true, sid: '' }));
+    localStorage.setItem('lastSession', JSON.stringify({ ...o, goal: o.goal.trim(), pend: true, sid: '', short: false }));
     askNotify();
     if (o.mode === 'timer' && o.focus !== 'normal') document.documentElement.requestFullscreen?.().catch(() => {});
     const [cw, cr] = o.mode === 'open' ? [0, 0] : cycle();
@@ -628,4 +681,32 @@ function setup(root) {
     if (ok && o.amb && !ambientNow()) playAmbient(o.amb);
   };
   draw();
+  if (rt[0] === 'short') shortSheet();
+  if (rt[0] === 'room' && rt[1]) joinRoom(rt[1]).then(() => { draw(); roomSheet(roomOpts(), draw); }).catch(e => toast(e.message, true));
+}
+
+/** مشهد «صورتي»: صورة من الهاتف مع تعتيم، وتبقى على الجهاز */
+function photoRow(v) {
+  const on = v.scene === 'photo', pct = Math.round(v.dim * 100);
+  return html`<div class="fv-myph"><button class="fv-phb" id="phb" aria-pressed="${on}"><i class="sc-photo" id="phi"></i><span class="grow"><b>صورتي</b><small>صورة من هاتفك، تبقى على جهازك</small></span></button>
+    ${on ? html`<label class="stack"><span>تعتيم الصورة</span><input type="range" min="0" max="80" step="5" value="${pct}" id="phm" style="--p:${pct / .8}%"></label>
+      <div class="row"><button class="btn s" id="phc">تغيير الصورة</button><button class="btn s ghost" id="phd">حذف الصورة</button></div>` : ''}
+    <input type="file" accept="image/*" id="phf" hidden></div>`;
+}
+function wirePhoto(d, redo) {
+  const f = $('#phf', d), pick = () => f.click();
+  photoUrl().then(u => { const i = $('#phi', d); if (i && u) i.style.backgroundImage = `url("${u}")`; }).catch(() => {});
+  f.onchange = async () => {
+    const x = f.files?.[0];
+    if (!x) return;
+    try { await setPhoto(x); keepView({ scene: 'photo' }); redo(); } catch (e) { toast(e.message || 'تعذر حفظ الصورة.', true); }
+  };
+  $('#phb', d).onclick = async () => { if (await photoUrl()) { keepView({ scene: 'photo' }); redo(); } else pick(); };
+  $('#phc', d)?.addEventListener('click', pick);
+  $('#phd', d)?.addEventListener('click', async () => { await dropPhoto(); keepView({ scene: 'orbit' }); redo(); });
+  const m = $('#phm', d);
+  if (m) {
+    m.oninput = () => { m.style.setProperty('--p', `${m.value / .8}%`); document.querySelector('.fv-ph')?.style.setProperty('--dim', m.value / 100); };
+    m.onchange = () => keepView({ dim: m.value / 100 });
+  }
 }

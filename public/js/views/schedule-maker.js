@@ -686,3 +686,6 @@ export function openMaker(items, onSave, { step = 0, day } = {}) {
 
 /** صورة الجدول وحدها، من صفحة الأسبوع. */
 export const openPoster = (items, onSave) => openMaker(items, onSave, { step: 2 });
+
+/** أدوات الرسم نفسها لتقرير الأسبوع (2.6)، حتى تبقى هوية الصور واحدة */
+export const posterKit = { FD, FB, fonts, text, fit, rr, mark, shareImage };

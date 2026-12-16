@@ -87,7 +87,7 @@ const sync = (group, mine, list) => {
     if (gone.length) await L.cancel({ notifications: gone.map(id => ({ id })) });
     kept[group] = new Map([...have].filter(([id]) => want.has(id)));
     if (!add.length || await readPerm() !== 'granted') return;
-    await L.schedule({ notifications: add.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: n.ch, extra: { url: n.url }, schedule: { at: new Date(n.at + n.slack), allowWhileIdle: true } })) });
+    await L.schedule({ notifications: add.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: n.ch, extra: { url: n.url }, ...(n.act ? { actionTypeId: n.act } : {}), schedule: { at: new Date(n.at + n.slack), allowWhileIdle: true } })) });
     kept[group] = want;
   }).catch(e => console.warn('alerts', e?.message));
   return line;
@@ -95,6 +95,13 @@ const sync = (group, mine, list) => {
 const inSession = id => id === END || (id >= PHASE && id < PHASE + 100);
 export const planSession = () => (native ? sync('session', inSession, S.uid ? sessionAlerts() : []) : null);
 const planChallenge = () => sync('challenge', id => id === CHAL, S.uid ? challengeAlerts() : []);
+// تذكيرات الدراسة (habits.js) مجموعة مستقلة، وزر «ابدأ الجلسة» في الإشعار يفتح الرابط نفسه
+let acts = null;
+export function planGroup(group, mine, list) {
+  if (!native) return null;
+  acts ||= (async () => P.LocalNotifications.registerActionTypes?.({ types: [{ id: 'go', actions: [{ id: 'go', title: 'ابدأ الجلسة', foreground: true }] }] }))().catch(() => {});
+  return acts.then(() => sync(group, mine, list));
+}
 /** بعد تسجيل الخروج لا يرن شيء من الحساب السابق. */
 export function clearAlerts() { if (native) { planSession(); planChallenge(); } }
 async function clearShown() {

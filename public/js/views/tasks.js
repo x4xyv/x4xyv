@@ -32,6 +32,7 @@ const longDay = d => `${WD[dayToDate(d).getUTCDay()]} · ${numDay(d)}`;
 const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
 const atMs = t => t.at?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
 const isDone = t => t.state === 'done';
+const byTop = (a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0);
 const isMine = t => t.subject === PERSONAL;
 // كل مهمة تُشطب تحتاج ساعة دراسة في اليوم نفسه: الأولى بعد ساعة، والثانية بعد ساعتين، وهكذا
 const studiedToday = day => (S.me?.dayNum === day ? S.me.daySec : 0);
@@ -57,7 +58,11 @@ const KEY = 'madar.taskDefaults';
 const defaults = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* */ } return { subject: v.subject || mySubjects()[0] || '', kind: kindOf(v.kind) ? v.kind : 'read', plan: planOf(v.plan) ? v.plan : 3600, cyc: CYCS.some(c => c[0] === v.cyc) ? v.cyc : '50/10' }; };
 const keepDefaults = v => { try { localStorage.setItem(KEY, JSON.stringify({ subject: v.subject, kind: v.kind, plan: v.plan, cyc: v.cyc })); } catch { /* */ } };
 /** سطر التفاصيل تحت المهمة: المادة · النوع · المدة، أو «مهمة شخصية». */
-const meta = t => [isMine(t) ? 'مهمة شخصية' : '', ...(isMine(t) ? [] : [t.subject, kindOf(t.kind)?.[1], planOf(t.plan)]), t.sub?.length ? `${t.sub.filter(x => x.d).length}/${t.sub.length} خطوات` : ''].filter(Boolean).join(' · ');
+// الوقت المتوقع (2.6): قبل الإنجاز «نحو 25د»، وبعده «توقعت 25د · استغرقت 40د» إن رُبطت بجلسات
+const mins = s => `${Math.max(1, Math.round(s / 60))}د`;
+const estText = t => (!t.est ? '' : isDone(t) && t.took ? `توقعت ${t.est}د · استغرقت ${mins(t.took)}` : `نحو ${t.est}د`);
+const EST = [[15, '15د'], [25, '25د'], [45, '45د'], [60, 'ساعة'], [90, '90د'], [120, 'ساعتان']];
+const meta = t => [isMine(t) ? 'مهمة شخصية' : '', ...(isMine(t) ? [] : [t.subject, kindOf(t.kind)?.[1], planOf(t.plan)]), estText(t), t.sub?.length ? `${t.sub.filter(x => x.d).length}/${t.sub.length} خطوات` : ''].filter(Boolean).join(' · ');
 
 /** يفتح المؤقت بمادة المهمة ومدتها وطريقة جلستها. */
 export function startTask(t) {
@@ -75,7 +80,7 @@ export function startTask(t) {
 
 /** نافذة المهمة: العنوان، والمادة أو «مهمة شخصية»، والنوع، والمدة وطريقة الجلسة، والأولوية. */
 function detail(t, onSave) {
-  const v = { text: t.text || '', subject: t.subject ?? '', kind: t.kind || '', plan: t.plan || 0, cyc: t.cyc || '', prio: t.prio || 0, days: [...(t.days || [])], sub: (t.sub || []).map(x => ({ ...x })) };
+  const v = { text: t.text || '', subject: t.subject ?? '', kind: t.kind || '', plan: t.plan || 0, cyc: t.cyc || '', prio: t.prio || 0, days: [...(t.days || [])], sub: (t.sub || []).map(x => ({ ...x })), est: t.est || 0, top: !!t.top };
   let steps = v.sub.length > 0;
   const open = new Set(), subs = [...new Set([v.subject, ...mySubjects()].filter(s => s && s !== PERSONAL))];
   const d = sheet(t.id ? 'تعديل المهمة' : 'مهمة جديدة', html`<form class="tk-f" novalidate><div class="tk-body"></div>
@@ -92,6 +97,8 @@ function detail(t, onSave) {
       <div class="mk-grid"><label class="mk-f"><span>مدة الجلسة</span><select id="pl"><option value="0">دون تحديد</option>${PLANS.map(([p, n]) => html`<option value="${p}" ${p === v.plan ? 'selected' : ''}>${n}</option>`)}</select></label>
         <label class="mk-f"><span>طريقة الجلسة</span><select id="cy"><option value="">كما في المؤقت</option>${CYCS.map(([c, n]) => html`<option value="${c}" ${c === v.cyc ? 'selected' : ''}>${n}</option>`)}</select></label></div>`}
       <div class="tk-grp"><span class="tk-lb">الأولوية</span><div class="seg tk-seg">${PRIO.map(([p, n]) => html`<button type="button" data-p="${p}" aria-selected="${p === v.prio}" class="${p ? `pr${p}` : ''}">${p ? icon('flag', 'sm') : ''}${n}</button>`)}</div></div>
+      <div class="tk-grp"><span class="tk-lb">الوقت المتوقع <i>(اختياري)</i></span><div class="chips tk-ch">${few('e', EST, e => e[0] === v.est).map(([m, n]) => html`<button type="button" class="chip" data-e="${m}" aria-pressed="${m === v.est}">${n}</button>`)}${all('e', EST.length)}</div></div>
+      <label class="tk-tg"><span class="grow"><b>الأهم اليوم</b><small>مهمة واحدة في اليوم تظهر أولاً، وتقترحها الرئيسية قبل غيرها.</small></span><input type="checkbox" role="switch" id="tk-top" ${v.top ? 'checked' : ''}></label>
       <div class="tk-grp"><span class="tk-lb">${icon('refresh', 'sm')}تتكرر في <i>${v.days.length ? daysText(v.days) : 'لا تتكرر'}</i></span><div class="tk-wk">${WEEK.map(w => html`<button type="button" data-w="${w}" aria-pressed="${v.days.includes(w)}" aria-label="${WD[w]}">${SHORTD[w]}</button>`)}</div></div>
       ${steps ? html`<div class="tk-grp"><span class="tk-lb">خطوات المهمة <i>(اختياري)</i></span><ol class="tk-stl">${v.sub.map((x, i) => html`<li><span class="n">${i + 1}</span><span class="grow">${x.t}</span><button type="button" class="ib" data-sx="${i}" aria-label="حذف الخطوة">${icon('x', 'sm')}</button></li>`)}</ol>
         ${v.sub.length < SUB_MAX ? html`<div class="tk-sta"><input id="stp" maxlength="${SUB_LEN}" placeholder="خطوة ${v.sub.length + 1}، مثل: الدرس الأول" enterkeyhint="enter" autocomplete="off"><button type="button" class="tk-plus" id="sta">${icon('plus', 'sm')}</button></div>` : ''}</div>`
@@ -101,6 +108,8 @@ function detail(t, onSave) {
     $$('[data-s]', d).forEach(b => { b.onclick = () => { v.subject = v.subject === b.dataset.s ? '' : b.dataset.s; draw(); }; });
     $$('[data-k]', d).forEach(b => { b.onclick = () => { v.kind = v.kind === b.dataset.k ? '' : b.dataset.k; draw(); }; });
     $$('[data-p]', d).forEach(b => { b.onclick = () => { v.prio = Number(b.dataset.p); draw(); }; });
+    $$('[data-e]', d).forEach(b => { b.onclick = () => { const m = Number(b.dataset.e); v.est = v.est === m ? 0 : m; draw(); }; });
+    $('#tk-top', d).onchange = e => { v.top = e.target.checked; };
     $$('[data-all]', d).forEach(b => { b.onclick = () => { const k = b.dataset.all; open.has(k) ? open.delete(k) : open.add(k); draw(); }; });
     $('#pl', d)?.addEventListener('change', e => { v.plan = Number(e.target.value); });
     $('#cy', d)?.addEventListener('change', e => { v.cyc = e.target.value; });
@@ -197,7 +206,8 @@ export default async function (root, [tab = ''], { off }) {
   const opened = new Set(), stepsOpen = new Set(), made = new Set();
   const ref = id => R.sub(S.uid, 'tasks', id);
   // الترتيب: ما رتّبه الطالب بالسحب أولاً (ord)، ثم الأقدم إضافة
-  const mine = () => list.filter(t => t.dayNum === day).sort((a, b) => (a.ord ?? 99) - (b.ord ?? 99) || atMs(a) - atMs(b));
+  const mine = () => list.filter(t => t.dayNum === day).sort((a, b) => byTop(a, b) || (a.ord ?? 99) - (b.ord ?? 99) || atMs(a) - atMs(b));
+  const oneTop = id => Promise.all(mine().filter(t => t.top && t.id !== id).map(t => updateDoc(ref(t.id), { top: false })));
   const reps = () => (Array.isArray(setting('repeat')) ? setting('repeat') : []);
   const skipKey = `madar.repSkip.${day}`;
   const skipped = () => { try { return JSON.parse(localStorage.getItem(skipKey) || '[]'); } catch { return []; } };
@@ -212,6 +222,8 @@ export default async function (root, [tab = ''], { off }) {
     draft = '';
     const doc = { text, subject: o.subject || '', prio: o.prio || 0, state: 'todo', dayNum: day, note: '', at: serverTimestamp() };
     if (o.rep) doc.rep = o.rep;
+    if (o.est) doc.est = o.est;
+    if (o.top) doc.top = true;
     const sub = (o.sub || []).filter(x => x.t).slice(0, SUB_MAX).map(x => ({ t: x.t, d: !!x.d }));
     if (sub.length) doc.sub = sub;
     if (o.subject !== PERSONAL) {
@@ -219,7 +231,8 @@ export default async function (root, [tab = ''], { off }) {
       if (planOf(o.plan)) doc.plan = o.plan;
       if (CYCS.some(c => c[0] === o.cyc)) doc.cyc = o.cyc;
     }
-    await addDoc(R.subs(S.uid, 'tasks'), doc);
+    const nr = await addDoc(R.subs(S.uid, 'tasks'), doc);
+    if (doc.top) await oneTop(nr.id);
     return true;
   };
   // ---- المهام المتكررة: قاعدة في الإعدادات، ونسخة منها في دفتر كل يوم من أيامها ----
@@ -244,8 +257,9 @@ export default async function (root, [tab = ''], { off }) {
   };
   const save = async (t, v) => {
     const r = ruleOf(t), id = t.rep && (r || v.days.length) ? await saveRule(t.rep, v) : v.days.length ? await saveRule('', v) : null;
-    const patch = { text: v.text, subject: v.subject, prio: v.prio, kind: kindOf(v.kind) ? v.kind : '', plan: planOf(v.plan) ? v.plan : 0, cyc: v.cyc || '', sub: v.sub.slice(0, SUB_MAX), rep: id || '' };
-    return updateDoc(ref(t.id), patch);
+    const patch = { text: v.text, subject: v.subject, prio: v.prio, kind: kindOf(v.kind) ? v.kind : '', plan: planOf(v.plan) ? v.plan : 0, cyc: v.cyc || '', sub: v.sub.slice(0, SUB_MAX), rep: id || '', est: v.est || 0, top: !!v.top };
+    await updateDoc(ref(t.id), patch);
+    if (v.top) await oneTop(t.id);
   };
   const newTask = (text = '') => detail({ text, ...defaults() }, async v => {
     keepDefaults(v);
@@ -308,9 +322,9 @@ export default async function (root, [tab = ''], { off }) {
     const m = meta(t), done = isDone(t), pr = t.prio ? html`<span class="tk-pr pr${t.prio}" title="${PRIO[t.prio][1]}">${icon('flag', 'sm')}</span>` : '';
     const st = t.sub?.length ? stepsOpen.has(t.id) : false, rp = t.rep ? html`<span class="tk-rp" title="تتكرر">${icon('refresh', 'sm')}</span>` : '';
     return html`<li class="tk-li"><div class="tk-sw"><button data-ed="${t.id}" aria-label="تعديل ${t.text}">${icon('edit')}</button><button class="rm" data-rm="${t.id}" aria-label="حذف ${t.text}">${icon('trash')}</button></div>
-      <div class="nb-row tk-row ${done ? 'done' : ''}"><span class="tk-n n ${done ? 'ok' : ''} ${t.prio === 2 ? 'hot' : ''}">${num(i + 1)}</span>
-        ${t.sub?.length ? html`<button class="nb-t" data-st="${t.id}" aria-expanded="${st}">${pr}<span class="tk-x">${t.text}</span>${rp}<small class="tk-m">${m} ${icon('down', 'sm')}</small></button>`
-          : html`<div class="nb-t">${pr}<span class="tk-x">${t.text}</span>${rp}${m ? html`<small class="tk-m">${m}</small>` : ''}</div>`}
+      <div class="nb-row tk-row ${done ? 'done' : ''} ${t.top ? 'top' : ''}"><span class="tk-n n ${done ? 'ok' : ''} ${t.prio === 2 ? 'hot' : ''}">${num(i + 1)}</span>
+        ${t.sub?.length ? html`<button class="nb-t" data-st="${t.id}" aria-expanded="${st}">${t.top ? html`<b class="tk-top">الأهم</b>` : ''}${pr}<span class="tk-x">${t.text}</span>${rp}<small class="tk-m">${m} ${icon('down', 'sm')}</small></button>`
+          : html`<div class="nb-t">${t.top ? html`<b class="tk-top">الأهم</b>` : ''}${pr}<span class="tk-x">${t.text}</span>${rp}${m ? html`<small class="tk-m">${m}</small>` : ''}</div>`}
         ${approved && !done && !isMine(t) ? html`<button class="tk-go" data-go="${t.id}" aria-label="ابدأ جلسة: ${t.text}" title="ابدأ جلسة">${icon('play', 'sm')}</button>` : ''}
         ${approved ? html`<button class="nb-ck" data-k="${t.id}" aria-pressed="${done ? 'true' : 'false'}" aria-label="${done ? 'إرجاع' : 'شطب'} ${t.text}">${icon('check')}</button>` : ''}
         ${st ? html`<ol class="tk-steps">${t.sub.map((x, k) => html`<li><button class="${x.d ? 'on' : ''}" data-sp="${t.id}" data-si="${k}" aria-pressed="${x.d}"><i>${icon('check', 'sm')}</i><span>${x.t}</span></button></li>`)}</ol>` : ''}</div></li>`;
@@ -328,6 +342,7 @@ export default async function (root, [tab = ''], { off }) {
     const yts = list.filter(t => t.dayNum === day - 1), ydone = yts.filter(isDone).length, yleft = yts.filter(t => !isDone(t));
     let seen = ''; try { seen = localStorage.getItem('madar.ysum'); } catch { /* */ }
     const ysum = setting('daySum') && yts.length && seen !== String(day);
+    let carry = ''; try { carry = localStorage.getItem('madar.carry') || ''; } catch { /* */ }
     planSummary(n, done);
     put($('#sum', root), reward(done));
     put($('#c', root), html`<div class="nb tk-c">
@@ -336,8 +351,8 @@ export default async function (root, [tab = ''], { off }) {
         ${sc || !all2.length ? html`<button class="tk-plus" id="sch">${icon('cal', 'sm')}من الجدول${sc ? html` <small class="n">(${num(sc)})</small>` : ''}</button>` : ''}</div>` : ''}
       ${writing && n < TASK_MAX && ids.length ? html`<div class="tk-ideas"><span>جاهزة</span>${ids.map(([t, s, k]) => html`<button class="chip" data-i="${t}" data-is="${s}" data-ik="${k}">${icon('plus', 'sm')}${t}</button>`)}</div>` : ''}
       ${ysum ? html`<div class="tk-ys"><span class="grow"><b>ملخص أمس</b> أنجزت ${num(ydone)} من ${num(yts.length)}${yleft.length ? ` · بقي ${count(yleft.length, TASK)}` : ' · أحسنت!'}</span>
-        ${yleft.length ? html`<button class="tk-plus" id="ymv">انقلها إلى اليوم</button>` : ''}<button class="ib" id="ysx" aria-label="إخفاء الملخص">${icon('x', 'sm')}</button></div>` : ''}
-      ${writing && old.length && !ysum ? html`<div class="tk-old"><span>${count(old.length, TASK)} لم تكتمل في الأيام السابقة</span><button class="tk-plus" id="mv">نقلها إلى اليوم</button></div>` : ''}
+        ${yleft.length ? html`<button class="tk-plus" id="ymv">انقلها إلى اليوم</button><button class="tk-plus" id="ymp">اختر</button>` : ''}<button class="ib" id="ysx" aria-label="إخفاء الملخص">${icon('x', 'sm')}</button></div>` : ''}
+      ${old.length && !ysum && carry !== String(day) ? html`<div class="tk-old"><span class="grow">${count(old.length, TASK)} لم تكتمل في الأيام السابقة. انقلها لليوم؟</span><button class="tk-plus" id="mv">الكل</button><button class="tk-plus" id="mvp">اختر</button><button class="ib" id="mvx" aria-label="ليس الآن">${icon('x', 'sm')}</button></div>` : ''}
       ${n && !writing ? html`<p class="tk-tip">${icon('back', 'sm')}اسحب المهمة يميناً لتعديلها أو حذفها</p>` : ''}
       ${approved ? '' : html`<div class="nb-foot tk-foot"><button class="btn pri block" id="ok" ${n < TASK_MIN ? 'disabled' : ''}>${icon('check', 'sm')}${n < TASK_MIN ? `اكتب ${count(TASK_MIN - n, MORE)} لتعتمد دفترك` : 'اعتماد دفتر اليوم'}</button></div>`}
     </div>`);
@@ -361,12 +376,30 @@ export default async function (root, [tab = ''], { off }) {
     $('#ymv', root)?.addEventListener('click', e => busy(e.currentTarget, async () => { await Promise.all(yleft.slice(0, TASK_MAX - n).map(t => updateDoc(ref(t.id), { dayNum: day, state: 'todo' }))); seenNow(); }));
     $$('[data-k]', root).forEach(b => { b.onclick = () => toggle(T(b.dataset.k)); });
     gestures($('.tk-list', root), li => $$('.tk-li.open', root).forEach(x => { if (x !== li) x.close(); }), move);
-    $('#mv', root)?.addEventListener('click', e => busy(e.currentTarget, () => Promise.all(old.slice(0, TASK_MAX - n).map(t => updateDoc(ref(t.id), { dayNum: day, state: 'todo' })))));
+    $('#mv', root)?.addEventListener('click', e => busy(e.currentTarget, () => Promise.all(old.slice(0, TASK_MAX - n).map(t => updateDoc(ref(t.id), { dayNum: day, state: 'todo', top: false })))));
+    $('#mvp', root)?.addEventListener('click', () => pickMove(old));
+    $('#ymp', root)?.addEventListener('click', () => pickMove(yleft, seenNow));
+    $('#mvx', root)?.addEventListener('click', () => { try { localStorage.setItem('madar.carry', String(day)); } catch { /* */ } draw(); });
     $('#ok', root)?.addEventListener('click', e => busy(e.currentTarget, () => setDoc(R.sub(S.uid, 'pages', String(day)), { n, at: serverTimestamp() }), 'اعتمدت دفتر اليوم. اشطب كل مهمة تنجزها.'));
     if (approved) claim(done);
   };
 
   const edit = t => detail({ ...t, days: ruleOf(t)?.days || [] }, v => save(t, v));
+  /** نقل بعض مهام الأيام السابقة إلى اليوم */
+  const pickMove = (items, done) => {
+    const sel = new Set(items.map(t => t.id));
+    const d = sheet('انقلها لليوم؟', html`<div class="stack"><p class="mut sm">اختر ما تريد إكماله اليوم، والباقي يبقى في يومه.</p>
+      <div class="card tk-pick">${items.map(t => html`<label class="chk"><input type="checkbox" data-pm="${t.id}" checked><span>${t.text} <small class="mut">· ${longDay(t.dayNum)}</small></span></label>`)}</div>
+      <div class="row end"><button class="btn" data-close>إلغاء</button><button class="btn pri" id="pmv">نقل المختارة</button></div></div>`);
+    $$('[data-pm]', d).forEach(c => { c.onchange = () => { if (c.checked) sel.add(c.dataset.pm); else sel.delete(c.dataset.pm); }; });
+    $('#pmv', d).onclick = e => busy(e.currentTarget, async () => {
+      const room = TASK_MAX - mine().length, go = items.filter(t => sel.has(t.id));
+      if (!go.length) { d.close(); return; }
+      if (go.length > room) toast(`يتسع دفتر اليوم لـ ${room} فقط.`, true);
+      await Promise.all(go.slice(0, room).map(t => updateDoc(ref(t.id), { dayNum: day, state: 'todo', top: false })));
+      done?.(); d.close();
+    });
+  };
 
   // ---- ملخص نهاية اليوم (اختياري): إشعار 9:30 مساءً على الهاتف ----
   let lastSum = '';

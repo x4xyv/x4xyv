@@ -4,6 +4,7 @@ import { SCHOOL as C, PROVINCES, weekNumOf } from '../econ.js';
 import { db, doc, collection, query, where, orderBy, limit, getDocs, getDoc } from '../fb.js';
 import { $, $$, html, put, head, empty, hm, form, busy, ask, stars } from '../ui.js';
 import { back, userLink } from '../parts.js';
+import { diffInfo } from '../compinfo.js';
 
 export default async function (root, [id], { alive, go }) {
   return id ? one(root, id, alive, go) : list(root, alive, go);
@@ -16,10 +17,11 @@ async function list(root, alive, go) {
   all.sort((x, y) => wk(y) - wk(x));
   let q = '';
   put(root, html`${head('المؤسسات', 'تتنافس المؤسسات كل أسبوع بمجموع ساعات طلابها، وتُعلن النتائج الجمعة.', S.me.schoolId ? html`<a class="btn pri" href="#/schools/${S.me.schoolId}">مؤسستي</a>` : html`<button class="btn pri" id="new">إنشاء مؤسسة</button>`)}
-    <div class="stack"><p class="note">الجوائز الأسبوعية: المراكز 1–3 لكل منها 5,000 نجمة، و4–100 ألفا نجمة، و101–150 ألف نجمة، تُقسم على الطلاب الذين درسوا ذلك الأسبوع. الانضمام ${stars(C.join)} والمغادرة ${stars(C.leave)}.</p><input id="q" placeholder="ابحث باسم المؤسسة أو المحافظة" aria-label="بحث"><div id="c"></div></div>`);
+    <div class="stack"><p class="note">الجوائز الأسبوعية: المراكز 1–3 لكل منها 5,000 نجمة، و4–100 ألفا نجمة، و101–150 ألف نجمة، تُقسم على الطلاب الذين درسوا ذلك الأسبوع. الانضمام ${stars(C.join)} والمغادرة ${stars(C.leave)}. <button class="lnk" id="df">ما الفرق بين المؤسسة والمجموعة؟</button></p><input id="q" placeholder="ابحث باسم المؤسسة أو المحافظة" aria-label="بحث"><div id="c"></div></div>`);
   const draw = () => { const v = all.filter(x => !q || x.name.includes(q) || x.province.includes(q)); put($('#c', root), v.length ? html`<div class="card">${v.map((x, i) => html`<a class="li ${x.id === S.me.schoolId ? 'mine' : ''}" href="#/schools/${x.id}"><span class="rank n">${i + 1}</span><span class="grow"><b>${x.name}</b><small>${x.kind} ${x.gov}، ${x.province}، ${x.members} من ${x.cap}</small></span><b class="n">${hm(wk(x))}</b></a>`)}</div>` : empty('school', 'لا توجد مؤسسات', `أنشئ مدرستك أو كليتك مقابل ${stars(C.create)} وادعُ زملاءك.`)); };
   draw();
   $('#q', root).oninput = e => { q = e.target.value.trim(); draw(); };
+  $('#df', root).onclick = diffInfo;
   $('#new', root)?.addEventListener('click', () => form('إنشاء مؤسسة', [
     { k: 'name', label: 'الاسم', min: 3, max: 80 }, { k: 'kind', label: 'النوع', type: 'select', opts: ['مدرسة', 'إعدادية', 'ثانوية', 'كلية', 'معهد', 'جامعة'] },
     { k: 'gov', label: 'الملكية', type: 'select', opts: ['حكومية', 'أهلية'] }, { k: 'province', label: 'المحافظة', type: 'select', opts: PROVINCES, val: S.me.province, hint: `السعة ${C.cap} طالباً. منشئ المؤسسة هو ممثلها ولا يستطيع مغادرتها.` },
